@@ -25,7 +25,12 @@ is still open.
 
 ## New leads (not checked)
 
-- The McHaffie et al. 571-compound lithium-conductor set: https://data.caltech.edu/records/23mvv-6gk43 (snippet).
+- The McHaffie et al. 571-compound lithium-conductor set: https://data.caltech.edu/records/23mvv-6gk43. Record read by the
+  project through the repository's API on 2026-11-28: DOI 10.22002/23mvv-6gk43, licence CC0 1.0, measured room-temperature
+  conductivity (S/cm) with an ICSD code and a source DOI for 571 compounds, in `ionic_conductivity_database.csv` (36 kB, MD5
+  d1fcf7c9a7694c8f466932721b76b168). [Certain] for those lines. The file itself was not opened: the download is served from a
+  second host (caltech2.osn.mghpcc.org) that the cloud environment does not allow, so its overlap with OBELiX is unknown.
+  OBELiX's README lists a "Laskowski ID" column and Laskowski is an author of this record, so a large overlap is [Likely].
 - A 2026 paper with 712 Li and 259 Na room-temperature conductivity records:
   https://www.sciencedirect.com/science/article/pii/S2352492826007063 (snippet; data availability unknown).
 - LiCondAI supplement with temperature columns: https://pubs.acs.org/doi/10.1021/acs.iecr.5c01315 (snippet).
