@@ -177,7 +177,8 @@ is 249 and a tested mix is 208, so the candidate is **20 percent worse** than wh
 has. At 25 MPa it was 5 percent better. Show it if asked: click **Structural · 35 MPa**.
 
 **Why not every family?** Concrete and alloys have public measured datasets with citations; the
-polymer values are literature measurements whose source we have not confirmed; the insulator
+polymer values are literature measurements whose source was confirmed only on 2026-11-28 (Zenodo
+10.5281/zenodo.19242815, CC BY 4.0); the insulator
 values are calculated by computer simulation (DFT) and the page says so. Solubility has a trained
 model that is not on the site yet because its training file is too big for a phone. The method needs
 real data for each family, and we would not fake the rest.

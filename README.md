@@ -145,7 +145,7 @@ was typed from memory by its agent (it says so in `domains/insulators/prepare.py
 
 ### Alloys (hardness)
 
-Data: Borg et al., Scientific Data 7, 430 (2020) (https://raw.githubusercontent.com/CitrineInformatics/MPEA_dataset/master/MPEA_dataset.csv), licence: licence not confirmed. 530 rows, 377 distinct alloys; 426 training and 104 held-out rows, split by alloy formula, never by row. Values are MEASURED in labs: hardness values collected from published papers.
+Data: Borg et al., Scientific Data 7, 430 (2020) (https://raw.githubusercontent.com/CitrineInformatics/MPEA_dataset/master/MPEA_dataset.csv), licence: Apache License 2.0 (the LICENSE file of CitrineInformatics/MPEA_dataset, read 2026-11-28). 530 rows, 377 distinct alloys; 426 training and 104 held-out rows, split by alloy formula, never by row. Values are MEASURED in labs: hardness values collected from published papers.
 
 | Model, on the 104 held-out rows | Average miss |
 |---|---|
@@ -219,7 +219,7 @@ Safe sentence (from the independent re-check): "Our small neural network, writte
 
 ### Polymers (glass transition)
 
-Data: source file experimental_dataset.csv, citation and licence not confirmed. 666 rows, 386 groups (85 copolymer systems, the rest homopolymers); 514 training and 152 held-out rows, split by copolymer system, never by row. Values are MEASURED in labs: glass-transition temperatures collected from published papers.
+Data: experimental_dataset.csv from Bhati, Afzal, Chew, Browning and Halls (Schrodinger), Zenodo 10.5281/zenodo.19242815, licence CC BY 4.0 (the project's copy has the record's MD5; `research/references/polymers.md`). 666 rows, 386 groups (85 copolymer systems, the rest homopolymers); 514 training and 152 held-out rows, split by copolymer system, never by row. Values are MEASURED in labs: glass-transition temperatures collected from published papers.
 
 | Model, on the 152 held-out rows | Average miss |
 |---|---|
