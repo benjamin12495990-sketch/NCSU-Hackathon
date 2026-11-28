@@ -284,7 +284,7 @@ def electrolyte_model(seed=0):
             'cv': {'folds': ds.folds_source, 'mae': _r(np.abs(oof - ds.y).mean()), 'interval90_half_width': _r(q),
                    'mean_baseline_mae': _r(np.abs(ds.y - ds.y.mean()).mean())},
             'checks': checks,
-            'records': [{'composition': lab['composition'], 'id': lab['id'], 'y': _r(ds.y[i]), 'oof': _r(oof[i]),
+            'records': [{'composition': lab['composition'], 'id': lab['id'], 'source': lab.get('source'), 'y': _r(ds.y[i]), 'oof': _r(oof[i]),
                          'fractions': {elements[j]: _r(ds.X[i, j], 6) for j in np.nonzero(ds.X[i])[0]}} for i, lab in enumerate(ds.labels)]}
 
 
@@ -346,7 +346,8 @@ def write(path, obj):
 def write_browser_models(out, generated, index):
     """The small models and tables the designer pages run in the browser. They depend only on data in the repository, not on a nightly."""
     for fname, fn, src in (('corrosion_model.json', corrosion_model, 'NIST CORR-DATA (NIST open data licence)'),
-                           ('electrolyte_model.json', electrolyte_model, 'OBELiX training partition (CC BY 4.0)'),
+                           ('electrolyte_model.json', electrolyte_model, 'OBELiX training partition (CC BY 4.0) plus the rows '
+                            'chosen from McHaffie et al. 2025, Caltech Data (CC0; DEC-025)'),
                            ('surfactants.json', surfactant_table, 'SURFPRO, Zenodo 15861809 (CC BY 4.0)')):
         try:
             write(out / fname, {**fn(), 'generated': generated, 'source': src})

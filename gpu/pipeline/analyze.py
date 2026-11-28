@@ -129,6 +129,12 @@ def analyze_tabular(pipe, family):
         methods['network'] = net_cf
         out['methods'] = {k: _m(v, y) for k, v in methods.items()}
         out['network_single_seed'] = _m(one_cf, y)
+        # Named row subsets (gpu/data.py Dataset.subsets), e.g. the original OBELiX rows after rows from another source were added:
+        # the same out-of-fold predictions, scored on those rows only, so the number compares with runs made before the addition.
+        subsets = getattr(ds, 'subsets', None) or {}
+        if subsets:
+            out['subsets'] = {name: {'rows': int(np.sum(mask)), 'methods': {k: _m(v[mask], y[mask]) for k, v in methods.items()}}
+                              for name, mask in subsets.items()}
         out['optimistic_best_of_all'] = {'network': min(_m(ens[i], y)['mae'] for i in range(len(ens))),
                                          **{g: min(_m(oof[i], y)['mae'] for i in gi(g)) for g in ('linear', 'trees')}}
         out['chosen'] = {'network': [_cfg_text(cfgs[c]) for c in net_pick], **picks}

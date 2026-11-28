@@ -8,7 +8,8 @@ CV folds over the training rows, the SHA-256 of the arrays, and the SHA-256 of e
   insulators    public/model/insulators/nn_data.json (+ domains/insulators/work/cv_folds.json)
   polymers      public/model/polymers/nn_data.json   (GroupKFold(3) on the training groups)
   chemistry     domains/chemistry/work/prepare.py run on data_curated.csv into gpu/data_cache/chemistry/
-  electrolytes  domains/electrolytes/work/data/processed.csv, train_idx.csv rows only (no test rows loaded)
+  electrolytes  domains/electrolytes/work/data/processed.csv, train_idx.csv rows only (no test rows loaded), plus the rows
+                chosen from McHaffie et al. 2025 in mchaffie2025_added.csv (DEC-025)
   cleaning_pcmc, cleaning_tension
                 domains/cleaning/work/cleaned/surfpro_clean.csv + surfpro_features.npz (SURFPRO surfactants; features exported
                 once by domains/cleaning/work/export_features.py, so no RDKit is needed here); paper-held-out GroupKFold(5)
@@ -84,6 +85,7 @@ class Dataset:
     sources: dict = field(default_factory=dict)  # repo-relative path -> SHA-256 of the file read
     notes: list = field(default_factory=list)
     labels: list = None   # optional, one dict per training row, for display only (gpu/export_site.py); not part of data_sha256
+    subsets: dict = field(default_factory=dict)  # name -> boolean mask over training rows, for reporting only; not part of data_sha256
 
     @property
     def data_sha256(self):
@@ -260,9 +262,31 @@ class _UF:
             self.p[max(ra, rb)] = min(ra, rb)
 
 
-def load_electrolytes(k=5):
+def _components(keys_per_row):
+    """Connected components of rows that share any key; ids 0, 1, ... in order of first appearance."""
+    uf = _UF(len(keys_per_row))
+    first = {}
+    for i, keys in enumerate(keys_per_row):
+        for key in keys:
+            if key in first:
+                uf.union(i, first[key])
+            else:
+                first[key] = i
+    roots = [uf.find(i) for i in range(len(keys_per_row))]
+    relabel = {r: j for j, r in enumerate(dict.fromkeys(roots))}
+    return np.array([relabel[r] for r in roots])
+
+
+def _doi_keys(text):
+    return ['D:' + t.strip().lower() for t in text.split('|') if t.strip()]
+
+
+def load_electrolytes(k=5, extra=True):
+    """OBELiX training partition, plus (extra=True) the rows chosen from McHaffie et al. 2025 by
+    domains/electrolytes/work/select_mchaffie.py (DEC-025). Every OBELiX row keeps the group and the fold it had before the merge,
+    so the out-of-fold error on those rows (ds.subsets['OBELiX']) compares directly with runs made before it."""
     base = REPO / 'domains/electrolytes/work/data'
-    pcsv, ptr = base / 'processed.csv', base / 'train_idx.csv'
+    pcsv, ptr, pextra = base / 'processed.csv', base / 'train_idx.csv', base / 'mchaffie2025_added.csv'
     rows = list(csv.DictReader(io.StringIO(read_bytes(pcsv).decode('utf-8'))))
     train_ids = [r['ID'] for r in csv.DictReader(io.StringIO(read_bytes(ptr).decode('utf-8')))]
     by_id = {r['ID']: r for r in rows}
@@ -270,34 +294,59 @@ def load_electrolytes(k=5):
     assert len(set(train_ids)) == len(train_ids) and set(train_ids) <= set(by_id)
     keep = set(train_ids)
     tr = [r for r in rows if r['ID'] in keep]  # processed.csv order; the official test rows are never loaded here
-    comps = [parse_composition(r['Composition']) for r in tr]
+    # Groups and folds of the OBELiX rows, exactly as before the merge: the rule of domains/electrolytes/work/baseline.py
+    # (an exact Composition string or a DOI token in common).
+    obx_keys = [['C:' + r['Composition'].strip()] + _doi_keys(r['DOI']) for r in tr]
+    obx_folds = group_kfold(_components(obx_keys), k)
+    added = list(csv.DictReader(io.StringIO(read_bytes(pextra).decode('utf-8')))) if extra else []
+    assert not {r['ID'] for r in added} & set(by_id), 'an added row reuses an OBELiX id'
+    allrows = tr + added
+    comps = [parse_composition(r['Composition']) for r in allrows]
     elements = sorted({e for c in comps for e in c})
-    X = np.zeros((len(tr), len(elements)))
+    X = np.zeros((len(allrows), len(elements)))
     for i, c in enumerate(comps):
         tot = sum(c.values())
         for e, v in c.items():
             X[i, elements.index(e)] = v / tot
-    y = np.log10(np.array([float(r['Ionic conductivity (S cm-1)']) for r in tr]))
-    uf = _UF(len(tr))
-    first = {}
-    for i, r in enumerate(tr):
-        # the same rule as domains/electrolytes/work/baseline.py: exact Composition string, DOI tokens split on '|'
-        keys = ['C:' + r['Composition'].strip()] + ['D:' + t.strip().lower() for t in r['DOI'].split('|') if t.strip()]
-        for key in keys:
-            if key in first:
-                uf.union(i, first[key])
-            else:
-                first[key] = i
-    roots = [uf.find(i) for i in range(len(tr))]
-    relabel = {r: j for j, r in enumerate(dict.fromkeys(roots))}  # 0, 1, ... in order of first appearance
-    groups = np.array([relabel[r] for r in roots])
+    y = np.log10(np.array([float(r['Ionic conductivity (S cm-1)']) for r in allrows]))
+    # Added rows are grouped by their normalised formula and their paper; one that shares a paper with OBELiX rows joins their group.
+    # (No added formula matches an OBELiX formula: select_mchaffie.py rule 3.)
+    def norm(c):
+        tot = sum(c.values())
+        return 'N:' + ','.join(f'{e}={v / tot:.6f}' for e, v in sorted(c.items()))
+    keys = obx_keys + [[norm(c)] + _doi_keys(r['DOI']) for r, c in zip(added, comps[len(tr):])]
+    groups = _components(keys)
+    folds = np.full(len(allrows), -1, dtype=np.int64)
+    folds[:len(tr)] = obx_folds
+    for g in np.unique(groups):
+        members = np.flatnonzero(groups == g)
+        old = set(folds[members[members < len(tr)]].tolist())
+        assert len(old) <= 1, f'added rows join OBELiX groups from different folds ({sorted(old)}); the rows must be dropped'
+        if old:
+            folds[members] = old.pop()
+    sizes = np.bincount(folds[folds >= 0], minlength=k)
+    fresh = [np.flatnonzero(groups == g) for g in dict.fromkeys(groups[len(tr):].tolist()) if (folds[groups == g] < 0).all()]
+    for members in sorted(fresh, key=lambda m: (-len(m), int(m[0]))):  # largest group first, into the smallest fold
+        f = int(np.argmin(sizes))
+        folds[members] = f
+        sizes[f] += len(members)
+    assert (folds >= 0).all()
+    what = 'OBELiX training partition' + (f' plus {len(added)} rows from McHaffie et al. 2025 (CC0)' if added else ' only')
     ds = Dataset('electrolytes', [f'x_{e}' for e in elements], X, y, groups,
-                 'log10 room-temperature ionic conductivity, log10(S/cm); OBELiX training partition only')
-    ds.labels = [{'composition': r['Composition'].strip(), 'id': r['ID']} for r in tr]
-    for p in (pcsv, ptr):
+                 f'log10 room-temperature ionic conductivity, log10(S/cm); {what}')
+    ds.labels = ([{'composition': r['Composition'].strip(), 'id': r['ID'], 'source': 'OBELiX'} for r in tr]
+                 + [{'composition': r['Composition'].strip(), 'id': r['ID'], 'source': 'McHaffie et al. 2025'} for r in added])
+    ds.subsets = {'OBELiX': np.arange(len(allrows)) < len(tr)}
+    for p in (pcsv, ptr) + ((pextra,) if added else ()):
         _src(ds.sources, p)
-    ds.folds, ds.folds_source = group_kfold(groups, k), f'GroupKFold({k}) on connected components of a shared Composition string or DOI token (rule of domains/electrolytes/work/baseline.py)'
+    ds.folds = folds
+    ds.folds_source = (f'GroupKFold({k}) on connected components of a shared Composition string or DOI token (rule of '
+                       'domains/electrolytes/work/baseline.py) for the OBELiX rows, unchanged by the merge; each added row takes the fold '
+                       'of the OBELiX group it joins by a shared paper, and the other added groups go, largest first, to the smallest fold')
     ds.notes.append('formula-only element fractions; the official 121-row holdout is not loaded (labels are public, so it is not blind)')
+    if added:
+        ds.notes.append(f'{len(added)} added rows (DEC-025): cross-validated error over all rows is not comparable with runs before the merge; '
+                        'the error on the OBELiX rows alone is')
     return ds
 
 

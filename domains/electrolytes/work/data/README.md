@@ -21,3 +21,23 @@ The authors' split procedure groups entries by composition and source paper befo
 | all_cifs.zip | 292,449 | `90f54f781fe6c4ba014636046556ec66c3bfa909b617e7258ff50ac3dcfa027c` |
 
 The archive passes ZIP integrity checks and contains 321 files. The official holdout labels are in the public table, so the holdout is not blind prospective evidence. A generalization claim needs newer measurements sealed before model selection.
+
+## Added training rows: McHaffie et al. 2025 (DEC-025)
+
+- Source: McHaffie, Laskowski, Iton, Bienz and See, "Experimental Li-Ion Conductivity and Crystal Structure Database and
+  Predictions", Caltech Data (2025), https://doi.org/10.22002/23mvv-6gk43. Licence CC0 1.0 (record read 2026-11-28).
+- `mchaffie2025_ionic_conductivity_database.csv` is the record's `ionic_conductivity_database.csv`, unchanged: 571 rows
+  (compound, ICSD collection code, source DOI, room-temperature conductivity in S/cm, lowest measurement temperature, where
+  `na` means measured near room temperature). Its MD5 matches the one the record publishes.
+- `mchaffie2025_added.csv` holds the rows `../select_mchaffie.py` keeps, in OBELiX's column names: measured near room temperature,
+  a formula no OBELiX row has (train or test, atomic fractions within 0.01), and a source paper that supplied no OBELiX test row.
+  The rule is in the script and was written before any model was scored with these rows. `python3 select_mchaffie.py --check`
+  confirms the file is what the rule makes.
+- The pipeline adds these rows to TRAINING only (`gpu/data.py`, `load_electrolytes`). Every OBELiX row keeps its group and fold, so
+  the error on the OBELiX rows alone compares with runs made before the merge. The test partition is still never loaded.
+- Labels differ for very poor conductors: OBELiX records 37 rows at exactly 1e-15 S/cm, while this table extrapolates such values
+  (down to 2.7e-31). The extrapolated rows are not used.
+
+| File | Bytes | MD5 | SHA-256 |
+| --- | --- | --- | --- |
+| mchaffie2025_ionic_conductivity_database.csv | 36,122 | `d1fcf7c9a7694c8f466932721b76b168` | `868c4bd793d7c31b929787dc69478691b27ced0440d19269075143c98ecd1545` |

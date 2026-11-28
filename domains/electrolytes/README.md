@@ -1,6 +1,9 @@
 # Solid lithium electrolytes
 
 **Status: exploratory grouped-CV baseline only. Not in the product, not a design tool.**
+
+**Since 2026-11-28 the nightly pipeline also trains on 152 rows from McHaffie et al. 2025 (CC0), added to the training
+partition only (DEC-025, `work/select_mchaffie.py`, `work/data/README.md`). The numbers below are from before that merge.**
 OBELiX provides experimental room-temperature lithium-ion conductivity for 599 materials. The raw table, the
 source's fixed train/test split and the 321-file randomized CIF archive are described (with SHA-256) in
 `work/data/README.md`. The formula-only baseline is `work/baseline.py`; its report is

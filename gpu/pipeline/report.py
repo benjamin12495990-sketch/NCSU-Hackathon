@@ -129,6 +129,10 @@ def tabular_section(items):
                      f'(R2 {g(t["methods"]["trees"]["r2"], 3)}), linear {g(t["methods"]["linear"]["mae"])}, guess-the-average {g(t["methods"]["mean"]["mae"])}.')
             o = t['optimistic_best_of_all']
             L.append(f'- Without the correction (best setting picked on the same folds it is scored on, **optimistic**): network {g(o["network"])}, trees {g(o["trees"])}, linear {g(o["linear"])}.')
+            for name, sub in (t.get('subsets') or {}).items():
+                sm = sub['methods']
+                L.append(f'- On the {sub["rows"]} {name} rows only (the rows of runs before data was added, same folds): network MAE '
+                         f'{g(sm["network"]["mae"])}, trees {g(sm["trees"]["mae"])}, guess-the-average {g(sm["mean"]["mae"])}.')
             L.append(f'- One seed instead of the average of {t["n_seeds"]}: network MAE {g(t["network_single_seed"]["mae"])}.')
             L.append(f'- Network versus linear models: {ci(t["network_vs_linear"])}, {t["network_vs_linear"]["verdict"]}.')
             L.append(f'- Settings chosen on each fold: ' + '; '.join(sorted(set(t['chosen']['network']))[:3]) + ('; ...' if len(set(t['chosen']['network'])) > 3 else ''))
