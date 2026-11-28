@@ -3,6 +3,7 @@ import { loadModel } from './lib/loadModel.js'
 import { design } from './lib/design.js'
 import { concreteLimits } from './lib/exposure.js'
 import { rankMaterials } from './lib/rank.js'
+import { downloadExperimentPlan } from './lib/experimentPlan.js'
 import Requirements, { DEFAULT_REQ } from './components/Requirements.jsx'
 import Shortlist from './components/Shortlist.jsx'
 import Planned from './components/Planned.jsx'
@@ -111,7 +112,7 @@ export default function App() {
       const needed = Math.max(mpa, limits.minStrengthMPa)
       setResult({
         ...design({ targetMPa: needed, ageDays: age, allowSlag, allowFlyAsh, cautious, onlySupported, maxWaterBinder: limits.maxWaterBinder }, data),
-        cautious, onlySupported, asked: mpa, limits, req, objective, source: 'client',
+        cautious, onlySupported, allowSlag, allowFlyAsh, asked: mpa, limits, req, objective, source: 'client', createdAt: new Date().toISOString(),
         shortlist: rankMaterials(data.materialFile.materials, req, mpa, objective),
       })
       setError('')
@@ -139,7 +140,7 @@ export default function App() {
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`)
-      setResult({ ...json, source: 'server' })
+      setResult({ ...json, allowSlag, allowFlyAsh, source: 'server', createdAt: new Date().toISOString() })
       setError('')
     } catch (e) {
       setResult(null)
@@ -151,6 +152,8 @@ export default function App() {
 
   const m = data?.metrics
   const best = result?.top[0]
+  // Both files of one list carry the time the list was made, so a lab sheet can be matched to its plan.
+  const savePlan = (kind) => downloadExperimentPlan(result, { ingredients: data.spec.ingredients, metrics: data.metrics, fingerprints: data.fingerprints, createdAt: result.createdAt }, kind)
   const bar = result?.cautious ? 'cautious strength estimate' : 'expected strength'
 
   // The three headline mixes. Each can be put on the 3D stage, and so can any table row.
@@ -341,7 +344,19 @@ export default function App() {
 
           {best && (
             <section>
-              <h2>Generated mixes, ranked</h2>
+              <div className="sectionhead">
+                <h2>Generated mixes, ranked</h2>
+                <div className="sectionhead-actions">
+                  <button type="button" className="quiet" onClick={() => savePlan('csv')}>Lab sheet (CSV)</button>
+                  <button type="button" className="quiet" onClick={() => savePlan('json')}>Experiment plan (JSON)</button>
+                </div>
+              </div>
+              <p className="note small">
+                Both files hold this list as proposed experiments: each recipe, what the model predicts for it, the strengths
+                measured for the nearest tested mixes, and empty fields for what your lab finds. The CSV separates columns
+                with commas and writes decimals with a point. Both are made in this browser and saved to your computer;
+                nothing is uploaded.
+              </p>
               <p className="note">
                 {result.stats.generated.toLocaleString()} mixes were generated {result.source === 'server' ? 'on the server, just now' : 'in your browser'} by
                 varying the {data.known.entries.length} tested mixes in the dataset. {result.stats.removedKnown.toLocaleString()} already
@@ -455,7 +470,9 @@ export default function App() {
               <li>
                 The cautious estimate is built to be beaten by 9 lab results in 10. On the held-out mixes it was
                 beaten by <strong>{(m.lower_estimate_coverage * 100).toFixed(0)} in 100</strong>, so it is less
-                cautious than intended.
+                cautious than intended. That figure is an average over past mixes of every kind. It is not the
+                chance that one candidate on this page passes: the search picks low-CO<sub>2</sub> mixes, and nobody
+                has measured how often the estimate holds for those.
               </li>
               <li>
                 Candidates are <strong>untested predictions, not proven mixes</strong>. Searching for the lowest

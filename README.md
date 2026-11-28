@@ -25,6 +25,11 @@ its verified numbers. The switch at the
 top right turns dark mode on and off; it starts from the system setting and remembers the choice.
 The page follows the visual rules in [`taste.md`](taste.md).
 
+To run the app on a computer with no internet, see [`docs/LOCAL_APP.md`](docs/LOCAL_APP.md). The plan for turning this into a
+product and a company is in [`docs/PRODUCT_AND_COMPANY_ROADMAP.md`](docs/PRODUCT_AND_COMPANY_ROADMAP.md), the design for versioned
+model releases in [`docs/MODEL_RELEASE_CONTRACT.md`](docs/MODEL_RELEASE_CONTRACT.md), and the datasets inside the app with their
+licences in [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md).
+
 ## What it does
 
 Enter a target strength in MPa and a curing age. In the browser (or on the server, if you press
@@ -36,7 +41,8 @@ Enter a target strength in MPa and a curing age. In the browser (or on the serve
 2. removes any mix that already exists in the dataset: within 5 kg of a tested mix on every
    ingredient, the same rule the training script uses to decide what counts as one mix;
 3. predicts each mix's strength with two models trained for this project: the expected strength,
-   and a cautious lower estimate;
+   and a cautious lower estimate (its measured coverage, 87.7%, is an average over past held-out
+   mixes, not the chance that one chosen candidate passes);
 4. keeps the mixes whose cautious estimate reaches the target (or the expected strength, if you turn
    caution off);
 5. ranks them by embodied CO2 per cubic metre and gives each a formula name built from its recipe,
@@ -492,6 +498,10 @@ pre-registered champion lost to a straight-line fit on log(age) (RMSE 11.50 agai
 | `src/components/AlloyGenerator.jsx` | The "Generate untested alloys" section of the alloy page: switch-and-slider rows, the route and element choices, the counts sentence and the 10-row table. It reads the 78 and 102 HV errors from `family.json` and never shows an empty table. |
 | `research/references/` | Citation notes per domain. Only `concrete.md` has entries. |
 | `scripts/parity.mjs` | Checks that JavaScript predictions match Python. |
+| `src/lib/experimentPlan.js` | Turns one list of generated mixes into an experiment plan (JSON) and a lab sheet (CSV): every number copied from the result on the page, the SHA-256 of both model files, the settings and seed of the search, and empty fields for the lab's measurements. Made in the browser; nothing is uploaded. |
+| `scripts/check_experiment_plan.mjs` | `npm run plan-check`: checks the plan and the lab sheet on a made-up result (numbers copied, predictions and measurements labelled, lab fields empty, no cell a spreadsheet would read as a formula). |
+| `run_local.py` | Serves the built site from `dist/` on 127.0.0.1 so the app runs with no internet (`docs/LOCAL_APP.md`). Python standard library only. |
+| `scripts/package_local.py` | Writes a portable folder and ZIP of the built app into a new folder; it never overwrites anything. |
 
 ## Run it
 

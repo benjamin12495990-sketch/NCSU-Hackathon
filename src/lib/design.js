@@ -158,5 +158,5 @@ export function design(request, data, limit = 10) {
     })
   }
   const withName = (item) => item && { ...item, name: mixName(item.mix) }
-  return { targetMPa, ageDays, top: nameAll(top), baseline: withName(baseline), cementOnly: withName(cementOnly), stats }
+  return { targetMPa, ageDays, seed: opts.seed, top: nameAll(top), baseline: withName(baseline), cementOnly: withName(cementOnly), stats }
 }

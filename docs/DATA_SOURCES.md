@@ -1,0 +1,42 @@
+# Data inside the app, and how to credit it
+
+The built app carries values from the public datasets below (measured results, calculated values and the models trained on them).
+Anyone who passes the app on, or shows its numbers, must credit these sources as their licences ask. This file travels inside the
+portable folder (`scripts/package_local.py`).
+
+"Checked" says how the project knows the licence: **read** means someone on the project opened the source's own licence page or file
+on that date; **recorded** means the licence was written down when the family was trained and has not been read again since.
+
+| In the app | Dataset and how to cite it | Licence | Checked |
+| --- | --- | --- | --- |
+| Concrete: tested mixes, both strength models | I-Cheng Yeh, *Concrete Compressive Strength*, UCI Machine Learning Repository (1998), https://doi.org/10.24432/C5PK67 | CC BY 4.0 | read 2026-11-28 (UCI page) |
+| Alloys: hardness rows and models | Borg et al., "Expanded dataset of mechanical properties and observed phases of multi-principal element alloys", *Scientific Data* 7, 430 (2020); https://github.com/CitrineInformatics/MPEA_dataset | Apache License 2.0 | read 2026-11-28 (the repository's LICENSE file) |
+| Polymers: glass-transition rows and models | Bhati, Afzal, Chew, Browning and Halls (Schrödinger), Zenodo (2026), https://doi.org/10.5281/zenodo.19242815, file `experimental_dataset.csv` | CC BY 4.0 | read 2026-11-27 (Zenodo record, through Perplexity; the project's copy has the record's MD5) |
+| Insulators: dielectric constants (DFT-calculated) | Petousis et al., https://doi.org/10.18126/racd-go9m (Foundry-ML `dielectric_constant_v1-1`) | CC BY 4.0 | recorded (`domains/README.md`) |
+| Water solubility: held-out rows | AqSolDB: Sorkun, Khetan and Er, *Scientific Data* 6, 143 (2019) | CC0 | recorded (`domains/chemistry/work/data/README.md`) |
+| Surfactants: finder table and held-out rows | SURFPRO, Zenodo record 15861809 | CC BY 4.0 | recorded (`domains/cleaning/work/data/README.md`) |
+| Solid electrolytes: designer records and held-out rows | OBELiX: Therrien et al., https://doi.org/10.1039/D5DD00441A; https://github.com/NRC-Mila/OBELiX | CC BY 4.0 | recorded (`domains/electrolytes/work/data/LICENSE.txt`); the repository page read 2026-11-27 through Perplexity |
+| Corrosion: designer records and held-out rows | NIST CORR-DATA (NIST Standard Reference Data) | NIST Open Data terms | recorded (`domains/corrosives/work/data/README.md`) |
+| Crystals: held-out crystals, unit cells (DFT-calculated) | JARVIS-DFT `dft_3d` (2025-09-24), Choudhary et al., figshare https://doi.org/10.6084/m9.figshare.6815699 | CC BY 4.0 | recorded (the download's provenance file) |
+
+Also in the app, and not datasets:
+
+- **CO2 factors and densities** for concrete ingredients: single literature values, each cited in `research/references/concrete.md`
+  and shown in the app.
+- **Oxide analyses** of cement, slag and fly ash, used for the estimated paste formula under each mix name; each value carries an
+  evidence label in the app (`public/model/oxides.json`).
+- **Research-stage "frontier" materials**: eight entries, each with one headline number read from the abstract of the linked paper;
+  the readiness rating is the project's judgment, not a sourced value (`public/model/frontier.json`).
+- **Exposure limits** (ACI 318 classes) as reported by secondary sources, and the **materials shortlist**, a reference table compiled
+  by AI research agents. The app labels both; most shortlist values are typical figures that were not individually checked.
+
+File paths in this document are in the project's repository. The portable folder carries this file but not the files it points to.
+
+## What this does not cover
+
+- **The app's own code has no licence stated.** Until the project's owners choose one, nobody outside the team has permission to copy
+  or sell it. That is a decision for the people who wrote it, together (`docs/PRODUCT_AND_COMPANY_ROADMAP.md`, step 1).
+- **A model trained on a dataset inherits that dataset's terms.** All sources above allow commercial use with credit. Sources that do
+  not (non-commercial licences, or terms that forbid redistribution, such as PoLyInfo's) are listed in `research/data_sources.md` and
+  must stay out of anything that is sold or handed on.
+- **Recorded is not read.** Before a release that leaves the team, each "recorded" row above should be read again at its source.
