@@ -3,13 +3,14 @@
 #   .\gpu\schedule_nightly.ps1                 # every day at 01:17
 #   .\gpu\schedule_nightly.ps1 -Time 23:43     # another time
 #   .\gpu\schedule_nightly.ps1 -Remove         # remove the task
+#   .\gpu\schedule_nightly.ps1 -PushResults    # every night also pushes its results commit to GitHub
 #
 # The task: runs only while you are signed in, only on mains power (it will not start on battery and stops if the charger is pulled),
 # may wake the laptop from sleep (Settings > System > Power: allow wake timers; a closed lid can still stop it), never runs two copies,
 # and is stopped after 10 hours. The pipeline itself refuses to start while another pipeline (say, a long cycle) is still running.
 # Logs: gpu\runs\pipeline\<date>_nightly\pipeline.log and REPORT.md; the console output goes to gpu\runs\pipeline\nightly_console.log.
 [CmdletBinding()]
-param([string]$Time = '01:17', [switch]$Remove)
+param([string]$Time = '01:17', [switch]$Remove, [switch]$PushResults)
 $ErrorActionPreference = 'Stop'
 $name = 'NCSU-Hackathon nightly training'
 if ($Remove) {
@@ -22,7 +23,9 @@ $log = Join-Path $repo 'gpu\runs\pipeline\nightly_console.log'
 New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
 # -WindowStyle Hidden: no console window appears, so there is none to close. Closing the window of a running task ends the run
 # with Task Scheduler result 3221225786 (0xC000013A, "terminated as if by Ctrl+C"), the result the 2026-11-27 and 2026-11-28 runs ended with.
-$cmd = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"& '$repo\gpu\run_overnight.ps1' -Nightly *>> '$log'`""
+# Each night commits its own results (gpu/pipeline/publish.py, DEC-027); -PushResults also pushes them to GitHub.
+$push = ''; if ($PushResults) { $push = ' --push-results' }
+$cmd = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"& '$repo\gpu\run_overnight.ps1' -Nightly$push *>> '$log'`""
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $cmd -WorkingDirectory $repo
 $trigger = New-ScheduledTaskTrigger -Daily -At $Time
 # -Priority 4: normal priority. Task Scheduler's default (7) runs a task below normal, with low disk and memory priority too; on
@@ -31,3 +34,5 @@ $settings = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -Multipl
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Force `
     -Description 'Retrains the NCSU-Hackathon models whose data or recipe changed (gpu\run_overnight.ps1 -Nightly).' | Out-Null
 Write-Host "Scheduled '$name' every day at $Time. Check it in Task Scheduler; remove it with: .\gpu\schedule_nightly.ps1 -Remove"
+$p = (Get-ScheduledTask -TaskName $name).Settings.Priority
+Write-Host "Priority $p (4 = normal). Results: committed every night$(if ($PushResults) { ' and pushed' } else { ', not pushed (add -PushResults to push them too)' })."

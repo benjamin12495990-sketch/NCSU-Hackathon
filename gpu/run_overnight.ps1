@@ -67,7 +67,14 @@ elseif ($Nightly) {
     }
     if (Get-Command git -ErrorAction SilentlyContinue) {
         git pull --ff-only
-        if ($LASTEXITCODE -ne 0) { Write-Host 'git pull did not fast-forward (local changes?); training the code and data as they are.' }
+        if ($LASTEXITCODE -ne 0) {
+            # Usually last night's results commit (gpu/pipeline/publish.py) was not pushed while new code was: replay it on top.
+            git pull --rebase
+            if ($LASTEXITCODE -ne 0) {
+                git rebase --abort 2>$null
+                Write-Host 'git pull did not fast-forward or rebase (local changes?); training the code and data as they are.'
+            }
+        }
     }
     $prof = 'nightly'; if ($Rehearsal) { $prof = 'nightly-smoke' }
     & $py -m gpu.run_pipeline --profile $prof --device cuda @extra

@@ -382,6 +382,8 @@ def run(argv=None):
     ap.add_argument('--startup-minutes', type=float, default=15.0,
                     help='stop with a report of where it is stuck if start-up (data, GPU check, run folder) takes longer than this many minutes')
     ap.add_argument('--runs-root', default=str(RUNS / 'pipeline'))
+    ap.add_argument('--no-publish', action='store_true', help='nightly: do not export the site files and commit them with the report (DEC-027)')
+    ap.add_argument('--push-results', action='store_true', help='nightly: also push that commit to origin (off unless asked)')
     a = ap.parse_args(argv)
     import json
     _stage(f'arguments read (profile {a.profile}, device {a.device})')
@@ -603,6 +605,13 @@ def run(argv=None):
         print(f'\nreport: {rep}\nshare this one file with whoever needs the results: {z}')
     except Exception as e:  # the jobs' own results are safe on disk even if the report step fails
         print(f'\nthe report could not be written ({e!r}); rebuild it with: python -m gpu.pipeline.report --pipeline "{pipe}"')
+    # A real nightly (not a rehearsal) exports the site files and commits them with its report, so results never wait on a person.
+    if plan.get('nightly') and not plan_is_smoke(plan) and not getattr(a, 'no_publish', False):
+        try:
+            from gpu.pipeline.publish import publish
+            publish(pipe, push=getattr(a, 'push_results', False), log=lambda m: print(m, flush=True))
+        except Exception as e:  # noqa: BLE001 - publishing is a convenience; the night's results are in its folder
+            print(f'publishing the results failed ({e!r}); by hand: python -m gpu.pipeline.publish --pipeline "{pipe.name}"')
     return rc
 
 

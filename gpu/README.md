@@ -368,6 +368,11 @@ their sweep is deterministic, so a retrain would repeat the same numbers (the 20
 The TBmBJ task leaves out the 53 crystals of the JARVIS-Leaderboard measured band-gap benchmark that have a TBmBJ value
 (`gpu/structure/bandgap_benchmark_holdout.json`), so its models can later be scored against measured gaps on crystals they never saw.
 Since DEC-026 every crystal of those crystals' chemical systems is left out too (455 more), so no polymorph or near-copy stays in training.
+**Results commit themselves (DEC-027).** At the end of every nightly the pipeline runs the site export and commits
+`public/pipeline/` and `docs/results/<folder>_REPORT.md`, and nothing else. In the morning, `git push origin main` publishes them.
+Register the task with `.\gpu\schedule_nightly.ps1 -PushResults` to have it push as well. It never commits a file that contains this
+computer's home folder or user name. By hand, for a night that ran before this existed: `python -m gpu.pipeline.publish --pipeline <folder>`.
+
 **Sleep, and the scheduled start.** The task can wake a sleeping laptop; keep the laptop plugged in with the lid open and set
 Settings > System > Power > "When plugged in, put my device to sleep after: Never". On 2026-11-27 and 2026-11-28 the 01:17 scheduled run
 started (one line in `gpu\runs\pipeline\nightly_console.log`), made no run folder and ended with Task Scheduler result 3221225786
