@@ -25,7 +25,9 @@ New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
 $cmd = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"& '$repo\gpu\run_overnight.ps1' -Nightly *>> '$log'`""
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $cmd -WorkingDirectory $repo
 $trigger = New-ScheduledTaskTrigger -Daily -At $Time
-$settings = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 10)
+# -Priority 4: normal priority. Task Scheduler's default (7) runs a task below normal, with low disk and memory priority too; on
+# 2026-12-01 a late afternoon start, with the laptop in use, took 86 min for a job that took 28 min in a normal window (LES-022).
+$settings = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 10) -Priority 4
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Force `
     -Description 'Retrains the NCSU-Hackathon models whose data or recipe changed (gpu\run_overnight.ps1 -Nightly).' | Out-Null
 Write-Host "Scheduled '$name' every day at $Time. Check it in Task Scheduler; remove it with: .\gpu\schedule_nightly.ps1 -Remove"

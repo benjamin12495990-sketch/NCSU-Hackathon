@@ -381,7 +381,9 @@ opens: that can end the run with exactly this result code. On 2026-12-01 the tas
 unexpectedly"), and state Ready while the pipeline was still training: the PowerShell that writes the console log had ended, and the
 pipeline's next progress line would have stopped the run. The pipeline now carries on when its console is lost and writes the rest of
 its console text to `gpu\runs\pipeline\console_after_host_exit.log` (LES-021). A late start (for example 13:14 instead of 01:17)
-means the laptop was off, asleep or on battery at 01:17 and the task ran when it could. Do not `git pull` while a run is going: its jobs start new Python processes
+means the laptop was off, asleep or on battery at 01:17 and the task ran when it could. Since LES-022 the task is registered at normal priority: Task Scheduler's
+default runs it below normal, and a late start while the laptop is in use then took three times as long. Register it again with
+`.\gpu\schedule_nightly.ps1` (while no run is going) for that to apply. Do not `git pull` while a run is going: its jobs start new Python processes
 that would load the newer code.
 A pipeline refuses to start while another is running (`RUNNING.lock`), so the nightly task never collides with a long cycle. `-Resume` always continues the main run (`LAST_PIPELINE.txt`); the nightly and the rehearsals keep their own pointers (`-Resume -Nightly`, `-Resume -Rehearsal`), so a nightly can never hide an unfinished cycle.
 **Recipes change only by a reviewed commit**: a cycle that finds a better model is evidence for editing `gpu/recipes.json`, never an automatic promotion,
