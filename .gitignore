@@ -35,3 +35,8 @@ domains/corrosives/work/cache/
 # GPU kit: local runs and downloaded data stay out of git
 gpu/runs/
 gpu/data_cache/
+
+# Python environments (the GPU laptop keeps its own in .venv-gpu; never commit one)
+.venv/
+.venv-gpu/
+venv/

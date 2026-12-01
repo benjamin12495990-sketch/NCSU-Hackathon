@@ -376,7 +376,11 @@ known**. Started by hand at 02:24 on 2026-11-28 (`Start-ScheduledTask -TaskName 
 normally. Since then: every start-up step prints with the time; a watchdog stops a start-up that takes more than 15 minutes and writes
 where it is stuck to `gpu\runs\pipeline\startup_hang.txt`; and the task runs with a hidden window (re-register it with
 `.\gpu\schedule_nightly.ps1` once no run is going), so there is no console window to close. Do not close a PowerShell window that the task
-opens: that can end the run with exactly this result code. Do not `git pull` while a run is going: its jobs start new Python processes
+opens: that can end the run with exactly this result code. On 2026-12-01 the task reported a different result, 2147943467 (0x8007042B, "the process terminated
+unexpectedly"), and state Ready while the pipeline was still training: the PowerShell that writes the console log had ended, and the
+pipeline's next progress line would have stopped the run. The pipeline now carries on when its console is lost and writes the rest of
+its console text to `gpu\runs\pipeline\console_after_host_exit.log` (LES-021). A late start (for example 13:14 instead of 01:17)
+means the laptop was off, asleep or on battery at 01:17 and the task ran when it could. Do not `git pull` while a run is going: its jobs start new Python processes
 that would load the newer code.
 A pipeline refuses to start while another is running (`RUNNING.lock`), so the nightly task never collides with a long cycle. `-Resume` always continues the main run (`LAST_PIPELINE.txt`); the nightly and the rehearsals keep their own pointers (`-Resume -Nightly`, `-Resume -Rehearsal`), so a nightly can never hide an unfinished cycle.
 **Recipes change only by a reviewed commit**: a cycle that finds a better model is evidence for editing `gpu/recipes.json`, never an automatic promotion,

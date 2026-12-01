@@ -74,6 +74,73 @@ def find_pipeline(root, smoke):
 _WATCHDOG_FILE = None
 
 
+class ConsoleGuard:
+    """Stands in for sys.stdout / sys.stderr so that a console which stops accepting text cannot stop the run.
+
+    The scheduled nightly prints into a pipe read by the PowerShell that Task Scheduler started (gpu/schedule_nightly.ps1). On 2026-12-01
+    that PowerShell ended (Task Scheduler result 0x8007042B, "the process terminated unexpectedly") while the pipeline went on training;
+    the next progress line it printed would have raised OSError and ended the run. After the first failed write or flush, everything
+    the program prints goes to <runs root>/console_after_host_exit.log instead, under a line that says when the console was lost."""
+
+    def __init__(self, stream, fallback_path):
+        self._orig, self._live, self._path, self._file, self._pending = stream, stream, Path(fallback_path), None, []
+
+    def _to_file(self, text):
+        try:
+            if self._file is None:
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                self._file = open(self._path, 'a', encoding='utf-8')
+            self._file.write(text)
+            self._file.flush()
+        except OSError:
+            pass
+
+    def _lost(self, how):
+        self._live = None
+        self._to_file(f'{time.strftime("%Y-%m-%d %H:%M:%S")}  the console stopped accepting text ({how}); the run goes on and its '
+                      f'console text continues here (process {os.getpid()})\n')
+        self._to_file(''.join(self._pending))   # what was written but never reached the console
+        self._pending = []
+
+    def write(self, text):
+        if self._live is not None:
+            try:
+                n = self._live.write(text)
+                self._pending.append(text)
+                if len(self._pending) > 200:
+                    self._pending = self._pending[-200:]
+                return n
+            except (OSError, ValueError) as e:
+                self._lost(type(e).__name__)
+        self._to_file(text)
+        return len(text)
+
+    def flush(self):
+        if self._live is not None:
+            try:
+                self._live.flush()
+                self._pending = []
+            except (OSError, ValueError) as e:
+                self._lost(type(e).__name__)
+
+    def isatty(self):
+        try:
+            return self._live is not None and self._live.isatty()
+        except (OSError, ValueError):
+            return False
+
+    def __getattr__(self, name):
+        return getattr(self._orig, name)
+
+
+def guard_console(root):
+    """Install ConsoleGuard on stdout and stderr (once). Job processes are not affected: each writes to its own log file."""
+    for name in ('stdout', 'stderr'):
+        stream = getattr(sys, name)
+        if stream is not None and not isinstance(stream, ConsoleGuard):
+            setattr(sys, name, ConsoleGuard(stream, Path(root) / 'console_after_host_exit.log'))
+
+
 def _stage(msg):
     """One start-up step, with the time, written at once: the console log is a file, and text still in Python's buffer is lost when the
     program is killed. A start-up that hangs then shows the last step it reached."""
@@ -544,13 +611,14 @@ def main(argv=None):
     try:
         if argv is None:
             argv = sys.argv[1:]
+        root = argv[argv.index('--runs-root') + 1] if '--runs-root' in argv else str(RUNS / 'pipeline')
+        guard_console(root)
         if '--dry-run' in argv:
             return run(argv)
         # Ask Windows to stay awake from the first second, not only once the jobs start: a laptop woken by the nightly's wake timer
         # goes back to sleep after about 2 minutes unless a program asks it not to, and loading the data and setting up the GPU
         # can take longer than that (on 2026-11-27 the nightly froze in start-up until the task's 10-hour limit killed it).
         print(f'{time.strftime("%Y-%m-%d %H:%M:%S")}  pipeline program started (process {os.getpid()}); asking Windows to stay awake', flush=True)
-        root = argv[argv.index('--runs-root') + 1] if '--runs-root' in argv else str(RUNS / 'pipeline')
         arm_startup_watchdog(float(argv[argv.index('--startup-minutes') + 1]) if '--startup-minutes' in argv else 15.0, root)
         with KeepAwake(), RunLock(root):
             return run(argv)
