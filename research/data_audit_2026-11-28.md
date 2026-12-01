@@ -58,7 +58,7 @@ no surfactant label is derived from a solubility value.
 One change per night, each with a decision row written before its effect is measured, so every effect can be seen on its own.
 
 1. **Crystals, TBmBJ benchmark exclusion by reduced formula** (316 more rows out) or by chemical system (455), before any score
-   against measured gaps is reported. The task retrains from scratch (it holds 3 seeds).
+   against measured gaps is reported. The task retrains from scratch (it holds 3 seeds). **Done 2026-12-01 by chemical system (DEC-026).**
 2. **Crystals, a modulus floor**: drop Kv and Gv below 1 GPa and the placeholder Heuslers, then re-measure. Both moduli retrain from
    scratch and lose their grown seeds (5 each), so this should go with the planned change of the task key to training fields only.
 3. **Electrolytes, censored rows**: keep a censored flag on the 37 rows and score them as censored; the training value (-15, -10, or

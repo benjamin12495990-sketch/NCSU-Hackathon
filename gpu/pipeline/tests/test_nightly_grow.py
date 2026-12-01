@@ -118,6 +118,30 @@ def test_benchmark_holdout_file():
     assert d['count'] == len(d['jids']) == len(set(d['jids'])) == 54
     assert all(j.startswith('JVASP-') for j in d['jids'])
     assert all('exclude' not in s for k, s in TARGETS.items() if k != 'mbj_bandgap')   # the other four tasks are unchanged
+    # DEC-026: the benchmark's chemical systems are left out too, written as chemical_system() writes them
+    assert d['exclude_by'] == 'chemical_system' and len(d['chemical_systems']) == len(set(d['chemical_systems'])) == 50
+    assert all(s == '-'.join(sorted(s.split('-'))) for s in d['chemical_systems'])
+
+
+def test_a_benchmark_chemical_system_is_left_out_whole(tmp_path):
+    """A polymorph of a benchmark crystal (same elements, another jid) must not reach the TBmBJ task; other systems must."""
+    import zipfile
+    from types import SimpleNamespace
+    from gpu.structure.train_structure import load_records
+    hold = json.loads((Path(N.__file__).resolve().parents[1] / 'structure' / 'bandgap_benchmark_holdout.json').read_text())
+    bench_jid, system = hold['jids'][0], hold['chemical_systems'][0]
+    atoms = lambda els: {'elements': els, 'coords': [[0, 0, 0]] * len(els), 'lattice_mat': [[3, 0, 0], [0, 3, 0], [0, 0, 3]]}
+    recs = [{'jid': bench_jid, 'atoms': atoms(['Si']), 'mbj_bandgap': 1.0},                       # the benchmark crystal itself
+            {'jid': 'JVASP-TWIN', 'atoms': atoms(system.split('-') * 2), 'mbj_bandgap': 2.0},      # same system, another crystal
+            {'jid': 'JVASP-OTHER', 'atoms': atoms(['Na', 'Cl', 'Na', 'Cl']), 'mbj_bandgap': 5.0},  # NaCl is not in the benchmark
+            {'jid': 'JVASP-NOGAP', 'atoms': atoms(system.split('-')), 'mbj_bandgap': 'na'}]        # benchmark system, no label: left out, not counted
+    assert 'Cl-Na' not in hold['chemical_systems']
+    zp = tmp_path / 'fake.json.zip'
+    with zipfile.ZipFile(zp, 'w') as z:
+        z.writestr('fake.json', json.dumps(recs))
+    kept, _, counts = load_records(SimpleNamespace(synthetic=None, data=str(zp), target='mbj_bandgap', limit=None, seed=11))
+    assert [r['jid'] for r in kept] == ['JVASP-OTHER']
+    assert counts['excluded_benchmark'] == 1 and counts['excluded_benchmark_system'] == 1 and counts['missing_or_non_numeric'] == 0
 
 
 def test_hold_out_list_is_part_of_the_key_only_where_it_exists():

@@ -367,6 +367,7 @@ tree baseline), until it holds 10; that is about 2.7 GPU hours on an unchanged n
 their sweep is deterministic, so a retrain would repeat the same numbers (the 2026-11-27 night reproduced the 2026-11-26 table results exactly).
 The TBmBJ task leaves out the 53 crystals of the JARVIS-Leaderboard measured band-gap benchmark that have a TBmBJ value
 (`gpu/structure/bandgap_benchmark_holdout.json`), so its models can later be scored against measured gaps on crystals they never saw.
+Since DEC-026 every crystal of those crystals' chemical systems is left out too (455 more), so no polymorph or near-copy stays in training.
 **Sleep, and the scheduled start.** The task can wake a sleeping laptop; keep the laptop plugged in with the lid open and set
 Settings > System > Power > "When plugged in, put my device to sleep after: Never". On 2026-11-27 and 2026-11-28 the 01:17 scheduled run
 started (one line in `gpu\runs\pipeline\nightly_console.log`), made no run folder and ended with Task Scheduler result 3221225786
