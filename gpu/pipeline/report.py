@@ -458,7 +458,28 @@ def intervals_section(iv):
             L.append(f'- {x["task"]}: not computed ({x["error"]}).')
     L += ['', '- These are **marginal** guarantees (true on average over rows like the test rows), not a promise for each single material. A material unlike anything in the '
           'data (a new element, a far-off composition) can be outside its interval more often; the held-out-elements rows show how much.', '']
+    L += validation_section(iv)
     return L
+
+
+def validation_section(iv):
+    """The numbers a crystal recommendation is decided on (DEC-028): validation crystals, never the test crystals that every night re-scores."""
+    rows = [x for x in iv.get('crystal', []) if x.get('validation') and x.get('split') == 'system']
+    if not rows:
+        return []
+    L = ['## Choosing the recommended crystal model (validation crystals)', '',
+         'Mean error of each model on the VALIDATION crystals of the held-out-systems split, and each model against the strongest trees with a 95% bootstrap '
+         'over whole chemical systems. A recommendation in `gpu/recipes.json` is changed on these numbers, by a reviewed commit (DEC-028); the test numbers '
+         'above are re-scored every night and are not used to choose. Both sides are slightly optimistic here: the trees\' feature set and each network\'s '
+         'best epoch were picked on these crystals.', '',
+         '| Property | Validation crystals (systems) | Trees | Network average | Blend | Network average minus trees (95%) | Blend minus trees (95%) |',
+         '| --- | --- | --- | --- | --- | --- | --- |']
+    for x in rows:
+        v = x['validation']
+        cmp = lambda k: f'{v["vs_trees"][k]["diff"]:+.3g} [{v["vs_trees"][k]["ci95"][0]:+.3g}, {v["vs_trees"][k]["ci95"][1]:+.3g}]: {v["vs_trees"][k]["verdict"]}'  # noqa: E731
+        L.append(f'| {STRUCT_NAMES.get(x["task"], x["task"])} | {v["n"]} ({v["groups"]}) | {g(v["mae"]["trees"])} | {g(v["mae"]["network average"])} | '
+                 f'{g(v["mae"]["blend"])} | {cmp("network average")} | {cmp("blend")} |')
+    return L + ['']
 
 
 def held_out_systems_summary(sys_orig, sys_fixed):

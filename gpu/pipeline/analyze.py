@@ -528,6 +528,20 @@ def _run_preds(run_dirs):
     return zs[0]['val_y'], vp.mean(0), sig[0], zs[0]['test_y'], tp.mean(0), sig[1]
 
 
+def validation_comparison(errors, groups):
+    """MAE of each model on the VALIDATION crystals, and each model against the trees with a 95% bootstrap over whole validation groups
+    (chemical systems for the held-out-systems split). This is what a crystal recommendation is decided on (DEC-028): the test crystals
+    are scored every night, so choosing on them would be choosing on the test. Both sides are a little optimistic on validation (the
+    trees' feature set and each network's best epoch were picked on it)."""
+    grp = np.asarray(groups).astype(str)
+    out = {'n': int(len(grp)), 'groups': int(len(set(grp))), 'mae': {k: float(v.mean()) for k, v in errors.items()}, 'vs_trees': {}}
+    for k in ('network average', 'blend'):
+        d, lo, hi, share = _paired(errors[k], errors['trees'], grp)
+        out['vs_trees'][k] = {'diff': d, 'ci95': [lo, hi],
+                              'verdict': f'{k} clearly better' if hi < 0 else 'trees clearly better' if lo > 0 else 'no clear difference'}
+    return out
+
+
 def analyze_intervals(pipe, plan, res):
     """90% (and 80/95%) prediction intervals for every task that has the data for them, with the coverage actually reached on rows
     the calibration never saw. Coverage near the nominal level means the intervals can be trusted on data like the test rows."""
@@ -589,9 +603,13 @@ def analyze_intervals(pipe, plan, res):
                     tt = tz[s['strongest_trees_key']][[tix[j] for j in z0['test_jid']]]
                     models['trees'] = conformal_split(tv - vy, tt - ty)
                     models['blend'] = conformal_split(0.5 * (vp + tv) - vy, 0.5 * (tp + tt) - ty)
+                    val_errors = {'network average': np.abs(vp - vy), 'trees': np.abs(tv - vy), 'blend': np.abs(0.5 * (vp + tv) - vy)}
                     break
-                out['crystal'].append({'task': s['target'], 'split': split, 'n_runs': len(runs), 'unit': s['label'], 'neighbor_rules': sorted({rule_of_run(r) for r in runs}),
-                                       'method': 'split conformal on the validation crystals (same kind of hold-out as test)', 'models': models})
+                entry = {'task': s['target'], 'split': split, 'n_runs': len(runs), 'unit': s['label'], 'neighbor_rules': sorted({rule_of_run(r) for r in runs}),
+                         'method': 'split conformal on the validation crystals (same kind of hold-out as test)', 'models': models}
+                if 'trees' in models and 'val_group' in z0.files:
+                    entry['validation'] = validation_comparison(val_errors, z0['val_group'])
+                out['crystal'].append(entry)
             except Exception as e:  # noqa: BLE001
                 out['crystal'].append({'task': s['target'], 'split': split, 'error': repr(e)})
     return out
@@ -609,7 +627,10 @@ def analyze_all(pipe, plan):
     keys = {'formula': 'structure', 'system': 'structure_system', 'element': 'structure_element', 'elementP': 'structure_elementP', 'systemT': 'structure_systemT'}
     for split, key in keys.items():
         pat = SPLIT_SPECS[split][0]
-        targets = sorted({j['target'] for j in plan['jobs'] if j.get('target') and fnmatch.fnmatch(j['id'], pat.format(t=j['target']))}, key=order.index)
+        targets = {j['target'] for j in plan['jobs'] if j.get('target') and fnmatch.fnmatch(j['id'], pat.format(t=j['target']))}
+        if split == 'system':   # a property re-registered with no new seeds (DEC-028) has no jobs tonight, only carried runs
+            targets |= {c['target'] for c in plan.get('carry', [])}
+        targets = sorted(targets, key=lambda t: (order.index(t) if t in order else len(order), t))
         res[key] = []
         for t in targets:
             try:

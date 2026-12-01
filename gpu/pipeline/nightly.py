@@ -4,7 +4,7 @@
 
 Each night gets its own folder. For every task (9 table families, 4 crystal properties) the nightly computes a key from
   the data       the SHA-256 of the family's data arrays, or of the JARVIS file
-  the recipe     its entry in gpu/recipes.json (what to train, which model is recommended)
+  the recipe     the fields of its entry in gpu/recipes.json that change what is trained (TRAINING_FIELDS, DEC-028)
   the code       a version string below (bump it when training code changes in a way that changes results)
 and trains the task only if the key differs from the one in the local registry (gpu/runs/pipeline/registry.json), or with --force.
 So a night with no new data and no recipe change trains nothing and says so; new data in a family (after git pull) retrains just
@@ -40,8 +40,8 @@ CODE_VERSION = {'tabular': 'tab-v1', 'crystal': 'crystal-v2'}
 NEIGHBOR_TIES = 'all'   # stated in every nightly crystal job, so a night's folder never depends on a default
 # Properties the nightly trains beyond the four of the standard profile (gpu/pipeline/plan.py). DEC-022.
 NIGHTLY_EXTRA_TARGETS = ['mbj_bandgap']
-# Seed growth for unchanged crystal properties (DEC-023). Kept here, not in recipes.json: a recipe entry is part of the task key, so
-# writing these there would retrain every property from scratch.
+# Seed growth for unchanged crystal properties (DEC-023). Kept here, not in recipes.json: the seeds field of a recipe entry is part of
+# the task key, so writing the growth settings there would retrain every property from scratch.
 GROW_SEEDS = 2
 MAX_SEEDS = 10
 CARRY_FILES = {'result.json', 'predictions.npz', 'run_config.json', 'split.json', 'best_model.pt', 'trees.json', 'trees_predictions.npz'}
@@ -55,13 +55,28 @@ def _h(*parts):
     return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:24]
 
 
-def task_keys(recipes, families, targets, jarvis_sha):
+# DEC-028: the key covers only the recipe fields that change what is trained. Before it, the whole entry was hashed, so editing a
+# recommendation or its evidence text retrained the task from scratch and threw away a grown crystal ensemble. A table family keeps
+# 'recommended' in its key: its registry entry is only rewritten by a retrain, which is cheap (minutes) and has no seeds to lose.
+TRAINING_FIELDS = {'tabular': ('recommended',), 'crystal': ('split', 'seeds', 'epochs', 'genes')}
+KEY_VERSION = 'key-v2'
+
+
+def _training_part(section, entry):
+    return {k: entry[k] for k in TRAINING_FIELDS[section] if k in (entry or {})}
+
+
+def task_keys(recipes, families, targets, jarvis_sha, legacy=False):
+    """{task: key}. legacy=True gives the keys as computed before DEC-028 (the whole recipe entry), to recognise registry entries
+    written by older nights; they are rewritten to the new keys at the end of the next night (update_registry)."""
     from gpu.data import load
     keys = {}
     for f in families:
-        keys[f'tab:{f}'] = _h(load(f).data_sha256, recipes['tabular'].get(f), CODE_VERSION['tabular'])
+        part = recipes['tabular'].get(f) if legacy else (KEY_VERSION, _training_part('tabular', recipes['tabular'].get(f)))
+        keys[f'tab:{f}'] = _h(load(f).data_sha256, part, CODE_VERSION['tabular'])
     for t in targets:
-        keys[f'crystal:{t}'] = _h(jarvis_sha, recipes['crystal'].get(t), CODE_VERSION['crystal'], *_exclude_sha(t))
+        part = recipes['crystal'].get(t) if legacy else (KEY_VERSION, _training_part('crystal', recipes['crystal'].get(t)))
+        keys[f'crystal:{t}'] = _h(jarvis_sha, part, CODE_VERSION['crystal'], *_exclude_sha(t))
     return keys
 
 
@@ -123,10 +138,12 @@ def _run_config(folder, t, seed):
     return None
 
 
-def grow_plan(t, entry, *, cap=MAX_SEEDS, step=GROW_SEEDS, expect=None):
+def grow_plan(t, entry, *, cap=MAX_SEEDS, step=GROW_SEEDS, expect=None, refresh=False):
     """For a crystal property whose key did not change: (carried seeds, new seeds, source folder) or (None, reason) when it cannot grow.
     expect: settings tonight's new runs will use ({config field: value}); every carried run must have been trained with the same ones,
-    or the property is not grown (seeds trained on different settings or crystals must never be pooled)."""
+    or the property is not grown (seeds trained on different settings or crystals must never be pooled).
+    refresh: the recipe's recommended model differs from the registry's. A full ensemble is then carried with no new seeds, so tonight's
+    analysis and registry entry use the new recommendation without training anything (DEC-028)."""
     folder = Path(entry['folder']) if entry.get('folder') else None
     if folder is None or not folder.is_dir():
         return None, f'crystal:{t} was not grown: its last folder ({folder.name if folder else "none"}) is not on this computer'
@@ -135,7 +152,7 @@ def grow_plan(t, entry, *, cap=MAX_SEEDS, step=GROW_SEEDS, expect=None):
         return None, f'crystal:{t} was not grown: no finished network run in {folder.name}'
     if not (folder / 'jobs' / f'trees_{t}_sys' / 'trees_predictions.npz').exists():
         return None, f'crystal:{t} was not grown: its tree baseline is missing in {folder.name}'
-    if len(have) >= cap:
+    if len(have) >= cap and not refresh:
         return None, None   # full: nothing to say every night
     for sd in have:
         cfg = _run_config(folder, t, sd)
@@ -144,7 +161,7 @@ def grow_plan(t, entry, *, cap=MAX_SEEDS, step=GROW_SEEDS, expect=None):
         diff = {k: (cfg.get(k), v) for k, v in (expect or {}).items() if (int(cfg.get(k) or 0) if k == 'limit' else cfg.get(k)) != v}
         if diff:
             return None, f'crystal:{t} was not grown: seed {sd} in {folder.name} was trained with other settings than tonight\'s {diff}'
-    new = list(range(max(have) + 1, max(have) + 1 + min(step, cap - len(have))))
+    new = list(range(max(have) + 1, max(have) + 1 + max(0, min(step, cap - len(have)))))
     return (have, new, folder), None
 
 
@@ -227,20 +244,26 @@ def build_nightly_plan(*, device, smoke, ram_gb, cpu_threads, registry_path, for
     targets = targets or (['bulk_modulus_kv'] if smoke else STRUCT_ORDER_EARLY + STRUCT_ORDER_LATE + NIGHTLY_EXTRA_TARGETS)
     jarvis_sha = sha256_file(DEFAULT_ZIP) if DEFAULT_ZIP.exists() else None
     keys = task_keys(recipes, families, targets if jarvis_sha else [], jarvis_sha)
+    legacy = task_keys(recipes, families, targets if jarvis_sha else [], jarvis_sha, legacy=True)
     reg = load_registry(registry_path)['tasks']
-    todo_f = [f for f in families if force or reg.get(f'tab:{f}', {}).get('key') != keys[f'tab:{f}']]
-    todo_t = [t for t in targets if jarvis_sha and (force or reg.get(f'crystal:{t}', {}).get('key') != keys[f'crystal:{t}'])]
+    current = lambda k: reg.get(k, {}).get('key') in (keys[k], legacy[k])   # noqa: E731 - a pre-DEC-028 entry counts if its recipe is unchanged
+    migrate = [k for k in keys if reg.get(k, {}).get('key') == legacy[k] != keys[k]]
+    todo_f = [f for f in families if force or not current(f'tab:{f}')]
+    todo_t = [t for t in targets if jarvis_sha and (force or not current(f'crystal:{t}'))]
     grow, carry, grow_notes = {}, [], []
     for t in targets:
         if not jarvis_sha or force or t in todo_t:
             continue
-        g, why = grow_plan(t, reg.get(f'crystal:{t}', {}), expect=expected_config(t, recipes['crystal'][t], smoke=smoke,
+        entry = reg.get(f'crystal:{t}', {})
+        refresh = entry.get('recommended') not in (None, recipes['crystal'][t].get('recommended'))
+        g, why = grow_plan(t, entry, refresh=refresh, expect=expected_config(t, recipes['crystal'][t], smoke=smoke,
                                                                                small_ram=ram_gb is not None and ram_gb < 24))
         if why:
             grow_notes.append(why)
         if g:
             have, new, folder = g
-            grow[t] = {'carried_seeds': have, 'new_seeds': new, 'from_folder': folder.name}
+            grow[t] = {'carried_seeds': have, 'new_seeds': new, 'from_folder': folder.name,
+                       'refresh': (entry.get('recommended'), recipes['crystal'][t].get('recommended')) if refresh else None}
             # by name when the folder sits beside tonight's (the runs root): plan.json then holds no local path
             beside = folder.resolve().parent == Path(registry_path).resolve().parent
             carry.append({'target': t, 'from': folder.name if beside else str(folder),
@@ -263,15 +286,24 @@ def build_nightly_plan(*, device, smoke, ram_gb, cpu_threads, registry_path, for
                          f'{len(skipped)} task(s) unchanged since their last nightly: {", ".join(skipped) or "none"}.')
     for t, g in grow.items():
         n0, n1 = len(g['carried_seeds']), len(g['carried_seeds']) + len(g['new_seeds'])
-        plan['notes'].append(f'Growing crystal:{t} (data, recipe and code unchanged): {n0} -> {n1} network seeds; seeds {g["carried_seeds"]} and its tree '
-                             f'baseline carried from {g["from_folder"]}, new seeds {g["new_seeds"]} trained tonight (DEC-023).')
+        if g['new_seeds']:
+            plan['notes'].append(f'Growing crystal:{t} (data, recipe and code unchanged): {n0} -> {n1} network seeds; seeds {g["carried_seeds"]} and its tree '
+                                 f'baseline carried from {g["from_folder"]}, new seeds {g["new_seeds"]} trained tonight (DEC-023).')
+        if g.get('refresh'):
+            plan['notes'].append(f'crystal:{t}: the recommended model changed in gpu/recipes.json ({g["refresh"][0]} -> {g["refresh"][1]}); its {n0} seeds '
+                                 f'and tree baseline are carried from {g["from_folder"]} and re-registered under the new recommendation'
+                                 + (' with no training' if not g['new_seeds'] else '') + ' (DEC-028).')
+    if migrate:
+        plan['notes'].append(f'{len(migrate)} registry entr{"y" if len(migrate) == 1 else "ies"} written before DEC-028 '
+                             'will be given the new kind of key at the end of tonight; nothing is retrained for it.')
     plan['notes'] += grow_notes
     if not jarvis_sha:
         plan['notes'].append('The JARVIS file is missing (gpu/data_cache/jarvis/), so NO crystal property was planned tonight; '
                              'run: python -m gpu.structure.fetch_jarvis --download')
     if smoke:
         plan['notes'].append('Smoke sizes: the numbers mean nothing.')
-    plan['nightly'] = {'keys': keys, 'retrain': [f'tab:{f}' for f in todo_f] + [f'crystal:{t}' for t in todo_t] + [f'crystal:{t}' for t in grow],
+    plan['nightly'] = {'keys': keys, 'legacy_keys': legacy, 'migrate': migrate,
+                       'retrain': [f'tab:{f}' for f in todo_f] + [f'crystal:{t}' for t in todo_t] + [f'crystal:{t}' for t in grow],
                        'grow': {f'crystal:{t}': g for t, g in grow.items()}, 'skipped': skipped,
                        'registry': str(registry_path), 'recipes_version': recipes.get('version')}
     return plan
@@ -304,11 +336,12 @@ def update_registry(pipe, plan, analysis):
     except (OSError, ValueError, KeyError):
         state = {}
 
-    def all_done(pred):
+    def all_done(pred, allow_none=False):
         # A task counts as trained only when EVERY one of its jobs finished: a night cut short (budget, STOP, a failed seed) must be
-        # retried the next night, not remembered as done with fewer runs than the recipe asks for.
+        # retried the next night, not remembered as done with fewer runs than the recipe asks for. A re-registration (DEC-028) has
+        # no jobs at all: its runs were all carried in.
         ids = [j['id'] for j in plan['jobs'] if pred(j)]
-        return bool(ids) and all(state.get(i, {}).get('status') == 'done' for i in ids)
+        return (bool(ids) or allow_none) and all(state.get(i, {}).get('status') == 'done' for i in ids)
 
     def newer_registered(k):
         # a resumed OLDER night must not replace what a newer night registered under the same key (it would shrink a grown ensemble)
@@ -328,12 +361,13 @@ def update_registry(pipe, plan, analysis):
                            'trees_mae': t['methods']['trees']['mae'], 'interval90_half_width': model_iv.get('half_width'), 'interval90_coverage': model_iv.get('coverage')}
     for s in analysis.get('structure_system', []):
         k = f'crystal:{s["target"]}'
-        if k not in nightly['retrain'] or s.get('status') != 'ok' or not all_done(lambda j, tg=s['target']: j.get('target') == tg):
+        g = (nightly.get('grow') or {}).get(k)
+        refresh_only = bool(g) and not g.get('new_seeds')
+        if k not in nightly['retrain'] or s.get('status') != 'ok' or not all_done(lambda j, tg=s['target']: j.get('target') == tg, allow_none=refresh_only):
             continue
         if newer_registered(k):
             continue
         seeds = completed_seeds(pipe, s['target'])
-        g = (nightly.get('grow') or {}).get(k)
         if g and seeds != sorted(g['carried_seeds'] + g['new_seeds']):
             continue   # the carry was incomplete: keep last night's entry; tonight's runs stay on disk and the next night tries again
         if s.get('n_runs') is not None and s['n_runs'] != len(seeds):
@@ -352,6 +386,11 @@ def update_registry(pipe, plan, analysis):
                            'strongest_trees': s['strongest_trees'], 'trees_mae': trees_mae, 'unit': s['label'],
                            'interval90_half_width': model_iv.get('half_width'), 'interval90_coverage': model_iv.get('coverage'),
                            'interval_model': imodel, 'seeds': completed_seeds(pipe, s['target'])}
+    for k in nightly.get('migrate') or []:   # DEC-028: an entry still under its pre-DEC-028 key, with the recipe unchanged, gets the new key
+        e = reg['tasks'].get(k)
+        if e and e.get('key') == (nightly.get('legacy_keys') or {}).get(k):
+            e['key'] = nightly['keys'][k]
+            e['key_migrated'] = stamp
     reg['updated'] = stamp
     tmp = path.with_suffix('.tmp')
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -367,21 +406,25 @@ def registry_lines(plan, pipe=None):
         return []
     reg = load_registry(nightly['registry'])['tasks']
     here = None if pipe is None else str(pipe)
-    ok = [k for k in nightly['retrain'] if reg.get(k, {}).get('key') == nightly['keys'][k] and (here is None or reg[k].get('folder') == here)]
+    legacy = nightly.get('legacy_keys') or {}
+    is_current = lambda k: reg.get(k, {}).get('key') in (nightly['keys'][k], legacy.get(k))   # noqa: E731
+    ok = [k for k in nightly['retrain'] if is_current(k) and (here is None or reg[k].get('folder') == here)]
     not_ok = [k for k in nightly['retrain'] if k not in ok]
     L = ['## Nightly: the current model for every task', '',
          f'Retrained tonight: {", ".join(ok) or ("nothing" if not_ok else "nothing (no data or recipe changed)")}. '
          + (f'**Planned but NOT finished (will be retried next night): {", ".join(not_ok)}.** ' if not_ok else '')
          + f'Unchanged: {", ".join(nightly["skipped"]) or "none"}.'
          + ''.join(f' {k} grew from {len(g["carried_seeds"])} to {len(g["carried_seeds"]) + len(g["new_seeds"])} network seeds (same data, recipe and code; DEC-023).'
-                   for k, g in (nightly.get('grow') or {}).items() if k in ok), '',
+                   for k, g in (nightly.get('grow') or {}).items() if k in ok and g.get('new_seeds'))
+         + ''.join(f' {k} was re-registered as {g["refresh"][1]} (was {g["refresh"][0]}) without retraining (DEC-028).'
+                   for k, g in (nightly.get('grow') or {}).items() if k in ok and g.get('refresh')), '',
          '| Task | Recommended model | Test MAE | Strongest trees MAE | 90% interval half-width / coverage | Trained |', '| --- | --- | --- | --- | --- | --- |']
     for k in sorted(nightly['keys']):
         e = reg.get(k)
         if not e:
             L.append(f'| {k} | - | not trained yet | - | - | - |')
             continue
-        if e.get('key') != nightly['keys'][k]:
+        if not is_current(k):
             L.append(f'| {k} | OUT OF DATE: the data or recipe changed and the retrain did not finish; the last finished model ({e.get("date")}) was {e.get("recommended")}, MAE {e.get("mae")} | - | - | - | - |')
             continue
         hw = e.get('interval90_half_width', e.get('interval90_half_width_network'))

@@ -356,7 +356,9 @@ Run these when no other pipeline is running (a nightly started beside a cycle re
 .\gpu\schedule_nightly.ps1                    # then: a Windows scheduled task runs -Nightly every day at 01:17 (-Time to change, -Remove to stop)
 ```
 Each night (own folder `gpu\runs\pipeline\<time>_nightly`): `git pull --ff-only`, then for each of the 14 tasks (9 table families, 5 crystal properties: the four of the standard profile plus the TBmBJ band gap, DEC-022) a key from (data hash, `recipes.json` entry, code version);
-a task is retrained only if its key changed since its last nightly (`gpu\runs\pipeline\registry.json`), `--force` retrains all. Table families: the standard sweep + baselines
+a task is retrained only if its key changed since its last nightly (`gpu\runs\pipeline\registry.json`), `--force` retrains all. Since DEC-028 the key holds only the recipe fields that change
+training (a crystal property's split, seeds, epochs and genes; a table family's recommended model), so changing a crystal recommendation
+re-registers it from its existing runs without training, and the report's validation table is what such a change is decided on. Table families: the standard sweep + baselines
 (the report shows the recommended trees or blend). Crystal properties: the recipe's settings and seeds on the held-out-systems split + tree baselines. The report starts with a table
 of the current model, test error and 90% interval for every task. The first night trains everything: about 6-7 GPU hours on the RTX 5070 Laptop, one GPU job at a time, judged from the job times in
 the 2026-11-26 report (the three newest table families took 53-96 minutes each, formation energy's evolved settings 36 minutes per seed).
