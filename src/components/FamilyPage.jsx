@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { createFamilyTrainer, familyMetrics } from '../lib/nnFamily.js'
 import AlloyGenerator from './AlloyGenerator.jsx'
 import FamilyPipeline from './sim/FamilyPipeline.jsx'
+import EvidenceNotes from './sim/EvidenceNotes.jsx'
+import { FAMILY_MISSING, familyProvenance, heldoutRowKind, heldoutRowStatements, insulatorStatements } from '../lib/evidence/family.js'
 import './neuralnet.css'
 import './family.css'
+import './sim/sim.css'
 
 // The page for one trained family (alloys, insulators, polymers). Every number comes from
 // public/model/<family>/family.json (written by scripts/build_family_files.mjs from the family
@@ -13,6 +16,7 @@ import './family.css'
 const FOLDS = 3 // extra runs used to measure the 90% interval live
 const LEVEL = 0.9
 const TICK_MS = 30 // train in slices of about this long so the page stays responsive
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // Runs a trainer in slices of about TICK_MS, yielding to the browser between slices.
 // onDone gets the wall seconds the whole run took.
@@ -141,9 +145,11 @@ function XYChart({ lines, dots = [], band = 0, xLabel, yLabel, logY = false }) {
 }
 
 // Rank the held-out compounds (insulators): EXISTING compounds the network never trained on.
-function HeldoutRanking({ fam, heldout, predictions }) {
+function HeldoutRanking({ fam, heldout, predictions, provenance }) {
   const [atLeast, setAtLeast] = useState(5)
   const [revealed, setRevealed] = useState(false)
+  const [sel, setSel] = useState(null) // id of the compound under "What backs this"; null shows the top one
+  const evRef = useRef(null)
   const q = fam.interval.q
   const cap = Math.floor(fam.highTail.largestPrediction / 10 ** q) // the largest lower edge the file's predictions reach
   const rows = heldout.map((h, i) => ({ ...h, pred: predictions[i], lower: 10 ** (predictions[i] - q) }))
@@ -151,6 +157,17 @@ function HeldoutRanking({ fam, heldout, predictions }) {
     .sort((a, b) => b.pred - a.pred)
   const shown = rows.slice(0, 15)
   const hits = rows.filter((r) => 10 ** r.y >= atLeast).length
+  // The compound the evidence describes: the selected one while it is in the table, otherwise the top one.
+  const selAt = Math.max(0, shown.findIndex((r) => r.id === sel))
+  const selRow = shown[selAt] ?? null
+  // Pressing Details shows that compound's evidence under the table, and brings it into view (below the sticky top bar) when it is not.
+  const select = (id) => {
+    setSel(id)
+    const el = evRef.current
+    if (!el) return
+    const top = el.getBoundingClientRect().top
+    if (top < 60 || top > window.innerHeight * 0.6) window.scrollTo({ top: top + window.scrollY - 68, behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }
   return (
     <section className="card fam-section">
       <h2>Rank compounds the network never trained on</h2>
@@ -184,8 +201,13 @@ function HeldoutRanking({ fam, heldout, predictions }) {
             </thead>
             <tbody>
               {shown.map((r, i) => (
-                <tr key={r.id}>
-                  <td className="num">{i + 1}</td><td>{r.formula} <span className="label">{r.id}</span></td>
+                <tr key={r.id} className={r === selRow ? 'on' : undefined}>
+                  <td className="num">{i + 1}</td>
+                  <td>
+                    {r.formula}{' '}
+                    <button type="button" className="chip" aria-pressed={r === selRow} aria-label={`Details of ${r.formula}`} onClick={() => select(r.id)}>Details</button>
+                    <span className="label">{r.id}</span>
+                  </td>
                   <td className="num strong">{(10 ** r.pred).toFixed(1)}</td><td className="num">{r.lower.toFixed(1)}</td>
                   {revealed && <td className="num">{(10 ** r.y).toFixed(1)}</td>}
                 </tr>
@@ -198,6 +220,44 @@ function HeldoutRanking({ fam, heldout, predictions }) {
         <button type="button" className="chip" onClick={() => setRevealed(true)} disabled={revealed || shown.length === 0}>Reveal the calculated values</button>
         {revealed && <span className="note">{hits} of the {rows.length} ranked compounds have a calculated value of at least {atLeast}{rows.length > shown.length ? ` (top ${shown.length} shown)` : ''}.</span>}
       </div>
+      <div ref={evRef}>
+        {selRow && (
+          <EvidenceNotes
+            statements={insulatorStatements({ row: selRow, rank: selAt + 1, ranked: rows.length, atLeast, revealed, fam,
+              sameFormula: heldout.filter((h) => h.formula === selRow.formula).length })}
+            missing={FAMILY_MISSING.insulators} provenance={provenance} />
+        )}
+      </div>
+    </section>
+  )
+}
+
+// One held-out row (polymers): the visitor picks a row, and sees its value in the data beside the prediction of the network trained
+// on this page, with what backs it. Every value comes from nn_data.json, family.json and that network.
+function HeldoutRow({ fam, nnData, predictions, provenance, missing }) {
+  const [i, setI] = useState(0)
+  const show = displayFor(fam)
+  const T = nnData.test
+  return (
+    <section className="card fam-section">
+      <h2>Look at one held-out row</h2>
+      <p className="note">
+        The network you trained never saw these {T.y.length} rows ({fam.data.splitRule}). Pick one to see its value in the data beside
+        the network&apos;s prediction, and what backs it.
+      </p>
+      <div className="reqs fam-reqs">
+        <div className="req">
+          <label className="switch" htmlFor={`heldout-${fam.id}`}>Held-out row</label>
+          <select id={`heldout-${fam.id}`} value={i} onChange={(e) => setI(Number(e.target.value))}>
+            {T.y.map((y, k) => {
+              const kind = heldoutRowKind(nnData, k)
+              return <option key={k} value={k}>Row {k + 1}{kind ? ` · ${kind}` : ''} · {show.value(y)}</option>
+            })}
+          </select>
+          <span className="reqvalue">In the data {show.value(T.y[i])}; predicted {show.value(predictions[i])}</span>
+        </div>
+      </div>
+      <EvidenceNotes statements={heldoutRowStatements({ i, pred: predictions[i], nnData, fam })} missing={missing} provenance={provenance} />
     </section>
   )
 }
@@ -302,6 +362,7 @@ export default function FamilyPage({ family, onBack }) {
   const busy = status === 'training' || status === 'measuring'
   const kindClass = fam.kind === 'CALCULATED' ? 'flag low' : 'flag ok'
   const caveats = [...fam.caveats, 'Settings were chosen by cross-validation on training rows; the test split was scored once.']
+  const provenance = familyProvenance({ family, fam, nnData, live, band, info })
 
   return (
     <div className="fam">
@@ -445,10 +506,14 @@ export default function FamilyPage({ family, onBack }) {
       )}
 
       {family === 'insulators' && heldout && (trained
-        ? <HeldoutRanking fam={fam} heldout={heldout} predictions={preds} />
+        ? <HeldoutRanking fam={fam} heldout={heldout} predictions={preds} provenance={provenance} />
         : <section className="card fam-section"><h2>Rank compounds the network never trained on</h2><p className="note">Train the network first; the ranking uses the network you train.</p></section>)}
 
-      {family === 'materials' && <AlloyGenerator fam={fam} net={net} band={band} status={status} whenTrained={whenTrained} folds={FOLDS} liveMae={live?.mae} />}
+      {family === 'polymers' && (trained
+        ? <HeldoutRow fam={fam} nnData={nnData} predictions={preds} provenance={provenance} missing={FAMILY_MISSING.polymers} />
+        : <section className="card fam-section"><h2>Look at one held-out row</h2><p className="note">Train the network first; the check uses the network you train.</p></section>)}
+
+      {family === 'materials' && <AlloyGenerator fam={fam} nnData={nnData} net={net} band={band} status={status} whenTrained={whenTrained} folds={FOLDS} liveMae={live?.mae} info={info} />}
 
       <section className="caveat">
         <h2>How this can be wrong</h2>

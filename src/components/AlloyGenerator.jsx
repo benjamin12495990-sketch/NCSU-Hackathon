@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { generateAsync, NEIGHBOURS, SUPPORT_NEEDED, NOT_NEW, TOO_FAR } from '../lib/alloyGen.js'
+import { alloyCandidateStatements, familyProvenance, FAMILY_MISSING } from '../lib/evidence/family.js'
+import EvidenceNotes from './sim/EvidenceNotes.jsx'
 
 // "Generate untested alloys" on the alloy page. It proposes compositions inside tested element
 // sets (src/lib/alloyGen.js), predicts them with the network trained on this page, and shows the
@@ -12,6 +14,7 @@ const SLICE_MS = 40 // give the browser a turn between element sets after this l
 const pct = (x) => `${Math.round(x * 100)} at.%`
 const hv = (v) => `${Math.round(v)} HV`
 const signed = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))} HV`
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // One switch-plus-slider row, the same markup as the concrete form (src/components/Requirements.jsx).
 function Row({ name, on, onToggle, min, max, step, value, onValue, text, offText, disabled = false }) {
@@ -58,7 +61,7 @@ function nothingKept(stats, target, offCount) {
   return 'No candidate passed every rule.'
 }
 
-export default function AlloyGenerator({ fam, net, band, status, whenTrained, folds, liveMae }) {
+export default function AlloyGenerator({ fam, nnData, net, band, status, whenTrained, folds, liveMae, info }) {
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [target, setTarget] = useState({ on: true, value: 400 })
@@ -69,7 +72,9 @@ export default function AlloyGenerator({ fam, net, band, status, whenTrained, fo
   const [waiting, setWaiting] = useState(false) // pressed Generate; runs when the network is ready
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState(null) // { net, res, settings }
+  const [sel, setSel] = useState(null) // composition of the candidate under "What backs this"; null shows the top one
   const alive = useRef(true)
+  const evRef = useRef(null)
 
   useEffect(() => {
     alive.current = true
@@ -138,6 +143,23 @@ export default function AlloyGenerator({ fam, net, band, status, whenTrained, fo
   const offCount = Object.values(allowed).filter((a) => !a.on).length
   const hasTarget = shown?.settings.targetHV != null
   const busyText = status === 'training' ? 'Training the network first…' : status === 'measuring' ? 'Measuring its uncertainty first…' : 'Generating…'
+  // The candidate the evidence describes: the selected one while it is in the list, otherwise the top one.
+  const selAt = Math.max(0, list.findIndex((c) => c.composition === sel))
+  const selC = list[selAt] ?? null
+  const evidence = selC && {
+    statements: alloyCandidateStatements({ c: selC, rank: selAt + 1, settings: shown.settings, q: shown.q, qSource: shown.qSource,
+      rules: { notNew: NOT_NEW, tooFar: TOO_FAR, neighbours: NEIGHBOURS, supportNeeded: SUPPORT_NEEDED }, familiar }),
+    missing: FAMILY_MISSING.materials,
+    provenance: familyProvenance({ family: 'materials', fam, nnData, live: liveMae != null ? { mae: liveMae } : null, band, info, generator: true }),
+  }
+  // Pressing Details shows that candidate's evidence under the table, and brings it into view (below the sticky top bar) when it is not.
+  const select = (composition) => {
+    setSel(composition)
+    const el = evRef.current
+    if (!el) return
+    const top = el.getBoundingClientRect().top
+    if (top < 60 || top > window.innerHeight * 0.6) window.scrollTo({ top: top + window.scrollY - 68, behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }
 
   return (
     <section className="card fam-section fam-gen" id="generate-alloys">
@@ -241,6 +263,11 @@ export default function AlloyGenerator({ fam, net, band, status, whenTrained, fo
                             {' '}Distance {c.distance.toFixed(3)} to the nearest tested alloy ({c.nearest.proc}, {hv(c.nearest.hv)}); gap {signed(c.gapHV)}.</span>
                           {c.farAbove && <span className="label"> The network rates this far above its measured neighbours (more than {familiar} HV above the nearest), so it is ranked last.</span>}
                           {!c.routeTestedInSet && <span className="label"> This element set was never made by {c.proc} (tested only as {c.setRoutes.join(', ')}).</span>}
+                          <div className="nnrow">
+                            <button type="button" className="chip" aria-pressed={c === selC} aria-label={`Details of candidate ${i + 1}`} onClick={() => select(c.composition)}>
+                              Details
+                            </button>
+                          </div>
                         </td>
                         <td className="tiercell">{c.distance.toFixed(3)}<span className="label"> {c.tier}</span></td>
                         <td className="wraps">
@@ -258,6 +285,9 @@ export default function AlloyGenerator({ fam, net, band, status, whenTrained, fo
                     ))}
                   </tbody>
                 </table>
+              </div>
+              <div ref={evRef}>
+                {evidence && <EvidenceNotes {...evidence} />}
               </div>
             </>
           )}

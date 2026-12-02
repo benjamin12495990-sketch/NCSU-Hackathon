@@ -1,5 +1,7 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { loadPipeline, fmt, signed, interval, comparisonText, factor, MODELS, matchRows } from '../../lib/pipeline.js'
+import EvidenceNotes from './EvidenceNotes.jsx'
+import { pickedEvidence } from '../../lib/evidence/results.js'
 import './PipelineResults.css'
 
 // One nightly task of the GPU pipeline, as the export reports it: how the network average, the strongest tree model and their blend
@@ -184,8 +186,11 @@ function Parity({ rows, model, label, half, truthWord, hits, selected, onSelect 
   )
 }
 
-function Picked({ row, label, iv, truthWord, unit, cv, task, rehearsal }) {
+// The selected row: its value against the three predictions, then what backs it (src/lib/evidence/results.js). `run` is 'real',
+// 'rehearsal' or 'unknown' (index.json not read yet); `data` is the rows file, for the rows held out with this one.
+function Picked({ row, label, iv, truthWord, unit, cv, task, rehearsal, run, data }) {
   if (!row) return <p className="note small">Click or tap a point, or press Show on a table row, to see that row here.</p>
+  const ev = pickedEvidence({ row, task, data, rows: data?.rows ?? [], truthWord, run })
   // Cross-validated tasks: the band drawn is the average of the per-fold half-widths, so it is named an average.
   const band = cv ? 'the average 90% band' : 'its 90% range'
   return (
@@ -215,6 +220,7 @@ function Picked({ row, label, iv, truthWord, unit, cv, task, rehearsal }) {
         {cv && ' The average band is the one drawn on the plot; the export counts each row against its own fold\'s width.'}
         <Ex task={task} what="row" /><Reh on={rehearsal} />
       </p>
+      <EvidenceNotes {...ev} />
     </div>
   )
 }
@@ -244,7 +250,7 @@ function BandCount({ inside, coverage, sampled, total, cv, rehearsal }) {
   )
 }
 
-function Rows({ data, task, labels, truthWord, isLog, rehearsal }) {
+function Rows({ data, task, labels, truthWord, isLog, rehearsal, run }) {
   const [model, setModel] = useState(modelKey(task.recommended) ?? 'blend')
   const [query, setQuery] = useState('')
   const [order, setOrder] = useState('sample')
@@ -367,7 +373,7 @@ function Rows({ data, task, labels, truthWord, isLog, rehearsal }) {
         <div className="pr-side">
           {plotted.n > 0 && isNum(half) && <BandCount inside={plotted} coverage={iv?.[model]?.coverage} sampled={sampled} total={total} cv={cv} rehearsal={rehearsal} />}
           <Picked row={selected !== null ? rows[selected] : null} label={selected !== null ? shown[selected] : null}
-            iv={iv} truthWord={truthWord} unit={unit} cv={cv} task={task} rehearsal={rehearsal} />
+            iv={iv} truthWord={truthWord} unit={unit} cv={cv} task={task} rehearsal={rehearsal} run={run} data={data} />
         </div>
       </div>
 
@@ -632,7 +638,7 @@ export default function PipelineResults({ task }) {
         ) : data.rows.length === 0 ? (
           <p className="note">The rows file ({file}) holds no rows, so there is nothing to plot or list.</p>
         ) : (
-          <Rows data={data} task={task} labels={labels} truthWord={truthWord} isLog={isLog} rehearsal={rehearsalRun} />
+          <Rows data={data} task={task} labels={labels} truthWord={truthWord} isLog={isLog} rehearsal={rehearsalRun} run={run} />
         )}
       </div>
     </section>

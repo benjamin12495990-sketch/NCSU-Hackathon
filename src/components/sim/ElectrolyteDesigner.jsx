@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadPipeline, predictTrees, fmt } from '../../lib/pipeline.js'
+import { MISSING, newEvidence, measuredEvidence, provenance } from '../../lib/evidence/electrolytes.js'
+import EvidenceNotes from './EvidenceNotes.jsx'
 import './ElectrolyteDesigner.css'
 
 // Solid-electrolyte designer (see README.md in this folder). The visitor names the room-temperature ionic conductivity a lithium
@@ -482,78 +484,85 @@ function NearTable({ near }) {
   )
 }
 
-function Detail({ item, prep, hw, target }) {
+function Detail({ item, model, prep, hw, target }) {
   const legend = (first, other) => (
     <p className="fine">{first} Grey ticks: all {prep.allY.length} measured values in the data. Circles: the three nearest {other ? 'other ' : ''}measured compositions. Dashed: your target.</p>
   )
+  // "What backs this", the same block as on the other simulation pages: built from the model file by src/lib/evidence/electrolytes.js.
+  // It sits just after the panel, so the panel's own h3 rule does not restyle its heading.
+  const rules = { hw, target, close: CLOSE_L1, same: SAME_L1 }
+  const prov = provenance(model, { n: prep.nChecks, worst: prep.checkWorst })
   if (item.kind === 'measured') {
     const u = item.u
     return (
-      <div className="ed-detail">
-        <span className="label">Measured composition{u.ys.length > 1 ? `, ${u.ys.length} measurements` : ''}</span>
-        <h2><Chem parts={u.parts} /></h2>
-        <p className="ed-how"><span className="flag ok">measured</span> {u.chem} · record {u.ids.join(', ')}</p>
-        <div className="stats">
-          <div>
-            <span className="label">Measured{u.ys.length > 1 ? ' (median)' : ''}</span>
-            <span className="big"><Sigma log={u.medY} /></span>
-            {u.ys.length > 1 && <span className="label">range <Sigma log={u.ys[0]} /> to <Sigma log={u.ys[u.ys.length - 1]} /></span>}
+      <>
+        <div className="ed-detail">
+          <span className="label">Measured composition{u.ys.length > 1 ? `, ${u.ys.length} measurements` : ''}</span>
+          <h2><Chem parts={u.parts} /></h2>
+          <p className="ed-how"><span className="flag ok">measured</span> {u.chem} · record {u.ids.join(', ')}</p>
+          <div className="stats">
+            <div>
+              <span className="label">Measured{u.ys.length > 1 ? ' (median)' : ''}</span>
+              <span className="big"><Sigma log={u.medY} /></span>
+              {u.ys.length > 1 && <span className="label">range <Sigma log={u.ys[0]} /> to <Sigma log={u.ys[u.ys.length - 1]} /></span>}
+            </div>
+            <div>
+              <span className="label">Model, out of fold{u.oofVaries ? ' (median)' : ''}</span>
+              <span className="big">{u.medOof === null ? '–' : <Sigma log={u.medOof} />}</span>
+              {u.medOof !== null && (
+                <span className="label">
+                  {Math.abs(u.medOof - u.medY) < 0.005 ? 'on the measured value' : `${fmt(Math.abs(u.medOof - u.medY), 3)} log units too ${u.medOof < u.medY ? 'low' : 'high'}`}
+                </span>
+              )}
+            </div>
           </div>
-          <div>
-            <span className="label">Model, out of fold{u.oofVaries ? ' (median)' : ''}</span>
-            <span className="big">{u.medOof === null ? '–' : <Sigma log={u.medOof} />}</span>
-            {u.medOof !== null && (
-              <span className="label">
-                {Math.abs(u.medOof - u.medY) < 0.005 ? 'on the measured value' : `${fmt(Math.abs(u.medOof - u.medY), 3)} log units too ${u.medOof < u.medY ? 'low' : 'high'}`}
-              </span>
-            )}
-          </div>
+          {u.medOof !== null && (
+            <p className="ed-how">
+              {u.leaky ? (
+                <>
+                  <span className="flag low">not a clean test</span> The data writes this composition {u.spellings.length} ways
+                  ({u.spellings.map((t, i) => <span key={t}>{i > 0 && ', '}<Spelling text={t} /></span>)}) and their measurements fell in
+                  different folds, so the trees behind each out-of-fold value had trained on another spelling of it.
+                </>
+              ) : 'Out of fold: predicted by trees that never trained on this measurement, nor on any other sharing its composition string or its paper.'}
+            </p>
+          )}
+          {u.medOof !== null && (
+            <>
+              <RangeStrip prep={prep} center={u.medOof} hw={hw} target={target} measured={u.medY} near={item.near.slice(0, 3)} />
+              {legend('Band and accent line: the out-of-fold prediction with its 90% range. Taller plain line: the measured value.', true)}
+            </>
+          )}
+          {u.rows.length > 1 && (
+            <>
+              <h3>Its {u.rows.length} measurements</h3>
+              <ScrollTable plain>
+                <table className="sim-table">
+                  <thead>
+                    <tr><th className="ed-wide">Record</th><th>Written in the data as</th><th className="num">Measured (S/cm)</th><th className="num">Model, out of fold (S/cm)</th></tr>
+                  </thead>
+                  <tbody>
+                    {u.rows.map((r, i) => (
+                      <tr key={`${r.id} ${i}`}>
+                        <td className="ed-wide">{r.id}</td>
+                        <td className="ed-name"><Spelling text={String(r.composition)} /><span className="label ed-phone">record {r.id}</span></td>
+                        <td className="num"><Sigma log={r.y} unit={false} /></td>
+                        <td className="num">
+                          {Number.isFinite(r.oof) ? <Sigma log={r.oof} unit={false} /> : '–'}
+                          {u.split.has(r) && <span className="label">not a clean test</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollTable>
+            </>
+          )}
+          <h3>Nearest other measured compositions</h3>
+          <NearTable near={item.near} />
         </div>
-        {u.medOof !== null && (
-          <p className="ed-how">
-            {u.leaky ? (
-              <>
-                <span className="flag low">not a clean test</span> The data writes this composition {u.spellings.length} ways
-                ({u.spellings.map((t, i) => <span key={t}>{i > 0 && ', '}<Spelling text={t} /></span>)}) and their measurements fell in
-                different folds, so the trees behind each out-of-fold value had trained on another spelling of it.
-              </>
-            ) : 'Out of fold: predicted by trees that never trained on this measurement, nor on any other sharing its composition string or its paper.'}
-          </p>
-        )}
-        {u.medOof !== null && (
-          <>
-            <RangeStrip prep={prep} center={u.medOof} hw={hw} target={target} measured={u.medY} near={item.near.slice(0, 3)} />
-            {legend('Band and accent line: the out-of-fold prediction with its 90% range. Taller plain line: the measured value.', true)}
-          </>
-        )}
-        {u.rows.length > 1 && (
-          <>
-            <h3>Its {u.rows.length} measurements</h3>
-            <ScrollTable plain>
-              <table className="sim-table">
-                <thead>
-                  <tr><th className="ed-wide">Record</th><th>Written in the data as</th><th className="num">Measured (S/cm)</th><th className="num">Model, out of fold (S/cm)</th></tr>
-                </thead>
-                <tbody>
-                  {u.rows.map((r, i) => (
-                    <tr key={`${r.id} ${i}`}>
-                      <td className="ed-wide">{r.id}</td>
-                      <td className="ed-name"><Spelling text={String(r.composition)} /><span className="label ed-phone">record {r.id}</span></td>
-                      <td className="num"><Sigma log={r.y} unit={false} /></td>
-                      <td className="num">
-                        {Number.isFinite(r.oof) ? <Sigma log={r.oof} unit={false} /> : '–'}
-                        {u.split.has(r) && <span className="label">not a clean test</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </ScrollTable>
-          </>
-        )}
-        <h3>Nearest other measured compositions</h3>
-        <NearTable near={item.near} />
-      </div>
+        <EvidenceNotes statements={measuredEvidence(u, item.near, rules)} missing={MISSING} provenance={prov} />
+      </>
     )
   }
   const c = item.c
@@ -561,55 +570,58 @@ function Detail({ item, prep, hw, target }) {
   const els = [...s.order]
   if (c.how.kind === 'swap') els.splice(els.indexOf(c.how.from) + 1, 0, c.how.to)
   return (
-    <div className="ed-detail">
-      <span className="label">New composition (not in the data)</span>
-      <h2><Chem parts={c.parts} /></h2>
-      <p className="ed-how">
-        <span className="flag low">untested prediction</span> made from <Chem parts={s.parts} /> (measured <Sigma log={s.medY} />{s.ys.length > 1 ? ', median' : ''}): {howText(c.how)}.
-      </p>
-      <div className="stats">
-        <div>
-          <span className="label">Expected (prediction)</span>
-          <span className="big"><Sigma log={c.pred} /></span>
-          <span className="label">log₁₀ σ = {minus(fmt(c.pred, 3))}</span>
+    <>
+      <div className="ed-detail">
+        <span className="label">New composition (not in the data)</span>
+        <h2><Chem parts={c.parts} /></h2>
+        <p className="ed-how">
+          <span className="flag low">untested prediction</span> made from <Chem parts={s.parts} /> (measured <Sigma log={s.medY} />{s.ys.length > 1 ? ', median' : ''}): {howText(c.how)}.
+        </p>
+        <div className="stats">
+          <div>
+            <span className="label">Expected (prediction)</span>
+            <span className="big"><Sigma log={c.pred} /></span>
+            <span className="label">log₁₀ σ = {minus(fmt(c.pred, 3))}</span>
+          </div>
+          <div>
+            <span className="label">Cautious lower estimate</span>
+            <span className="big"><Sigma log={c.pred - hw} /></span>
+            <span className="label">90% range up to <Sigma log={c.pred + hw} /></span>
+          </div>
         </div>
-        <div>
-          <span className="label">Cautious lower estimate</span>
-          <span className="big"><Sigma log={c.pred - hw} /></span>
-          <span className="label">90% range up to <Sigma log={c.pred + hw} /></span>
+        <RangeStrip prep={prep} center={c.pred} hw={hw} target={target} near={c.near.slice(0, 3)} />
+        {legend('Band: the 90% range of the prediction. Accent line: the expected value.', false)}
+        <h3>Atoms per formula (same total as the starting formula)</h3>
+        <div className="sim-scroll">
+          <table className="sim-table">
+            <thead><tr><th>Element</th><th className="num">Starting (measured)</th><th className="num">This one</th><th className="num">Change, % of all atoms</th></tr></thead>
+            <tbody>
+              {els.map((e) => {
+                const a = s.f[e] ?? 0
+                const b = c.f[e] ?? 0
+                const d = (b - a) * 100
+                const moved = Math.abs(d) >= 0.05
+                return (
+                  <tr key={e}>
+                    <td className={moved ? 'strong' : ''}>{e}</td>
+                    <td className="num">{a ? atoms(a * s.natoms) : '–'}</td>
+                    <td className="num">{b ? atoms(b * s.natoms) : '–'}</td>
+                    <td className={moved ? 'num strong' : 'num'}>{moved ? `${d > 0 ? '+' : '−'}${Number(Math.abs(d).toFixed(1))}` : '0'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
+        <p className="fine ed-after">
+          The nudge changes element fractions only: this formula is not checked for charge balance or for forming a stable phase, so its
+          lithium content may need adjusting before anyone could make it.
+        </p>
+        <h3>Nearest measured compositions</h3>
+        <NearTable near={c.near} />
       </div>
-      <RangeStrip prep={prep} center={c.pred} hw={hw} target={target} near={c.near.slice(0, 3)} />
-      {legend('Band: the 90% range of the prediction. Accent line: the expected value.', false)}
-      <h3>Atoms per formula (same total as the starting formula)</h3>
-      <div className="sim-scroll">
-        <table className="sim-table">
-          <thead><tr><th>Element</th><th className="num">Starting (measured)</th><th className="num">This one</th><th className="num">Change, % of all atoms</th></tr></thead>
-          <tbody>
-            {els.map((e) => {
-              const a = s.f[e] ?? 0
-              const b = c.f[e] ?? 0
-              const d = (b - a) * 100
-              const moved = Math.abs(d) >= 0.05
-              return (
-                <tr key={e}>
-                  <td className={moved ? 'strong' : ''}>{e}</td>
-                  <td className="num">{a ? atoms(a * s.natoms) : '–'}</td>
-                  <td className="num">{b ? atoms(b * s.natoms) : '–'}</td>
-                  <td className={moved ? 'num strong' : 'num'}>{moved ? `${d > 0 ? '+' : '−'}${Number(Math.abs(d).toFixed(1))}` : '0'}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="fine ed-after">
-        The nudge changes element fractions only: this formula is not checked for charge balance or for forming a stable phase, so its
-        lithium content may need adjusting before anyone could make it.
-      </p>
-      <h3>Nearest measured compositions</h3>
-      <NearTable near={c.near} />
-    </div>
+      <EvidenceNotes statements={newEvidence(c, rules)} missing={MISSING} provenance={prov} />
+    </>
   )
 }
 
@@ -795,7 +807,7 @@ export default function ElectrolyteDesigner({ tasks = [] }) {
       {gen && view && gen.seeds.length > 0 && (
         <>
           <section className="result ed-result" ref={resultRef}>
-            <div className="stagewrap">{item && <Detail item={item} prep={prep} hw={hw} target={targetLog} />}</div>
+            <div className="stagewrap">{item && <Detail item={item} model={model} prep={prep} hw={hw} target={targetLog} />}</div>
             <div className="readout">
               <h2>Target: <Sigma log={targetLog} /> at room temperature</h2>
               <p className="ed-ask">

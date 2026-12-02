@@ -8,7 +8,11 @@
 
 /* "What backs this" (EvidenceNotes.jsx): the evidence block under the selected item on every simulation page. */
 .ev-notes { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-.ev-notes h3 { margin: 0 0 8px; font-size: 0.95rem; }
+/* div.ev-notes h3, not .ev-notes h3: page rules such as .fam-section h3 and .ed-detail h3 are as specific and load later. */
+div.ev-notes h3 { margin: 0 0 8px; font-size: 0.95rem; }
 .ev-statements { margin: 0 0 10px; padding-left: 20px; max-width: 95ch; }
 .ev-statements li { margin-bottom: 5px; }
 .ev-prov { margin-top: 10px; }
+/* On the solubility page the block sits in a narrow column, where PropertyFinder.css's four-column .pf .readme leaves thin columns. dl.ev-prov outranks .pf .readme whichever file loads first. */
+.pf dl.ev-prov { grid-template-columns: repeat(auto-fit, minmax(max(200px, calc(50% - 1px)), 1fr)); }
+.pf dl.ev-prov div:last-child { grid-column: auto; }

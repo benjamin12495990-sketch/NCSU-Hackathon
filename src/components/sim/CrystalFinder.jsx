@@ -2,6 +2,8 @@ import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMem
 import { loadPipeline, fmt, signed, factor, MODELS } from '../../lib/pipeline.js'
 import { MODEL_KEYS, prepare, parseBound, readQuery, screen, show, toShown } from './crystalScreen.js'
 import CrystalViewer from './CrystalViewer.jsx'
+import EvidenceNotes from './EvidenceNotes.jsx'
+import { crystalEvidence } from '../../lib/evidence/crystals.js'
 import './CrystalFinder.css'
 
 // Crystal finder (see README.md in this folder). The visitor sets limits on the DFT-calculated properties the pipeline trains (bulk
@@ -116,10 +118,15 @@ function Chem({ text }) {
   return <span className="cf-chem">{String(text).split(/(\d+(?:\.\d+)?)/).map((s, i) => (i % 2 ? <sub key={i}>{s}</sub> : s))}</span>
 }
 
-// The selected crystal: its DFT-calculated values against the three predictions, each with its 90% range.
-function Detail({ row, prep, found, reqs, runsText, position, total, onStep }) {
+// The selected crystal: its DFT-calculated values against the three predictions, each with its 90% range, then what backs them
+// (src/lib/evidence/crystals.js).
+function Detail({ row, prep, found, reqs, runsText, position, total, onStep, rehearsal, generated }) {
   const c = row.c
   const floored = prep.props.filter((p) => p.floorZero).map((p) => lower(p.label))
+  const ev = useMemo(
+    () => crystalEvidence({ crystal: c, props: prep.props, crystals: prep.crystals, focus: found.set, rehearsal, generated }),
+    [c, prep, found.set, rehearsal, generated],
+  )
   return (
     <>
       <h3>DFT-calculated values against the three predictions</h3>
@@ -180,6 +187,7 @@ function Detail({ row, prep, found, reqs, runsText, position, total, onStep }) {
         <button type="button" className="chip" disabled={position >= total - 1} onClick={() => onStep(1)}>Next</button>
         <span className="note small">{count(position + 1)} of {count(total)} in the list below</span>
       </div>
+      <EvidenceNotes {...ev} />
     </>
   )
 }
@@ -597,7 +605,8 @@ export default function CrystalFinder({ index, tasks = [] }) {
                       : <><span className="flag hot">Predicted to meet your limits</span> Its DFT-calculated values {cur.truth ? 'meet them too.' : 'do not meet them.'}</>}
                   </p>
                 )}
-                <Detail row={cur} prep={prep} found={found} reqs={shownAsk.reqs} runsText={runsText} position={position} total={rows.length} onStep={step} />
+                <Detail row={cur} prep={prep} found={found} reqs={shownAsk.reqs} runsText={runsText} position={position} total={rows.length} onStep={step}
+                  rehearsal={rehearsal} generated={index?.generated ?? null} />
               </div>
             </div>
           ) : (

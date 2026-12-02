@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadPipeline, fmt } from '../../lib/pipeline.js'
 import { validModel, prepare, predictAll, rank, judge, orderRecords, MEASURED_SLACK } from './corrosionInputs.js'
+import { MISSING, corrosionEvidence, provenance } from '../../lib/evidence/corrosion.js'
+import EvidenceNotes from './EvidenceNotes.jsx'
 import './CorrosionDesigner.css'
 
 // Corrosion designer (see README.md in this folder). The visitor names what the part will be exposed to (the environment, and
@@ -274,7 +276,7 @@ function MeasuredFlag({ j, extra }) {
 const aboveText = (j) => (j.within === j.n ? '' : `${count(j.n - j.within)} of ${count(j.n)} above the limit · `)
 
 // The panel for the selected row: where the concrete page has its 3D stage.
-function Detail({ item, total, env, ask, hw, limit, limitText, extra, twins, open, setOpen }) {
+function Detail({ item, total, model, prep, env, ask, hw, limit, limitText, extra, twins, open, setOpen }) {
   const { row, j } = item
   const mat = item.lead
   const folded = row.mats.length > 1
@@ -296,101 +298,108 @@ function Detail({ item, total, env, ask, hw, limit, limitText, extra, twins, ope
     }
   }, [row, env, mat, limit])
   const list = ordered ? (open ? ordered.list : ordered.list.slice(0, RECORDS_SHOWN)) : []
+  // "What backs this", the same block as on the other simulation pages: built from the model file by src/lib/evidence/corrosion.js,
+  // with this page's own number formats. It sits just after the panel, so the panel's own h3 rule does not restyle its heading.
+  const say = { rate: (log) => rateBy(log, limit), measured: measuredRate, where: recordWhere, limit: limitText }
+  const statements = corrosionEvidence({ item, env, ask, hw, extra, ordered, context, say })
   return (
-    <div className="cd-detail">
-      <span className="label">Rank {item.rank} of {count(total)} by the cautious upper estimate</span>
-      <h2>{rowName(row, mat)}</h2>
-      <p className="cd-how">{rowKind(row)} · {folded ? 'no inputs of their own' : knownAs(mat)}</p>
-      {twin && <p className="cd-how">{folded ? twin : `This name is ${twin}`}.</p>}
-      {folded && (
-        <p className="cd-how">
-          The model gives these {count(row.mats.length)} materials the same inputs, so it cannot tell them apart, and none of them has a
-          record in {env.name}: {row.mats.map((m) => m.name).join('; ')}.
-        </p>
-      )}
-      <div className="stats">
-        <div>
-          <span className="label">Prediction</span>
-          <span className="big">{rateBy(row.pred, limit)} <small>mm/yr</small></span>
-          <span className="label">log₁₀ of the rate: {minus(plain(row.pred, 3))}</span>
-        </div>
-        <div>
-          <span className="label">Cautious upper estimate</span>
-          <span className="big">{rateBy(row.pred + hw, limit)} <small>mm/yr</small></span>
-          <span className="label">90% range from {rate(row.pred - hw)} mm/yr</span>
-        </div>
-      </div>
-      <p className="cd-flags"><LimitFlag j={j} extra={extra} /> <MeasuredFlag j={j} extra={extra} /></p>
-      <Strip env={env} row={row} hw={hw} limit={limit} limitText={limitText} />
-      <p className="fine">
-        Band: the 90% range of the prediction. Accent line: the prediction.{' '}
-        {env.ys.length === 0 ? `Grey ticks: none, the data has no measured rate in ${env.name}`
-          : env.ys.length === 1 ? `Grey tick: the one measured rate in ${env.name}`
-            : `Grey ticks: all ${count(env.ys.length)} measured rates in ${env.name}, every material`}.
-        {' '}{!row.st ? 'Circles: none, because this material has no record there'
-          : row.st.n === 1 ? 'Circle: the one measured rate of this material there'
-            : `Circles: the ${count(row.st.n)} measured rates of this material there`}. Dashed: your limit.
-      </p>
-      {ordered ? (
-        <>
-          <h3>Measured in {env.name}: {count(row.st.n)} {verb(row.st.n, 'record', 'records')}</h3>
+    <>
+      <div className="cd-detail">
+        <span className="label">Rank {item.rank} of {count(total)} by the cautious upper estimate</span>
+        <h2>{rowName(row, mat)}</h2>
+        <p className="cd-how">{rowKind(row)} · {folded ? 'no inputs of their own' : knownAs(mat)}</p>
+        {twin && <p className="cd-how">{folded ? twin : `This name is ${twin}`}.</p>}
+        {folded && (
           <p className="cd-how">
-            {j.within === j.n
-              ? `${j.n === 1 ? 'The measured rate is' : `All ${count(j.n)} measured rates are`} within your limit.`
-              : `${count(j.n - j.within)} of the ${count(j.n)} measured ${verb(j.n, 'rate', 'rates')} ${verb(j.n - j.within, 'is', 'are')} above your limit.`}
-            {j.n > 1 && ` They are all its records here, whatever the concentration, temperature and exposure time; ${ordered.closest ? 'closest to your conditions first' : 'highest rate first'}.`}
+            The model gives these {count(row.mats.length)} materials the same inputs, so it cannot tell them apart, and none of them has a
+            record in {env.name}: {row.mats.map((m) => m.name).join('; ')}.
           </p>
-          <div className="sim-scroll">
-            <table className="sim-table cd-records">
-              <thead>
-                <tr>
-                  <th className="num">Conc. (vol%)</th><th className="num">Temp. (°C)</th><th className="num">Exposure (h)</th>
-                  <th className="num">Measured rate (mm/yr)</th><th>Your limit</th><th className="num">CORR-DATA ref.</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((r, i) => (
-                  <tr key={i}>
-                    <td className="num">{r.conc === null ? '–' : concText(r.conc)}</td>
-                    <td className="num">{r.temp === null ? '–' : tempText(r.temp)}</td>
-                    <td className="num">{r.hours === null ? '–' : hoursText(r.hours)}</td>
-                    <td className="num strong">{measuredRate(r.y)}</td>
-                    <td>{r.y <= limit + MEASURED_SLACK ? 'within' : <span className="flag low">above</span>}</td>
-                    <td className="num">{r.ref || '–'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        )}
+        <div className="stats">
+          <div>
+            <span className="label">Prediction</span>
+            <span className="big">{rateBy(row.pred, limit)} <small>mm/yr</small></span>
+            <span className="label">log₁₀ of the rate: {minus(plain(row.pred, 3))}</span>
           </div>
-          {ordered.list.length > RECORDS_SHOWN && (
-            <p className="more">
-              <button type="button" className="chip" onClick={() => setOpen(!open)}>
-                {open ? `Show the first ${RECORDS_SHOWN}` : `Show all ${count(ordered.list.length)} records`}
-              </button>
+          <div>
+            <span className="label">Cautious upper estimate</span>
+            <span className="big">{rateBy(row.pred + hw, limit)} <small>mm/yr</small></span>
+            <span className="label">90% range from {rate(row.pred - hw)} mm/yr</span>
+          </div>
+        </div>
+        <p className="cd-flags"><LimitFlag j={j} extra={extra} /> <MeasuredFlag j={j} extra={extra} /></p>
+        <Strip env={env} row={row} hw={hw} limit={limit} limitText={limitText} />
+        <p className="fine">
+          Band: the 90% range of the prediction. Accent line: the prediction.{' '}
+          {env.ys.length === 0 ? `Grey ticks: none, the data has no measured rate in ${env.name}`
+            : env.ys.length === 1 ? `Grey tick: the one measured rate in ${env.name}`
+              : `Grey ticks: all ${count(env.ys.length)} measured rates in ${env.name}, every material`}.
+          {' '}{!row.st ? 'Circles: none, because this material has no record there'
+            : row.st.n === 1 ? 'Circle: the one measured rate of this material there'
+              : `Circles: the ${count(row.st.n)} measured rates of this material there`}. Dashed: your limit.
+        </p>
+        {ordered ? (
+          <>
+            <h3>Measured in {env.name}: {count(row.st.n)} {verb(row.st.n, 'record', 'records')}</h3>
+            <p className="cd-how">
+              {j.within === j.n
+                ? `${j.n === 1 ? 'The measured rate is' : `All ${count(j.n)} measured rates are`} within your limit.`
+                : `${count(j.n - j.within)} of the ${count(j.n)} measured ${verb(j.n, 'rate', 'rates')} ${verb(j.n - j.within, 'is', 'are')} above your limit.`}
+              {j.n > 1 && ` They are all its records here, whatever the concentration, temperature and exposure time; ${ordered.closest ? 'closest to your conditions first' : 'highest rate first'}.`}
             </p>
-          )}
-          <p className="fine">
-            –: not given as a number in the data. For a temperature that includes records made at room temperature or at boiling; for a
-            concentration, ones given in another unit or in words.
-          </p>
-        </>
-      ) : (
-        <>
-          <h3>No record in {env.name}: pure extrapolation</h3>
-          <p className="cd-how">
-            {folded ? `None of these ${count(row.mats.length)} materials has a` : `${mat.name} has no`} measured rate in {env.name} in the data, so nothing
-            measured stands behind this prediction. The model has seen {folded ? 'them' : 'it'} only in other environments
-            {context.total > 0 && ` (${count(context.total)} ${verb(context.total, 'record', 'records')}: ${context.elsewhere.slice(0, 3).map(([name, n]) => `${name} ${count(n)}`).join(', ')}${context.elsewhere.length > 3 ? `, and ${count(context.elsewhere.length - 3)} more ${verb(context.elsewhere.length - 3, 'environment', 'environments')}` : ''})`}
-            , and other materials in this one.
-          </p>
-          <p className="cd-how">
-            {context.ys.length > 0
-              ? `Other materials of ${context.family} do have records here: ${count(context.ys.length)} measured ${verb(context.ys.length, 'rate', 'rates')} of ${count(context.materials)} ${verb(context.materials, 'material', 'materials')}, ${context.ys.length === 1 ? measuredRate(context.ys[0]) : `${measuredRate(context.ys[0])} to ${measuredRate(context.ys[context.ys.length - 1])}`} mm/yr, ${count(context.within)} of ${count(context.ys.length)} within your limit.`
-              : `No other material of ${context.family} has a record here either.`}
-          </p>
-        </>
-      )}
-    </div>
+            <div className="sim-scroll">
+              <table className="sim-table cd-records">
+                <thead>
+                  <tr>
+                    <th className="num">Conc. (vol%)</th><th className="num">Temp. (°C)</th><th className="num">Exposure (h)</th>
+                    <th className="num">Measured rate (mm/yr)</th><th>Your limit</th><th className="num">CORR-DATA ref.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((r, i) => (
+                    <tr key={i}>
+                      <td className="num">{r.conc === null ? '–' : concText(r.conc)}</td>
+                      <td className="num">{r.temp === null ? '–' : tempText(r.temp)}</td>
+                      <td className="num">{r.hours === null ? '–' : hoursText(r.hours)}</td>
+                      <td className="num strong">{measuredRate(r.y)}</td>
+                      <td>{r.y <= limit + MEASURED_SLACK ? 'within' : <span className="flag low">above</span>}</td>
+                      <td className="num">{r.ref || '–'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {ordered.list.length > RECORDS_SHOWN && (
+              <p className="more">
+                <button type="button" className="chip" onClick={() => setOpen(!open)}>
+                  {open ? `Show the first ${RECORDS_SHOWN}` : `Show all ${count(ordered.list.length)} records`}
+                </button>
+              </p>
+            )}
+            <p className="fine">
+              –: not given as a number in the data. For a temperature that includes records made at room temperature or at boiling; for a
+              concentration, ones given in another unit or in words.
+            </p>
+          </>
+        ) : (
+          <>
+            <h3>No record in {env.name}: pure extrapolation</h3>
+            <p className="cd-how">
+              {folded ? `None of these ${count(row.mats.length)} materials has a` : `${mat.name} has no`} measured rate in {env.name} in the data, so nothing
+              measured stands behind this prediction. The model has seen {folded ? 'them' : 'it'} only in other environments
+              {context.total > 0 && ` (${count(context.total)} ${verb(context.total, 'record', 'records')}: ${context.elsewhere.slice(0, 3).map(([name, n]) => `${name} ${count(n)}`).join(', ')}${context.elsewhere.length > 3 ? `, and ${count(context.elsewhere.length - 3)} more ${verb(context.elsewhere.length - 3, 'environment', 'environments')}` : ''})`}
+              , and other materials in this one.
+            </p>
+            <p className="cd-how">
+              {context.ys.length > 0
+                ? `Other materials of ${context.family} do have records here: ${count(context.ys.length)} measured ${verb(context.ys.length, 'rate', 'rates')} of ${count(context.materials)} ${verb(context.materials, 'material', 'materials')}, ${context.ys.length === 1 ? measuredRate(context.ys[0]) : `${measuredRate(context.ys[0])} to ${measuredRate(context.ys[context.ys.length - 1])}`} mm/yr, ${count(context.within)} of ${count(context.ys.length)} within your limit.`
+                : `No other material of ${context.family} has a record here either.`}
+            </p>
+          </>
+        )}
+      </div>
+      <EvidenceNotes statements={statements} missing={MISSING} provenance={provenance(model, prep)} />
+    </>
   )
 }
 
@@ -704,7 +713,7 @@ export default function CorrosionDesigner({ tasks = [], index }) {
         <>
           <section className="result cd-result">
             <div className="stagewrap" ref={detailRef}>
-              <Detail item={item} total={view.judged.length} env={env} ask={ask} hw={hw} limit={limit} limitText={limitShown} extra={extra} twins={twins}
+              <Detail item={item} total={view.judged.length} model={model} prep={prep} env={env} ask={ask} hw={hw} limit={limit} limitText={limitShown} extra={extra} twins={twins}
                 open={openRecords === detailKey} setOpen={(v) => setOpenRecords(v ? detailKey : '')} />
             </div>
             <div className="readout">

@@ -1,5 +1,7 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { loadPipeline, fmt, signed, factor, MODELS } from '../../lib/pipeline.js'
+import EvidenceNotes from './EvidenceNotes.jsx'
+import { rowEvidence } from '../../lib/evidence/chemistry.js'
 import './PropertyFinder.css'
 
 // Property finder (see README.md in this folder), used for alloys, insulators, polymers and general chemistry. The visitor sets a
@@ -174,7 +176,7 @@ function tally(prep, ask, model, cautious, half) {
   return out
 }
 
-// How a row is named. The export carries labels, not names: alloys by composition, AqSolDB compounds by id, the rest by group id.
+// How a row is named: alloys by composition, AqSolDB compounds by id with the compound's name from AqSolDB, the rest by group id.
 // `title` and `rest` are what the page prints; `words` are the printed parts that name the row, which a search must also find.
 function describeRow(r, taskName, prep) {
   const lab = r.raw.label ?? {}
@@ -186,7 +188,7 @@ function describeRow(r, taskName, prep) {
     return { title: String(lab.group), comp: true, words: [], rest: same > 1 ? [`one of ${same} held-out rows${where} with this composition (row ${r.i + 1} of the export)`] : [] }
   }
   if (taskName === 'chemistry' && has('id')) {
-    const rest = [has('name') ? `AqSolDB group ${lab.name}` : null, r.group !== null ? `InChIKey block ${r.group}` : null].filter(Boolean)
+    const rest = [has('name') && lab.name !== lab.id ? String(lab.name) : null, r.group !== null ? `InChIKey block ${r.group}` : null].filter(Boolean)
     return { title: `AqSolDB ${lab.id}`, rest, words: rest }
   }
   const keys = Object.keys(lab).filter(has)
@@ -315,11 +317,12 @@ function Quadrants({ found, ask, truthWord, judgedWord, modelWord, selected, onS
   )
 }
 
-// One row in full: what the data says, what each of the three models predicted and whether each would have picked it, and the
-// other rows of its group (the nearest things to it in the data, held out with it).
-function Detail({ item, heading, prep, ask, halves, taskName, truthWord, val, plainOf, showPlain }) {
+// One row in full: what the data says, what each of the three models predicted and whether each would have picked it, the
+// other rows of its group (the nearest things to it in the data, held out with it), and what backs it (src/lib/evidence/chemistry.js).
+function Detail({ item, heading, prep, ask, halves, taskName, truthWord, val, plainOf, showPlain, task, data, rehearsal }) {
   if (!item) return <p className="note small">Click or tap a dot, or press Show on a table row, to see that row here.</p>
   const r = item.r
+  const ev = rowEvidence({ item, task, data, prep, rehearsal })
   const mates = r.group === null ? [] : (prep.groups.get(String(r.group)) ?? []).filter((m) => m !== r)
   const verdict = item.picked
     ? (item.really ? { cls: 'flag ok', text: `Picked, and its ${truthWord} value meets the target` } : { cls: 'flag low', text: `Picked, but its ${truthWord} value does not meet the target` })
@@ -367,6 +370,7 @@ function Detail({ item, heading, prep, ask, halves, taskName, truthWord, val, pl
         </p>
       )}
       <p className="fine">Values in the task&apos;s unit. The value judged against the target is in bold.</p>
+      <EvidenceNotes {...ev} />
     </div>
   )
 }
@@ -676,7 +680,7 @@ function Finder({ task, data, prep, rehearsal }) {
                 ))}
               </div>
               <Detail item={selItem} heading={selHeading} prep={prep} ask={A} halves={halves} taskName={task.name} truthWord={truthWord}
-                val={val} plainOf={plainOf} showPlain={!!plain} />
+                val={val} plainOf={plainOf} showPlain={!!plain} task={task} data={data} rehearsal={rehearsal} />
             </div>
           </div>
 
@@ -801,7 +805,7 @@ function Finder({ task, data, prep, rehearsal }) {
               <dt>Row labels</dt>
               <dd>
                 {task.name === 'alloys' ? 'An alloy is named by its composition in atomic fractions; several rows can share one composition.'
-                  : task.name === 'chemistry' ? 'The export names a compound by its AqSolDB id and the value of AqSolDB’s Group column; it does not carry the compound’s name or structure.'
+                  : task.name === 'chemistry' ? 'The export names a compound by its AqSolDB id and its name in AqSolDB; it does not carry the structure.'
                     : 'The export carries each row’s group id, not a name or a structure. Rows of one group were held out together.'}
               </dd>
             </div>

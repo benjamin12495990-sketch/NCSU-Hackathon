@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadPipeline, fmt } from '../../lib/pipeline.js'
+import { surfactantEvidence } from '../../lib/evidence/surfactants.js'
+import EvidenceNotes from './EvidenceNotes.jsx'
 import './SurfactantFinder.css'
 
 // Surfactant finder (see README.md in this folder). The visitor sets a pCMC the surfactant must reach (at least: a higher pCMC is a
@@ -29,6 +31,7 @@ const edge = (p, pred, hw) => (p === 'pcmc' ? pred - hw : pred + hw)
 // A measured value and its prediction disagree by more than the 90% half-width (the complement of "within" in prepare below).
 const beyond = (c, hw) => c.measured !== null && c.predicted !== null && Math.abs(c.predicted - c.measured) > hw
 const NAME = { pcmc: 'pCMC', tension: 'surface tension' }
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 function validData(d) {
   const ok = (p) => !!p && Number.isFinite(p.cv_mae) && Number.isFinite(p.interval90_half_width) && p.interval90_half_width > 0 &&
@@ -278,6 +281,8 @@ export default function SurfactantFinder({ tasks = [], index }) {
   const [cautious, setCautious] = useState(true)
   const [measuredOnly, setMeasuredOnly] = useState(false)
   const [more, setMore] = useState({ key: '', n: PAGE })
+  const [sel, setSel] = useState(null) // row index (in the file) of the surfactant shown under "Selected"; null shows the top row
+  const selRef = useRef(null)
   useEffect(() => {
     const ctl = new AbortController()
     loadPipeline('surfactants.json', ctl.signal).then(setData, () => {})
@@ -334,6 +339,18 @@ export default function SurfactantFinder({ tasks = [], index }) {
   const shownN = more.key === askKey ? more.n : PAGE
   const rows = found ? found.hits.slice(0, shownN) : []
   const bestMeasured = found?.hits.find((h) => !h.pred) ?? null
+  // The selected surfactant, while it still meets the requirements; otherwise the top row of the list.
+  const selAt = found && sel !== null ? found.hits.findIndex((h) => h.r.i === sel) : -1
+  const selHit = found && found.hits.length ? found.hits[Math.max(selAt, 0)] : null
+  const selEv = selHit ? surfactantEvidence({ hit: selHit, rank: Math.max(selAt, 0) + 1, total: found.hits.length, ask, prep, data }) : null
+  // Pressing Details shows that surfactant above the table, and brings the panel into view (below the sticky top bar) when it is not.
+  const select = (i) => {
+    setSel(i)
+    const el = selRef.current
+    if (!el) return
+    const top = el.getBoundingClientRect().top
+    if (top < 60 || top > window.innerHeight * 0.6) window.scrollTo({ top: top + window.scrollY - 68, behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }
   const bestPredicted = found?.hits.find((h) => h.pred) ?? null
   const reqParts = []
   if (ask && ask.pcmc !== null) reqParts.push(`pCMC at least ${fmt(ask.pcmc)} (${cmcPhrase(ask.pcmc)})`)
@@ -484,6 +501,17 @@ export default function SurfactantFinder({ tasks = [], index }) {
                 <Pick title="Furthest inside, on measured values" hit={bestMeasured} unit={unit} hw={hw} props={setProps} cautious={ask.cautious} />
                 {!ask.measuredOnly && <Pick title="Furthest inside, relying on a prediction" hit={bestPredicted} unit={unit} hw={hw} props={setProps} cautious={ask.cautious} />}
               </div>
+              {selHit && (
+                <div className="surf-pick" ref={selRef}>
+                  <h3>
+                    {selAt >= 0 ? `Selected: #${selAt + 1} in the list` : '#1 in the list'}
+                    {selAt < 0 && <span className="fine"> (press Details on any row to see it here)</span>}
+                  </h3>
+                  <Smiles text={selHit.r.smiles} />
+                  <p className="fine">{selHit.r.type} · temperature {selHit.r.temp === null ? 'not given' : `${selHit.r.temp} °C`}</p>
+                  <EvidenceNotes {...selEv} />
+                </div>
+              )}
               <div className="tablewrap sim-scroll">
                 <table className="ranked surf-table">
                   <thead>
@@ -510,6 +538,11 @@ export default function SurfactantFinder({ tasks = [], index }) {
                             #{k + 1} · {h.r.type} · {h.r.temp === null ? 'temperature not given' : `${h.r.temp}\u00a0°C`}
                           </span>
                           <Smiles text={h.r.smiles} />
+                          <div className="surf-more">
+                            <button type="button" className="chip" aria-pressed={h === selHit} aria-label={`Details of row ${k + 1}`} onClick={() => select(h.r.i)}>
+                              Details
+                            </button>
+                          </div>
                         </td>
                         <td className="surf-type">{h.r.type}</td>
                         <td className="num surf-temp">{h.r.temp === null ? <span className="label">not given</span> : h.r.temp}</td>
