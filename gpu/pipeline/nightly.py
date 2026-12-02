@@ -407,7 +407,9 @@ def registry_lines(plan, pipe=None):
     reg = load_registry(nightly['registry'])['tasks']
     here = None if pipe is None else str(pipe)
     legacy = nightly.get('legacy_keys') or {}
-    is_current = lambda k: reg.get(k, {}).get('key') in (nightly['keys'][k], legacy.get(k))   # noqa: E731
+    def is_current(k):   # a registry entry exists and holds tonight's key, or its pre-DEC-028 key while the recipe is unchanged
+        key = (reg.get(k) or {}).get('key')
+        return key is not None and key in (nightly['keys'][k], legacy.get(k))
     ok = [k for k in nightly['retrain'] if is_current(k) and (here is None or reg[k].get('folder') == here)]
     not_ok = [k for k in nightly['retrain'] if k not in ok]
     L = ['## Nightly: the current model for every task', '',
