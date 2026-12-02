@@ -35,6 +35,7 @@ FAMILY_DEFAULTS = {  # the settings each family agent chose (domains/<family>/wo
     'concrete': dict(),  # nnFamily.js defaults; lab/README "plain" baseline uses nn.js inputs instead
     'alloys': dict(hidden=[32, 16], epochs=300, lr=0.004, decay=0.01, loss='squared', inputClip=3, clampOutput=True),
     'insulators': dict(hidden=[64, 32], epochs=150, lr=0.002, decay=0.03, loss='huber'),
+    'insulators_mp': dict(hidden=[64, 32], epochs=150, lr=0.002, decay=0.03, loss='huber'),   # the one-off A/B of DEC-032: same as insulators
     'polymers': dict(hidden=[128, 64], epochs=200, lr=0.004, decay=0.01, loss='huber'),
     'chemistry': dict(hidden=[96, 48], epochs=30, lr=0.004, decay=1e-4, loss='huber', inputClip=5, log1pAuto=True),
     'electrolytes': dict(hidden=[32, 16], epochs=300, lr=0.004, decay=0.01, loss='huber', inputClip=3),  # no agent choice yet

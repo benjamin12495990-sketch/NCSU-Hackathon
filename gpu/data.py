@@ -565,7 +565,15 @@ def load_corrosion(min_count=10):
     return ds
 
 
-LOADERS = {'concrete': load_concrete, 'alloys': load_alloys, 'insulators': load_insulators, 'polymers': load_polymers,
+def load_insulators_mp():
+    """The insulator rows plus the Materials Project records (load_insulators(extra=True)), as a family of its own, only for the one-off
+    test that decides whether the nightly should train on them (gpu/pipeline/ab.py, DEC-032). Not in the nightly's family list."""
+    ds = load_insulators(extra=True)
+    ds.family = 'insulators_mp'
+    return ds
+
+
+LOADERS = {'concrete': load_concrete, 'alloys': load_alloys, 'insulators': load_insulators, 'insulators_mp': load_insulators_mp, 'polymers': load_polymers,
            'chemistry': load_chemistry, 'electrolytes': load_electrolytes, 'cleaning_pcmc': load_cleaning_pcmc,
            'cleaning_tension': load_cleaning_tension, 'corrosion': load_corrosion}
 

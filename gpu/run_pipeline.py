@@ -58,7 +58,7 @@ def round_rule(plan, cfg):
 
 
 def find_pipeline(root, smoke):
-    """The newest pipeline folder under root that has run, is (or is not) a rehearsal, and is not a nightly folder. Used by
+    """The newest pipeline folder under root that has run, is (or is not) a rehearsal, and is not a nightly or one-off folder. Used by
     --extend latest / latest-smoke so a rehearsal or a nightly can never be mistaken for the main run: their job ids are the same."""
     import json
     for d in sorted(Path(root).glob('*/'), reverse=True):
@@ -66,7 +66,7 @@ def find_pipeline(root, smoke):
             plan = json.loads((d / 'plan.json').read_text())
         except (OSError, ValueError):
             continue
-        if (d / 'state.json').exists() and plan_is_smoke(plan) == smoke and not plan.get('nightly'):
+        if (d / 'state.json').exists() and plan_is_smoke(plan) == smoke and not plan.get('nightly') and not plan.get('oneoff'):
             return d
     return None
 
@@ -366,6 +366,8 @@ def run(argv=None):
     ap.add_argument('--targets', help='comma-separated subset of the JARVIS properties')
     ap.add_argument('--no-tabular', action='store_true')
     ap.add_argument('--no-structure', action='store_true')
+    ap.add_argument('--ab', default=None, help='a one-off A/B test of gpu/pipeline/ab.py TESTS (e.g. insulators_mp): trains both families\' '
+                    'network sweeps and tree baselines, then writes AB_RESULT.md by the rule fixed before the run. Its folder never counts as the main run.')
     ap.add_argument('--max-attempts', type=int, default=2)
     ap.add_argument('--hot-c', type=float, default=92.0, help='stop a GPU job to cool down when the card stays at or above this temperature')
     ap.add_argument('--dry-run', action='store_true', help='print the plan and exit')
@@ -386,6 +388,16 @@ def run(argv=None):
     ap.add_argument('--push-results', action='store_true', help='nightly: also push that commit to origin (off unless asked)')
     a = ap.parse_args(argv)
     import json
+    if a.ab:
+        from gpu.pipeline.ab import TESTS
+        if a.ab not in TESTS or a.profile not in ('standard', 'smoke') or a.extend:
+            print(f'--ab takes one of {sorted(TESTS)}, with the standard (or, to rehearse, smoke) profile and without --extend')
+            return 4
+        a.families = f"{TESTS[a.ab]['base']},{TESTS[a.ab]['arm']}"
+        a.no_structure, a.no_tabular = True, False
+        a.tag = f'ab_{a.ab}'
+        if a.budget_hours is None:
+            a.budget_hours = 4.0
     _stage(f'arguments read (profile {a.profile}, device {a.device})')
 
     cycle = a.profile.startswith(('cycle2', 'cycle3'))
@@ -436,8 +448,9 @@ def run(argv=None):
     elif a.extend:
         pipe = Path(a.extend)
         plan = json.loads((pipe / 'plan.json').read_text())
-        if plan.get('nightly'):
-            print(f'refusing: {pipe} is a nightly folder; cycles extend the main run folder. Use --extend latest, or give the main folder.')
+        if plan.get('nightly') or plan.get('oneoff'):
+            print(f'refusing: {pipe} is a {"nightly" if plan.get("nightly") else "one-off test"} folder; cycles extend the main run folder. '
+                  'Use --extend latest, or give the main folder.')
             return 4
         if plan_is_smoke(plan) != smoke_run:
             print(f'refusing: {pipe} is {"a rehearsal" if plan_is_smoke(plan) else "a real run"} but --profile {a.profile} is {"a rehearsal" if smoke_run else "real"}. '
@@ -476,6 +489,11 @@ def run(argv=None):
                 a.tag = 'nightly'
         else:
             plan = build_plan(**plan_args)
+            if a.ab:
+                from gpu.pipeline.ab import TESTS
+                plan['oneoff'] = {'kind': 'ab', 'test': a.ab, **TESTS[a.ab]}
+                plan['notes'] = list(plan.get('notes', [])) + [f'One-off A/B test {a.ab} ({TESTS[a.ab]["decision"]}): {TESTS[a.ab]["rule"]}. '
+                                                               'The result is in AB_RESULT.md; this folder is never the main run.']
         if a.dry_run:
             print(describe(plan))
             return 0
@@ -551,8 +569,10 @@ def run(argv=None):
         print(describe(plan))
     # Pointers, so launchers can find the folder to resume. One per kind, so a nightly or a rehearsal never hides the main run:
     #   LAST_PIPELINE.txt  the main run (standard / cycle folders)     LAST_NIGHTLY.txt, LAST_REHEARSAL.txt  the newest of those
+    #   LAST_ONEOFF.txt    the newest one-off A/B test (--ab)
     #   LAST_SESSION.txt   whatever ran last (used only to resume the same folder after a crash of the pipeline program)
-    kind = 'LAST_NIGHTLY.txt' if plan.get('nightly') else 'LAST_REHEARSAL.txt' if plan_is_smoke(plan) else 'LAST_PIPELINE.txt'
+    kind = ('LAST_NIGHTLY.txt' if plan.get('nightly') else 'LAST_ONEOFF.txt' if plan.get('oneoff') else 'LAST_REHEARSAL.txt' if plan_is_smoke(plan)
+            else 'LAST_PIPELINE.txt')
     atomic_write(Path(a.runs_root) / kind, str(pipe.resolve()))
     atomic_write(Path(a.runs_root) / 'LAST_SESSION.txt', str(pipe.resolve()))
     print(f'\npipeline folder: {pipe}\nstatus file:     {pipe / "STATUS.txt"}   (refreshed every 30 s)\nstop: create a file named STOP in that folder (or press Ctrl+C)\n', flush=True)
@@ -605,6 +625,13 @@ def run(argv=None):
         print(f'\nreport: {rep}\nshare this one file with whoever needs the results: {z}')
     except Exception as e:  # the jobs' own results are safe on disk even if the report step fails
         print(f'\nthe report could not be written ({e!r}); rebuild it with: python -m gpu.pipeline.report --pipeline "{pipe}"')
+    if plan.get('oneoff', {}).get('kind') == 'ab':
+        try:
+            from gpu.pipeline.ab import write
+            _, path = write(pipe, plan['oneoff']['test'])
+            print('\n' + path.read_text() + f'\nA/B result: {path}  (paste it to Claude, or commit it)')
+        except Exception as e:  # noqa: BLE001 - the jobs' results are on disk; the comparison can be rerun
+            print(f'the A/B result could not be written ({e!r}); by hand: python -m gpu.pipeline.ab --pipeline "{pipe.name}"')
     # A real nightly (not a rehearsal) exports the site files and commits them with its report, so results never wait on a person.
     if plan.get('nightly') and not plan_is_smoke(plan) and not getattr(a, 'no_publish', False):
         try:

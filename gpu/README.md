@@ -396,6 +396,23 @@ A pipeline refuses to start while another is running (`RUNNING.lock`), so the ni
 **Recipes change only by a reviewed commit**: a cycle that finds a better model is evidence for editing `gpu/recipes.json`, never an automatic promotion,
 and no decision is ever made on test rows.
 
+### One-off A/B tests: should the nightly train on new rows?
+
+When a merge test on trees alone is not enough (DEC-032: the Materials Project dielectric records), the nightly's own models decide, by a
+rule fixed in `gpu/pipeline/ab.py` before the run. Run it on a day the nightly is not running (the run lock makes the 01:17 task wait
+otherwise), plugged in:
+
+```powershell
+.\gpu\run_overnight.ps1 -Rehearsal --ab insulators_mp   # about 10 minutes: proves the chain; its numbers decide nothing
+.\gpu\run_overnight.ps1 --ab insulators_mp              # the test: about 1 GPU hour by the plan's guess (the 45 minutes for the new family is a guess)
+```
+
+It trains the standard network sweep and the tree baselines for `insulators` and `insulators_mp` (the same rows plus the 5,697 records),
+writes REPORT.md as usual, and then `AB_RESULT.md` in the run folder: the recommended blend, the network average and the trees on the 843
+original rows in both runs, and the outcome under the rule (adopt unless the blend is clearly worse). Its folder has its own pointer
+(`LAST_ONEOFF.txt`) and never counts as the main run. Recompute the result at any time with `python -m gpu.pipeline.ab --pipeline <folder>`.
+Adopting is then a reviewed commit (the default of `load_insulators`), never automatic.
+
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
 Each atom's neighbour list is cut at 12. Until this fix, when several neighbours sat at the same distance as the 12th (equal to within rounding), the
