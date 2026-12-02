@@ -83,7 +83,9 @@ proposed in `docs/MODEL_UNDERSTANDING.md` belong in the same gate.
 
 ### 6. From a shortlist to a lab workflow
 
-Exists: the experiment plan and lab sheet. Next:
+Exists: the experiment plan and lab sheet, which keep the intended recipe apart from what was actually batched and how it was
+cured; an evidence panel for each candidate (plain statements, the nearest tested mixes, the models and data behind the prediction);
+and a note when the form no longer matches the list on the page. Next:
 
 - a batch view to pick a small, varied set of candidates (by cautious estimate, novelty, and what the lab has in stock);
 - the lab's own CO2 factors and material sources as inputs;

@@ -5,12 +5,16 @@
 // Nothing here is computed again: every number is copied from the design result the page already shows (src/lib/design.js) and from
 // the model's own test metrics (public/model/metrics.json). The plan is made in the browser and saved as a file; it is sent nowhere.
 
-export const PLAN_FORMAT = 'formulation-designer-experiment-plan'
-export const PLAN_VERSION = 1
+import { candidateEvidence } from './evidence.js'
 
-// What the lab writes down for each mix. Empty in a new plan.
-const LAB_RECORD = { batch_date: null, specimen_shape_and_size: null, curing: null, slump_mm: null, test_age_days: null,
-  measured_strength_mpa: null, notes: null }
+export const PLAN_FORMAT = 'formulation-designer-experiment-plan'
+// 2: each candidate carries the page's evidence statements, and the lab record has the batched amounts and the curing temperature.
+export const PLAN_VERSION = 2
+
+// What the lab writes down for each mix. Empty in a new plan. The recipe above it is what was INTENDED; batched_amounts_kg_m3 is
+// what actually went into the mixer, which is what a measurement must be compared with.
+const labRecord = (ingredients) => ({ batch_date: null, batched_amounts_kg_m3: Object.fromEntries(ingredients.map((i) => [i, null])),
+  specimen_shape_and_size: null, curing: null, curing_temperature_c: null, slump_mm: null, test_age_days: null, measured_strength_mpa: null, notes: null })
 
 const num = (x, digits) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(digits)) : null)
 
@@ -18,11 +22,12 @@ function recipeRecord(mix, ingredients) {
   return Object.fromEntries(ingredients.map((ingredient, i) => [ingredient, { amount: num(mix[i], 1), unit: 'kg/m3' }]))
 }
 
-function candidateRecord(c, rank, ingredients) {
+function candidateRecord(c, rank, ingredients, result, metrics) {
   return {
     rank,
     name: c.name,
     status: 'proposed experiment: a prediction, not a tested mix',
+    recipe_is: 'the intended amounts; record what was actually batched in lab_record.batched_amounts_kg_m3',
     recipe: recipeRecord(c.mix, ingredients),
     water_binder_ratio: num(c.waterBinder, 3),
     predicted: { expected_strength_mpa: num(c.strength, 1), cautious_lower_estimate_mpa: num(c.low, 1) },
@@ -36,7 +41,8 @@ function candidateRecord(c, rank, ingredients) {
         recipe: recipeRecord(n.mix, ingredients),
       })),
     },
-    lab_record: { ...LAB_RECORD },
+    evidence: candidateEvidence(c, result, metrics).statements,
+    lab_record: labRecord(ingredients),
   }
 }
 
@@ -103,7 +109,7 @@ export function makeExperimentPlan(result, ctx) {
       estimated_embodied_co2e: { amount: num(result.baseline.co2, 1), unit: 'kg CO2e/m3' },
     } : null,
     co2_note: 'CO2 totals use one fixed factor per ingredient, shown in the app. A plant\'s own supplier values will differ.',
-    candidates: (result.top ?? []).map((c, i) => candidateRecord(c, i + 1, ingredients)),
+    candidates: (result.top ?? []).map((c, i) => candidateRecord(c, i + 1, ingredients, result, metrics)),
     lab_note: 'Record the batch and test conditions for every mix (lab_record) before comparing measurements with these predictions.',
   }
 }
@@ -122,17 +128,20 @@ export function planToCsv(plan) {
   const head = ['rank', 'mix', 'kind', ...ing.map((i) => `${i} (kg/m3)`), 'water / binder', 'design strength (MPa)', 'age (days)',
     'estimate held to the design strength', 'predicted expected strength (MPa)', 'predicted cautious estimate (MPa)', 'estimated CO2e (kg/m3)',
     'neighbours passed', 'nearest measured strengths (MPa; this age or younger)', 'plan created (UTC)',
-    'batch date', 'specimen shape and size', 'curing', 'slump (mm)', 'test age (days)', 'measured strength (MPa)', 'notes']
+    'batch date', ...ing.map((i) => `batched ${i} (kg/m3)`), 'specimen shape and size', 'curing', 'curing temperature (C)', 'slump (mm)',
+    'test age (days)', 'measured strength (MPa)', 'notes']
+  const lab = 8 + ing.length   // the lab's columns (batch date, the batched amounts and seven more), all empty for a proposed mix
   const d = plan.decision
   const held = d.cautious_estimate_must_reach_the_target === false ? 'expected' : d.cautious_estimate_must_reach_the_target === true ? 'cautious' : ''
   const rows = plan.candidates.map((c) => [c.rank, c.name, 'prediction', ...ing.map((i) => c.recipe[i].amount), c.water_binder_ratio,
     d.design_strength_mpa, d.age_days, held, c.predicted.expected_strength_mpa, c.predicted.cautious_lower_estimate_mpa, c.estimated_embodied_co2e.amount,
     c.support.neighbours_passed ? 'yes' : 'no', c.support.nearest_measured_mixes.map((n) => n.measured_strength_mpa).join(' / '), plan.created_at,
-    '', '', '', '', '', '', ''])
+    ...Array(lab).fill('')])
   const b = plan.best_measured_comparison
   if (b) {
     rows.push(['', b.name, 'measured (dataset)', ...ing.map((i) => b.recipe[i].amount), '', d.design_strength_mpa, d.age_days, '', '', '',
-      b.estimated_embodied_co2e.amount, '', '', plan.created_at, '', '', '', '', b.measured_at_age_days, b.measured_strength_mpa, 'lab result already in the dataset'])
+      b.estimated_embodied_co2e.amount, '', '', plan.created_at, ...Array(lab - 3).fill(''), b.measured_at_age_days, b.measured_strength_mpa,
+      'lab result already in the dataset'])
   }
   return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }

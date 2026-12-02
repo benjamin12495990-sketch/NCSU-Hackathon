@@ -499,6 +499,8 @@ pre-registered champion lost to a straight-line fit on log(age) (RMSE 11.50 agai
 | `research/references/` | Citation notes per domain. Only `concrete.md` has entries. |
 | `scripts/parity.mjs` | Checks that JavaScript predictions match Python. |
 | `src/lib/experimentPlan.js` | Turns one list of generated mixes into an experiment plan (JSON) and a lab sheet (CSV): every number copied from the result on the page, the SHA-256 of both model files, the settings and seed of the search, and empty fields for the lab's measurements. Made in the browser; nothing is uploaded. |
+| `src/lib/evidence.js` | The plain statements the page can make about one generated mix (prediction, neighbour check, distance to the nearest tested mix, what the data does not record). No score is invented; the evidence panel and the experiment plan both use it. |
+| `src/components/Evidence.jsx` | The evidence panel under the ranked table: those statements, the three nearest tested mixes with what they measured, and which models, files and data made the prediction. |
 | `scripts/check_experiment_plan.mjs` | `npm run plan-check`: checks the plan and the lab sheet on a made-up result (numbers copied, predictions and measurements labelled, lab fields empty, no cell a spreadsheet would read as a formula). |
 | `run_local.py` | Serves the built site from `dist/` on 127.0.0.1 so the app runs with no internet (`docs/LOCAL_APP.md`). Python standard library only. |
 | `scripts/package_local.py` | Writes a portable folder and ZIP of the built app into a new folder; it never overwrites anything. |

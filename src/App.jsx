@@ -9,6 +9,7 @@ import Shortlist from './components/Shortlist.jsx'
 import Planned from './components/Planned.jsx'
 import NeuralNet from './components/NeuralNet.jsx'
 import Formula from './components/Formula.jsx'
+import Evidence from './components/Evidence.jsx'
 import DomainMenu from './components/DomainMenu.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import { DOMAINS } from './lib/domains.js'
@@ -76,6 +77,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [serverLoading, setServerLoading] = useState(false)
   const [view, setView] = useState('row0') // which mix the 3D stage shows
+  const [evidenceFor, setEvidenceFor] = useState(0) // which generated mix the evidence panel describes
   const [req, setReq] = useState(DEFAULT_REQ) // environment switches and sliders
   const [field, setField] = useState('general')
   const [objective, setObjective] = useState('co2')
@@ -115,6 +117,7 @@ export default function App() {
         cautious, onlySupported, allowSlag, allowFlyAsh, asked: mpa, limits, req, objective, source: 'client', createdAt: new Date().toISOString(),
         shortlist: rankMaterials(data.materialFile.materials, req, mpa, objective),
       })
+      setEvidenceFor(0)
       setError('')
     } catch (e) {
       setResult(null)
@@ -141,6 +144,7 @@ export default function App() {
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`)
       setResult({ ...json, allowSlag, allowFlyAsh, source: 'server', createdAt: new Date().toISOString() })
+      setEvidenceFor(0)
       setError('')
     } catch (e) {
       setResult(null)
@@ -155,6 +159,15 @@ export default function App() {
   // Both files of one list carry the time the list was made, so a lab sheet can be matched to its plan.
   const savePlan = (kind) => downloadExperimentPlan(result, { ingredients: data.spec.ingredients, metrics: data.metrics, fingerprints: data.fingerprints, createdAt: result.createdAt }, kind)
   const bar = result?.cautious ? 'cautious strength estimate' : 'expected strength'
+  // A list keeps the settings it was made with. If the form has moved on since, say so: the list and its downloads still describe the old settings.
+  const typed = Number(String(target).trim().replace(/\s*mpa$/i, '').replace(',', '.'))
+  const formChanged = !!result && ((Number.isFinite(typed) && typed !== result.asked) || age !== result.ageDays || cautious !== result.cautious ||
+    onlySupported !== result.onlySupported || allowSlag !== result.allowSlag || allowFlyAsh !== result.allowFlyAsh ||
+    JSON.stringify(req) !== JSON.stringify(result.req))
+  const showEvidence = (i) => {
+    setEvidenceFor(i)
+    requestAnimationFrame(() => document.getElementById('evidence')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
 
   // The three headline mixes. Each can be put on the 3D stage, and so can any table row.
   const picks = result
@@ -294,6 +307,18 @@ export default function App() {
             )}
             <div className="readout">
             <h2>{result.targetMPa} MPa at {result.ageDays} days</h2>
+            <p className="note small">
+              Made {new Date(result.createdAt).toLocaleString()} {result.source === 'server' ? 'on the server' : 'in this browser'}
+              {result.seed != null && ` (random seed ${result.seed})`}: {result.asked} MPa asked, {result.cautious ? 'cautious estimate' : 'expected strength'} must
+              reach the target, {result.onlySupported ? 'only mixes backed by nearby lab results' : 'unbacked mixes allowed'}, slag{' '}
+              {result.allowSlag ? 'allowed' : 'not allowed'}, fly ash {result.allowFlyAsh ? 'allowed' : 'not allowed'}.
+            </p>
+            {formChanged && (
+              <p className="warn">
+                The form has changed since this list was made. The list below and both downloads still describe the settings above.
+                Press Design mixes to make a new list.
+              </p>
+            )}
             {(result.targetMPa > result.asked || result.limits.maxWaterBinder != null) && (
               <p className="note">
                 Your environment changes the concrete brief:
@@ -364,7 +389,7 @@ export default function App() {
                 {result.stats.overWaterLimit > 0 && ` ${result.stats.overWaterLimit.toLocaleString()} broke the water / binder limit from your environment.`}{' '}
                 {result.stats.meetTarget.toLocaleString()} of the rest have a {bar} of at least {result.targetMPa} MPa.
                 {result.stats.hiddenUnsupported > 0 && ` ${result.stats.hiddenUnsupported} lower-CO₂ mixes are hidden because nearby lab results do not back them.`}{' '}
-                Lowest CO<sub>2</sub> first. Amounts are kg per m³ of concrete. Press 3D on a row to see that mix.
+                Lowest CO<sub>2</sub> first. Amounts are kg per m³ of concrete. Press 3D on a row to see that mix, or Evidence to see what backs it.
               </p>
               <div className="tablewrap">
                 <table className="ranked">
@@ -380,7 +405,7 @@ export default function App() {
                       <th rowSpan={2} className="num">vs best tested</th>
                       <th rowSpan={2} className="num">Differs by (kg)</th>
                       <th rowSpan={2}>Neighbour check, with the 3 nearest lab results</th>
-                      <th rowSpan={2}><span className="sr">Show in 3D</span></th>
+                      <th rowSpan={2}><span className="sr">Evidence and 3D view</span></th>
                     </tr>
                     <tr>
                       <th className="num">Cement</th><th className="num">Slag</th><th className="num">Fly ash</th>
@@ -407,10 +432,16 @@ export default function App() {
                           <span className="label">{c.neighbours.map((n) => n.strength.toFixed(0)).join(', ')} MPa measured</span>
                         </td>
                         <td>
-                          <button type="button" className="chip" aria-pressed={stage?.item === c}
-                            aria-label={`Show candidate ${i + 1} in 3D`} onClick={() => show(`row${i}`)}>
-                            3D
-                          </button>
+                          <span className="rowactions">
+                            <button type="button" className="chip" aria-pressed={evidenceFor === i}
+                              aria-label={`Show the evidence for candidate ${i + 1}`} onClick={() => showEvidence(i)}>
+                              Evidence
+                            </button>
+                            <button type="button" className="chip" aria-pressed={stage?.item === c}
+                              aria-label={`Show candidate ${i + 1} in 3D`} onClick={() => show(`row${i}`)}>
+                              3D
+                            </button>
+                          </span>
                         </td>
                       </tr>
                     ))}
@@ -450,6 +481,7 @@ export default function App() {
                   </dd>
                 </div>
               </dl>
+              {result.top[evidenceFor] && <Evidence c={result.top[evidenceFor]} rank={evidenceFor + 1} result={result} data={data} />}
             </section>
           )}
           <Shortlist data={data} result={{ ...result, objective, shortlist: rankMaterials(data.materialFile.materials, result.req, result.asked, objective) }} />
@@ -483,6 +515,12 @@ export default function App() {
                 The model predicts compressive strength only. It knows nothing about workability, setting
                 time, durability, shrinkage or cost, and it cannot tell one source of slag, fly ash or
                 aggregate from another.
+              </li>
+              <li>
+                Its data records only the seven amounts and the age of each test. Curing temperature and
+                humidity, cement type, aggregate grading, mixing and specimen size are missing, yet all of them
+                change strength, so two batches of the same recipe can test differently. A recipe is not the
+                whole experiment; the lab sheet has columns for what was actually batched and how it was cured.
               </li>
               <li>
                 CO<sub>2</sub> totals use one fixed factor per ingredient and typical densities (table below).

@@ -21,7 +21,7 @@ const result = {
   ],
 }
 const metrics = { dataset: 'UCI Concrete Compressive Strength (Yeh, 1998)', trained_at: '2026-11-21T00:16:49+00:00', model: 'GBR', lower_model: 'GBR q10',
-  split: 'by mix', test_rows: 219, test_mixes: 62, test_mae_MPa: 3.29, lower_estimate_coverage: 0.877 }
+  split: 'by mix', test_rows: 219, test_mixes: 62, test_mae_MPa: 3.29, lower_estimate_coverage: 0.877, low_confidence_distance: 0.25 }
 const fingerprints = { 'model.json': 'a'.repeat(64), 'model_low.json': 'b'.repeat(64) }
 const plan = makeExperimentPlan(result, { ingredients, metrics, fingerprints, createdAt: '2026-11-28T12:00:00.000Z' })
 
@@ -36,7 +36,15 @@ assert.equal(c.estimated_embodied_co2e.vs_best_measured_mix_percent, -37)
 assert.equal(c.support.neighbours_passed, true)
 assert.equal(c.support.nearest_measured_mixes.length, 3)
 assert.match(c.status, /prediction/)
-assert.ok(Object.values(c.lab_record).every((v) => v === null), 'the lab fields start empty')
+assert.ok(Object.entries(c.lab_record).every(([k, v]) => (k === 'batched_amounts_kg_m3' ? Object.values(v).every((x) => x === null) : v === null)),
+  'the lab fields start empty')
+assert.deepEqual(Object.keys(c.lab_record.batched_amounts_kg_m3), ingredients, 'the lab records what was actually batched, per ingredient')
+assert.match(c.recipe_is, /intended/)
+assert.match(c.evidence[0], /^Predicted, not tested/)
+assert.ok(c.evidence.some((x) => x.startsWith('2 of the 3 nearest tested mixes')), 'the evidence agrees with the neighbour check')
+assert.ok(plan.candidates[1].evidence.some((x) => x.startsWith('Not backed')), 'an unbacked candidate says so')
+assert.ok(c.evidence.some((x) => x.includes('curing temperature')), 'it says what the data does not record')
+assert.ok(c.evidence.some((x) => x.includes('within the cap of 0.5')), 'it names the environment cap when there is one')
 assert.notEqual(plan.candidates[0].lab_record, plan.candidates[1].lab_record, 'each candidate has its own lab record')
 assert.match(plan.best_measured_comparison.status, /measured/)
 assert.equal(plan.decision.requested_strength_mpa, 35)
@@ -61,10 +69,11 @@ const csv = planToCsv(plan)
 const lines = csv.trimEnd().split('\r\n')
 assert.equal(lines.length, 1 + 2 + 1, 'header, two candidates, the measured comparison')
 const cols = lines[0].split(',').length
-assert.equal(cols, 3 + ingredients.length + 10 + 7, 'three labels, the recipe, ten plan columns, seven lab columns')
+assert.equal(cols, 3 + ingredients.length + 10 + 8 + ingredients.length, 'three labels, the recipe, ten plan columns, the lab columns with the batched amounts')
+assert.ok(lines[0].includes('batched cement (kg/m3)') && lines[0].includes('curing temperature (C)'))
 assert.ok(lines.every((l) => l.split(',').length === cols), 'every row has the same number of columns')
 assert.ok(lines[0].includes('measured strength (MPa)') && lines[0].includes('cement (kg/m3)'))
-assert.ok(lines[1].endsWith('2026-11-28T12:00:00.000Z,,,,,,,'), 'a candidate row ends with the plan time and seven empty lab columns')
+assert.ok(lines[1].endsWith('2026-11-28T12:00:00.000Z' + ','.repeat(8 + ingredients.length)), 'a candidate row ends with the plan time and empty lab columns')
 assert.ok(lines[1].includes(',40,28,cautious,44.4,40.2,'), 'the sheet says which estimate was held to the design strength')
 assert.ok(planToCsv(makeExperimentPlan({ ...result, cautious: false }, { ingredients, metrics })).split('\r\n')[1].includes(',40,28,expected,'))
 assert.ok(lines[3].includes('2026-11-28T12:00:00.000Z'), 'the measured comparison row carries the same plan time')
