@@ -5,3 +5,10 @@
 .sim-table th, .sim-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .sim-table td.num, .sim-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .sim-scroll { overflow-x: auto; }
+
+/* "What backs this" (EvidenceNotes.jsx): the evidence block under the selected item on every simulation page. */
+.ev-notes { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ev-notes h3 { margin: 0 0 8px; font-size: 0.95rem; }
+.ev-statements { margin: 0 0 10px; padding-left: 20px; max-width: 95ch; }
+.ev-statements li { margin-bottom: 5px; }
+.ev-prov { margin-top: 10px; }
