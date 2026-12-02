@@ -125,10 +125,11 @@ def test_registry_remembers_a_task_only_when_all_its_jobs_finished():
         assert 'Retrained tonight: tab:alloys' in '\n'.join(N.registry_lines(plan, pipe))
 
 
-def test_shear_modulus_recipe_recommends_trees():
-    """DEC-021. Update this pin when a reviewed commit changes the recipe."""
+def test_shear_modulus_recipe_recommends_the_blend():
+    """DEC-034 (DEC-028's rule applied to the 2 Dec validation numbers; was trees, DEC-021). Update this pin when a reviewed commit
+    changes the recipe."""
     from gpu.pipeline import nightly as N
-    assert N.load_recipes()['crystal']['shear_modulus_gv']['recommended'] == 'trees'
+    assert N.load_recipes()['crystal']['shear_modulus_gv']['recommended'] == 'blend'
 
 
 def test_a_crystal_recipe_records_the_recommended_models_error_and_interval():
