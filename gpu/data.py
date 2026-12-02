@@ -4,7 +4,8 @@ Each loader returns a Dataset: training rows (X, y, groups), the family's fixed 
 CV folds over the training rows, the SHA-256 of the arrays, and the SHA-256 of every source file read.
 
   concrete      lab/data/train.json (train), reward.json (fixed test), monitor.json (reported separately)
-  alloys        public/model/materials/nn_data.json  (+ domains/materials/work/cv_folds.json)
+  alloys        public/model/materials/nn_data.json  (+ domains/materials/work/cv_folds.json), plus the dax-ti titanium-alloy
+                rows in domains/materials/work/data/daxti_added.json (DEC-031)
   insulators    public/model/insulators/nn_data.json (+ domains/insulators/work/cv_folds.json)
   polymers      public/model/polymers/nn_data.json   (GroupKFold(3) on the training groups), plus the Leeds/Victrex PAEK rows in
                 domains/polymers/work/data/paek_added.json (DEC-029) and the PolyMetriX/OpenPoly homopolymers in
@@ -157,13 +158,49 @@ def load_concrete():
     return ds
 
 
-def load_alloys():
+def _append_groups_to_folds(folds, ga, k):
+    """Folds for added rows: each new group, largest first, goes to the currently smallest of the k folds (ties: the first)."""
+    sizes = np.bincount(folds, minlength=k)
+    out = np.zeros(len(ga), dtype=np.int64)
+    members = {g: np.flatnonzero(ga == g) for g in dict.fromkeys(ga.tolist())}
+    for g, idx in sorted(members.items(), key=lambda kv: (-len(kv[1]), int(kv[1][0]))):
+        f = int(np.argmin(sizes))
+        out[idx] = f
+        sizes[f] += len(idx)
+    return np.concatenate([folds, out])
+
+
+def load_alloys(extra=True):
+    """The alloy family's MPEA rows (public/model/materials/nn_data.json, the family agent's folds), plus (extra=True) the dax-ti
+    titanium-alloy rows chosen by domains/materials/select_daxti.py, added to TRAINING only (DEC-031). Every original row keeps its
+    group and fold, so the cross-validated error on those rows (ds.subsets['original']) compares with runs before the merge."""
     ds = _from_nn_data('alloys', REPO / 'public/model/materials/nn_data.json', 'Vickers hardness, HV')
     fp = REPO / 'domains/materials/work/cv_folds.json'
     folds = np.array(read_json(fp)['fold'], dtype=np.int64)
     assert len(folds) == len(ds.y)
-    ds.folds, ds.folds_source = folds, 'domains/materials/work/cv_folds.json (3 grouped folds used by the family agent)'
     _src(ds.sources, fp)
+    n = len(ds.y)
+    ds.labels = [{**lab, 'source': 'Borg et al. 2020 (MPEA)'} for lab in ds.labels]
+    if extra:
+        pextra = REPO / 'domains/materials/work/data/daxti_added.json'
+        add = read_json(pextra)
+        assert add['features'] == ds.features, 'daxti_added.json was made for other features'
+        rows = add['rows']
+        ga = np.array([r['g'] for r in rows])
+        assert not set(ga.tolist()) & (set(ds.groups.tolist()) | set(ds.groups_test.tolist())), 'an added row reuses an existing group'
+        ds.X = np.vstack([ds.X, np.array([r['X'] for r in rows], float)])
+        ds.y = np.concatenate([ds.y, np.array([float(r['hv']) for r in rows])])
+        ds.groups = np.concatenate([ds.groups, ga])
+        folds = _append_groups_to_folds(folds, ga, 3)
+        ds.labels += [{'group': r['g'], 'id': r['id'], 'source': f"Salvador et al. 2022 (dax-ti), {r['condition']}"} for r in rows]
+        _src(ds.sources, pextra)
+        ds.notes.append(f'{len(rows)} added dax-ti titanium-alloy rows (DEC-031): cross-validated error over all rows is not comparable '
+                        'with runs before the merge; the error on the original rows alone is')
+    ds.subsets = {'original': np.arange(len(ds.y)) < n}
+    ds.folds = folds
+    ds.folds_source = ('domains/materials/work/cv_folds.json (3 grouped folds used by the family agent) for the original rows; each '
+                       'added composition goes, largest first, to the smallest fold' if extra else
+                       'domains/materials/work/cv_folds.json (3 grouped folds used by the family agent)')
     return ds
 
 

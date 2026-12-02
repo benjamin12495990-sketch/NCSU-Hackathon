@@ -28,8 +28,8 @@ and least where it re-hosts what we have. Every source below is checked for over
 | Polymers | Leeds/Victrex PAEK (Brierley-Croft et al. 2025) | high-Tg aromatic polymers, the family the model handles worst | 146 | CC BY 4.0 [Certain] | **done 2026-12-02: 129 rows merged (DEC-029)** |
 | Polymers | PolyMetriX, non-PoLyInfo rows | homopolymers from other papers | 197 | CC BY 4.0 [Certain] | **done 2026-12-02: 182 rows merged (DEC-030)** |
 | Polymers | OpenPoly | homopolymers | 443 values, 289 structures | MIT [Certain] | **done 2026-12-02: 200 rows merged (DEC-030); values are means and noisier than ours (21 of 81 shared differ by over 20 K)** |
-| Alloys | dax-ti (Salvador et al. 2022) | dilute Ti alloys | 152 with HV | CC BY 4.0 [Likely] | best as a separate held-out group (extrapolation test) |
-| Alloys | Laser powder bed fusion alloys (Dovgyy et al.) | a processing route MPEA lacks | 398 with HV | CC BY 4.0 [Likely] | needs a route label the model can read |
+| Alloys | dax-ti (Salvador et al. 2022) | dilute Ti alloys | 152 with HV | CC BY 4.0 [Certain] | **done 2026-12-02: 151 rows merged (DEC-031); without them the model was off by 127 HV on Ti alloys, with them 29 HV** |
+| Alloys | Laser powder bed fusion alloys (Dovgyy et al.) | a processing route MPEA lacks | 398 with HV | CC BY 4.0 [Likely] | needs a route label the model can read. Not merged 2026-12-02: commercial alloys are named, not given as compositions |
 | Alloys | Cu-Ni-Si alloys (Gorsse et al. 2023) | a new alloy class | about 150 alloys | CC BY 4.0 [Certain] | check that hardness is a column; a separate group |
 | Insulators | Current Materials Project dielectric data | same source and method as our 1,056 | about 7,113 | CC BY 4.0 [Likely] | the largest clean addition we have. The host was approved 2026-12-02, but the API answers 401 "No API key": the listed connection does not add a key. **Needs your free Materials Project key, saved as a network secret** (host `api.materialsproject.org`, header `X-API-KEY`) |
 | Insulators | JARVIS DFPT dielectric (on disk already) | a second DFT source | 4,706 | CC BY 4.0 [Certain] | as a labelled second target only: 27.6% of shared crystals differ by more than 25% |
@@ -93,7 +93,7 @@ CO2-cured concrete (another curing process).
    Polymers: PolyMetriX non-PoLyInfo rows and OpenPoly. Done 2026-12-02 (DEC-030).
 3. Concrete: your sealing decision, then the SCMs set.
 4. Send the six letters (an hour, then waiting).
-5. Alloys: dax-ti and Cu-Ni-Si as held-out groups.
+5. Alloys: dax-ti merged 2026-12-02 (DEC-031). Next: Cu-Ni-Si (a hardness column must be confirmed) and the LPBF high-entropy rows (need a printed-route input).
 
 What would change this order: an answer to a letter (LiIon or DigBat could add more electrolyte rows than everything here); or a pilot
 lab, which moves its data to the top.
