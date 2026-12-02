@@ -390,10 +390,17 @@ def _doi_keys(text):
     return ['D:' + t.strip().lower() for t in text.split('|') if t.strip()]
 
 
-def load_electrolytes(k=5, extra=True):
+OBELIX_PLACEHOLDER = 1e-15         # OBELiX writes poor conductors it reports only as "below 1e-10 S/cm" as exactly this (data audit 2026-11-28)
+CENSOR_LIMIT_LOG10 = -10.0          # the bound the source gives for those rows: their true log10 conductivity is at most this
+
+
+def load_electrolytes(k=5, extra=True, censored='at_limit'):
     """OBELiX training partition, plus (extra=True) the rows chosen from McHaffie et al. 2025 by
     domains/electrolytes/work/select_mchaffie.py (DEC-025). Every OBELiX row keeps the group and the fold it had before the merge,
-    so the out-of-fold error on those rows (ds.subsets['OBELiX']) compares directly with runs made before it."""
+    so the out-of-fold error on those rows (ds.subsets['OBELiX']) compares directly with runs made before it.
+    censored: what to do with the OBELiX rows recorded as exactly 1e-15 S/cm, which the source reports only as below 1e-10 (DEC-033):
+      'as_recorded' trains on -15 (log10); 'at_limit' trains on -10, the bound; 'drop' leaves them out of training (the other rows keep
+      their groups and folds). ds.subsets['OBELiX measured'] is the OBELiX rows without them, the same rows in every variant."""
     base = REPO / 'domains/electrolytes/work/data'
     pcsv, ptr, pextra = base / 'processed.csv', base / 'train_idx.csv', base / 'mchaffie2025_added.csv'
     rows = list(csv.DictReader(io.StringIO(read_bytes(pcsv).decode('utf-8'))))
@@ -418,6 +425,10 @@ def load_electrolytes(k=5, extra=True):
         for e, v in c.items():
             X[i, elements.index(e)] = v / tot
     y = np.log10(np.array([float(r['Ionic conductivity (S cm-1)']) for r in allrows]))
+    assert censored in ('as_recorded', 'at_limit', 'drop'), censored
+    cens = np.array([i < len(tr) and float(r['Ionic conductivity (S cm-1)']) == OBELIX_PLACEHOLDER for i, r in enumerate(allrows)])
+    if censored == 'at_limit':
+        y = np.where(cens, CENSOR_LIMIT_LOG10, y)
     # Added rows are grouped by their normalised formula and their paper; one that shares a paper with OBELiX rows joins their group.
     # (No added formula matches an OBELiX formula: select_mchaffie.py rule 3.)
     def norm(c):
@@ -446,6 +457,11 @@ def load_electrolytes(k=5, extra=True):
     ds.labels = ([{'composition': r['Composition'].strip(), 'id': r['ID'], 'source': 'OBELiX'} for r in tr]
                  + [{'composition': r['Composition'].strip(), 'id': r['ID'], 'source': 'McHaffie et al. 2025'} for r in added])
     ds.subsets = {'OBELiX': np.arange(len(allrows)) < len(tr)}
+    if censored != 'as_recorded':
+        for lab, c in zip(ds.labels, cens):
+            if c:
+                lab['censored'] = 'below 1e-10 S/cm (recorded as 1e-15)'
+        ds.subsets['OBELiX measured'] = ds.subsets['OBELiX'] & ~cens
     for p in (pcsv, ptr) + ((pextra,) if added else ()):
         _src(ds.sources, p)
     ds.folds = folds
@@ -453,6 +469,15 @@ def load_electrolytes(k=5, extra=True):
                        'domains/electrolytes/work/baseline.py) for the OBELiX rows, unchanged by the merge; each added row takes the fold '
                        'of the OBELiX group it joins by a shared paper, and the other added groups go, largest first, to the smallest fold')
     ds.notes.append('formula-only element fractions; the official 121-row holdout is not loaded (labels are public, so it is not blind)')
+    if censored == 'at_limit':
+        ds.notes.append(f'{int(cens.sum())} OBELiX rows recorded as 1e-15 S/cm ("below 1e-10" in the source) are trained at -10, the bound '
+                        '(DEC-033); the error on the OBELiX measured rows is the comparable number')
+    if censored == 'drop':
+        keep = ~cens
+        ds.X, ds.y, ds.groups, ds.folds = ds.X[keep], ds.y[keep], ds.groups[keep], ds.folds[keep]
+        ds.labels = [lab for lab, k_ in zip(ds.labels, keep) if k_]
+        ds.subsets = {name: m[keep] for name, m in ds.subsets.items()}
+        ds.notes.append(f'{int(cens.sum())} OBELiX rows recorded as 1e-15 S/cm ("below 1e-10" in the source) are left out of training (DEC-033)')
     if added:
         ds.notes.append(f'{len(added)} added rows (DEC-025): cross-validated error over all rows is not comparable with runs before the merge; '
                         'the error on the OBELiX rows alone is')

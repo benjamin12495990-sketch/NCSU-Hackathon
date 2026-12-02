@@ -62,7 +62,8 @@ One change per night, each with a decision row written before its effect is meas
 2. **Crystals, a modulus floor**: drop Kv and Gv below 1 GPa and the placeholder Heuslers, then re-measure. Both moduli retrain from
    scratch and lose their grown seeds (5 each), so this should go with the planned change of the task key to training fields only.
 3. **Electrolytes, censored rows**: keep a censored flag on the 37 rows and score them as censored; the training value (-15, -10, or
-   left out) is a choice to test, not assume. Then the reduced-formula grouping, which re-bases the comparison in the nightly report.
+   left out) is a choice to test, not assume. Then the reduced-formula grouping, which re-bases the comparison in the nightly report. **Censored rows done 2026-12-02 (DEC-033): trained at -10, the bound; scored on the measured rows. The reduced-formula grouping
+   is still to do.**
 4. **Alloys**: group by clusters of formulas within 0.01 to 0.02 and drop hardness measured above 30 C. Check the suspect reference
    against its paper before removing it.
 5. **Corrosion**: group by connected components of references that share a copied row.

@@ -285,7 +285,8 @@ def electrolyte_model(seed=0):
                    'mean_baseline_mae': _r(np.abs(ds.y - ds.y.mean()).mean())},
             'checks': checks,
             'records': [{'composition': lab['composition'], 'id': lab['id'], 'source': lab.get('source'), 'y': _r(ds.y[i]), 'oof': _r(oof[i]),
-                         'fractions': {elements[j]: _r(ds.X[i, j], 6) for j in np.nonzero(ds.X[i])[0]}} for i, lab in enumerate(ds.labels)]}
+                         'fractions': {elements[j]: _r(ds.X[i, j], 6) for j in np.nonzero(ds.X[i])[0]},
+                         **({'censored': lab['censored']} if lab.get('censored') else {})} for i, lab in enumerate(ds.labels)]}
 
 
 def surfactant_table(seed=0):

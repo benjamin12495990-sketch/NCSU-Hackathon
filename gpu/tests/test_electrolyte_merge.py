@@ -16,7 +16,8 @@ WORK = REPO / 'domains/electrolytes/work'
 sys.path.insert(0, str(WORK))
 import select_mchaffie as sel  # noqa: E402
 
-# data_sha256 of the electrolyte dataset before the merge (commit 1ef9ebf). load_electrolytes(extra=False) must still give it.
+# data_sha256 of the electrolyte dataset before the merge (commit 1ef9ebf). load_electrolytes(extra=False) must still give it,
+# with the placeholder rows as recorded (DEC-033 changed the default to train them at the bound).
 PRE_MERGE_SHA256 = 'c3edfee5c9ea823c1059c40cf005888938db66fdfe537d79258975a02fbc734b'
 
 
@@ -51,7 +52,7 @@ def test_formula_parser():
 
 
 def test_without_the_added_rows_the_dataset_is_unchanged():
-    assert load_electrolytes(extra=False).data_sha256 == PRE_MERGE_SHA256
+    assert load_electrolytes(extra=False, censored='as_recorded').data_sha256 == PRE_MERGE_SHA256
 
 
 def test_obelix_rows_keep_their_groups_and_folds():

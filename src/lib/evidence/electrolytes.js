@@ -95,11 +95,28 @@ export function newEvidence(c, { hw, target, close, same }) {
 // A measured composition (u: a group of records with the same fractions, from prepare() in the page) and its nearest other ones.
 export function measuredEvidence(u, near, { hw, target, close, same }) {
   const n = u.ys.length
+  // Records the source gives only as a bound ("below 1e-10 S/cm", which OBELiX writes as 1e-15): the model trains on the bound (DEC-033).
+  const limits = u.rows.filter((r) => r?.censored).length
+  if (limits > 0 && limits === u.rows.length) {
+    const st = [
+      `Not a measured value: the source reports ${limits === 1 ? 'this record' : `all ${limits} records`} only as below ${sigmaText(-10)} ` +
+        `(OBELiX writes ${limits === 1 ? 'it' : 'them'} as ${sigmaText(-15)}); the model trains on that bound. ` +
+        (target > -10 ? `Either way it is below your target of ${sigmaText(target)}.` : `Whether it reaches your target of ${sigmaText(target)} is not known.`),
+      `${limits === 1 ? 'Its record comes' : `Its ${limits} records come`} from ${sources(u.rows)}.`,
+    ]
+    if (u.medOof !== null) {
+      st.push(`The model's out-of-fold prediction for it is ${sigmaText(u.medOof)}, ${u.medOof <= -10 ? 'consistent with' : 'above'} that bound.`)
+    }
+    return st
+  }
   const statements = [
     `Measured, not predicted: ${sigmaText(u.medY)}${n > 1 ? `, the median of ${n} measurements from ${sigmaText(u.ys[0])} to ${sigmaText(u.ys[n - 1])}` : ''}; ` +
       `${u.medY >= target ? 'at or above' : 'below'} your target of ${sigmaText(target)}.`,
     `${n === 1 ? 'Its record comes' : `Its ${n} records come`} from ${sources(u.rows)}.`,
   ]
+  if (limits > 0) {
+    statements.push(`${limits} of these ${n} records ${limits === 1 ? 'is' : 'are'} only a bound (below ${sigmaText(-10)}), counted at the bound.`)
+  }
   if (u.medOof === null) {
     statements.push('The export has no out-of-fold prediction for it, so the model was not tested on it.')
   } else {

@@ -14,6 +14,10 @@ import time
 import zipfile
 from pathlib import Path
 
+# How the report describes a named row subset (gpu/data.py Dataset.subsets); anything else is a set of rows from before a merge.
+SUBSET_NOTES = {'OBELiX measured': 'the OBELiX rows with a measured value, without the rows recorded as 1e-15 S/cm, which the source gives only as '
+                                   'below 1e-10 (DEC-033); the same rows in every run, so this is the comparable error'}
+
 from gpu.pipeline.analyze import analyze_all
 from gpu.pipeline.orchestrator import atomic_write, telemetry_summary
 from gpu.common import REPO
@@ -131,7 +135,8 @@ def tabular_section(items):
             L.append(f'- Without the correction (best setting picked on the same folds it is scored on, **optimistic**): network {g(o["network"])}, trees {g(o["trees"])}, linear {g(o["linear"])}.')
             for name, sub in (t.get('subsets') or {}).items():
                 sm = sub['methods']
-                L.append(f'- On the {sub["rows"]} {name} rows only (the rows of runs before data was added, same folds): network MAE '
+                why = SUBSET_NOTES.get(name, 'the rows of runs before data was added, same folds')
+                L.append(f'- On the {sub["rows"]} {name} rows only ({why}): network MAE '
                          f'{g(sm["network"]["mae"])}, trees {g(sm["trees"]["mae"])}, guess-the-average {g(sm["mean"]["mae"])}.')
             L.append(f'- One seed instead of the average of {t["n_seeds"]}: network MAE {g(t["network_single_seed"]["mae"])}.')
             L.append(f'- Network versus linear models: {ci(t["network_vs_linear"])}, {t["network_vs_linear"]["verdict"]}.')
