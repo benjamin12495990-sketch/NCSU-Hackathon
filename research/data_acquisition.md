@@ -31,7 +31,7 @@ and least where it re-hosts what we have. Every source below is checked for over
 | Alloys | dax-ti (Salvador et al. 2022) | dilute Ti alloys | 152 with HV | CC BY 4.0 [Certain] | **done 2026-12-02: 151 rows merged (DEC-031); without them the model was off by 127 HV on Ti alloys, with them 29 HV** |
 | Alloys | Laser powder bed fusion alloys (Dovgyy et al.) | a processing route MPEA lacks | 398 with HV | CC BY 4.0 [Likely] | needs a route label the model can read. Not merged 2026-12-02: commercial alloys are named, not given as compositions |
 | Alloys | Cu-Ni-Si alloys (Gorsse et al. 2023) | a new alloy class | about 150 alloys | CC BY 4.0 [Certain] | check that hardness is a column; a separate group |
-| Insulators | Current Materials Project dielectric data | same source and method as our 1,056 | about 7,113 | CC BY 4.0 [Likely] | the largest clean addition we have. The host was approved 2026-12-02, but the API answers 401 "No API key": the listed connection does not add a key. **Needs your free Materials Project key, saved as a network secret** (host `api.materialsproject.org`, header `X-API-KEY`) |
+| Insulators | Current Materials Project dielectric data | same source and method as our 1,056 (verified on 1,035 matches) | 7,332 read, 5,697 kept by the rule | CC BY 4.0 [Likely] | **read 2026-12-02 with your key; NOT merged (DEC-032): the pre-chosen tree model got clearly worse on our original rows. Next: a pre-decided GPU test of the recommended blend** |
 | Insulators | JARVIS DFPT dielectric (on disk already) | a second DFT source | 4,706 | CC BY 4.0 [Certain] | as a labelled second target only: 27.6% of shared crystals differ by more than 25% |
 | Crystals | MatTen elasticity tensors | moduli recomputed as Voigt | 10,276 | CC BY 4.0 [Likely] | recompute to match JARVIS's Voigt definition first |
 | Corrosion | MPEA corrosion database; AM-MPEA corrosion; DATACOR V2; inhibitor set from 5,597 papers; first-year atmospheric corrosion | new targets (icorr, inhibitor efficiency, field rates) | 619 alloys; others not counted | CC BY 4.0 [Certain] | these measure other things than our CORR-DATA rate: new tasks, not more rows |
@@ -50,8 +50,8 @@ and least where it re-hosts what we have. Every source below is checked for over
 - **New tasks rather than additions**: Starrydata measured dielectric curves (temperature and frequency, over 20,000 samples, CC BY
   4.0), BigSolDB's temperature axis, the corrosion targets above, P2SURF's binary surfactant mixtures. Each is a new page and a new
   model. Worth it where the product needs that question answered; say which.
-- **Materials Project access**: the host was approved 2026-12-02; what is missing is a key. Save a free key from a Materials Project
-  account in the environment's Network secrets (host `api.materialsproject.org`, header `X-API-KEY`, no prefix), never in chat.
+- **Materials Project access**: done 2026-12-02 (host approved, your key saved as a network secret). Please confirm the data terms at
+  materialsproject.org/about/terms in a browser; the page refuses automated readers.
 
 ## 3. These need a letter from you (the data exists, the terms are unknown or restrictive)
 
@@ -89,7 +89,7 @@ CO2-cured concrete (another curing process).
 ## Suggested order
 
 1. Polymers: Leeds/Victrex PAEK. Done 2026-12-02 (DEC-029).
-2. Insulators: Materials Project dielectric data (host approved; needs your free API key as a network secret).
+2. Insulators: Materials Project dielectric data. Read 2026-12-02; not merged (DEC-032). Next: test the recommended blend on it, decided before it runs.
    Polymers: PolyMetriX non-PoLyInfo rows and OpenPoly. Done 2026-12-02 (DEC-030).
 3. Concrete: your sealing decision, then the SCMs set.
 4. Send the six letters (an hour, then waiting).

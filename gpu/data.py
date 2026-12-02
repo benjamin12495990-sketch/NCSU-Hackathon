@@ -6,7 +6,8 @@ CV folds over the training rows, the SHA-256 of the arrays, and the SHA-256 of e
   concrete      lab/data/train.json (train), reward.json (fixed test), monitor.json (reported separately)
   alloys        public/model/materials/nn_data.json  (+ domains/materials/work/cv_folds.json), plus the dax-ti titanium-alloy
                 rows in domains/materials/work/data/daxti_added.json (DEC-031)
-  insulators    public/model/insulators/nn_data.json (+ domains/insulators/work/cv_folds.json)
+  insulators    public/model/insulators/nn_data.json (+ domains/insulators/work/cv_folds.json), plus the current Materials Project
+                dielectric records in domains/insulators/work/data/mp_added.json (DEC-032)
   polymers      public/model/polymers/nn_data.json   (GroupKFold(3) on the training groups), plus the Leeds/Victrex PAEK rows in
                 domains/polymers/work/data/paek_added.json (DEC-029) and the PolyMetriX/OpenPoly homopolymers in
                 homopolymers_added.json (DEC-030)
@@ -204,7 +205,11 @@ def load_alloys(extra=True):
     return ds
 
 
-def load_insulators():
+def load_insulators(extra=False):
+    """The insulator family's rows (public/model/insulators/nn_data.json, Petousis et al.). extra=True also adds the current Materials
+    Project dielectric records chosen by domains/insulators/select_mp.py to TRAINING (same quantity and method, CALCULATED), every original
+    row keeping its group and fold. The default is False: under the rule written before the test (DEC-032) the merge was NOT adopted,
+    because the tree model chosen beforehand got clearly worse on the original rows. The option stays for a separately decided test."""
     ds = _from_nn_data('insulators', REPO / 'public/model/insulators/nn_data.json', 'log10(poly_total), DFT-calculated dielectric constant')
     fp = REPO / 'domains/insulators/work/cv_folds.json'
     folds = np.full(len(ds.y), -1, dtype=np.int64)
@@ -216,6 +221,25 @@ def load_insulators():
     else:
         ds.folds_source = 'domains/insulators/work/cv_folds.json (3 grouped folds used by the family agent)'
         _src(ds.sources, fp)
+    n = len(ds.y)
+    ds.labels = [{**lab, 'source': 'Petousis et al. 2017 (Foundry dielectric_constant_v1-1)'} for lab in ds.labels]
+    if extra:
+        pextra = REPO / 'domains/insulators/work/data/mp_added.json'
+        add = read_json(pextra)
+        assert add['features'] == ds.features, 'mp_added.json was made for other features'
+        rows = add['rows']
+        ga = np.array([int(r['g']) for r in rows])
+        assert not set(ga.tolist()) & (set(ds.groups.tolist()) | set(ds.groups_test.tolist())), 'an added row reuses an existing group'
+        ds.X = np.vstack([ds.X, np.array([r['X'] for r in rows], float)])
+        ds.y = np.concatenate([ds.y, np.array([float(r['y']) for r in rows])])
+        ds.groups = np.concatenate([ds.groups, ga])
+        folds = _append_groups_to_folds(folds, ga, 3)
+        ds.labels += [{'group': str(r['g']), 'id': r['id'], 'source': 'Materials Project dielectric collection (2026-12-02)'} for r in rows]
+        _src(ds.sources, pextra)
+        ds.folds_source += '; each added reduced formula goes, largest first, to the smallest fold'
+        ds.notes.append(f'{len(rows)} added Materials Project rows (DEC-032): cross-validated error over all rows is not comparable with runs '
+                        'before the merge; the error on the original rows alone is')
+    ds.subsets = {'original': np.arange(len(ds.y)) < n}
     ds.folds = folds
     ds.notes.append('targets are DFT-calculated, not measured')
     return ds
