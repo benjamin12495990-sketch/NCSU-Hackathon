@@ -28,7 +28,9 @@ The page follows the visual rules in [`taste.md`](taste.md).
 To run the app on a computer with no internet, see [`docs/LOCAL_APP.md`](docs/LOCAL_APP.md). The plan for turning this into a
 product and a company is in [`docs/PRODUCT_AND_COMPANY_ROADMAP.md`](docs/PRODUCT_AND_COMPANY_ROADMAP.md), the design for versioned
 model releases in [`docs/MODEL_RELEASE_CONTRACT.md`](docs/MODEL_RELEASE_CONTRACT.md), and the datasets inside the app with their
-licences in [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md).
+licences in [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md). To learn how all of it works from first principles (the kernel, Git, the GPU,
+how the models learn and are tested, and the chemistry behind each family), read the project textbook,
+[`docs/textbook/Materials_Models_Machines.pdf`](docs/textbook/Materials_Models_Machines.pdf).
 
 ## What it does
 

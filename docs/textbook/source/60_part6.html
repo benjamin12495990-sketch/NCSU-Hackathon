@@ -1,0 +1,210 @@
+<div class="part" id="part6"><h2>Part VI. Our system, end to end</h2><p>Everything so far comes together here: where each piece lives in the repository, what happens between 01:17 and the results appearing on the website, how outside data is let in, and the mistakes that shaped the rules.</p></div>
+
+<section class="ch" id="ch22">
+<h2><span class="n">Chapter 22</span>The repository holds four things: family work, the GPU pipeline, the website, and the record</h2>
+<p class="goal">You will learn the layout of the repository and how the website runs models in your browser.</p>
+
+<h3>The layout</h3>
+<div class="scroll"><table>
+<tr><th>Folder</th><th>What lives there</th></tr>
+<tr><td><code>domains/</code></td><td>One folder per material family: its plan, the data as downloaded (with SHA-256 and licence notes), the <code>prepare.py</code> that turns raw data into model inputs, and the selection scripts for added data (<code>select_paek.py</code>, <code>select_daxti.py</code>, <code>select_mp.py</code>…).</td></tr>
+<tr><td><code>gpu/</code></td><td>The Python training system: <code>data.py</code> (one loader per family, with its groups and folds), <code>train_tabular.py</code> and <code>bank.py</code> (networks on tables), <code>baselines_tabular.py</code> (trees), <code>structure/</code> (crystal graphs, CGCNN, tree baselines on crystals), <code>pipeline/</code> (plan, orchestrator, analysis, report, nightly, publish, A/B tests), <code>run_pipeline.py</code> and the PowerShell launchers, and <code>tests/</code>.</td></tr>
+<tr><td><code>src/</code></td><td>The website's source: React components for each page (<code>src/components/sim/</code>), the shared libraries (the browser network trainer, the evidence sentences in <code>src/lib/evidence/</code>).</td></tr>
+<tr><td><code>public/</code></td><td>Files the website serves as they are: the browser models' data (<code>public/model/…</code>) and the nightly's exported results (<code>public/pipeline/</code>).</td></tr>
+<tr><td><code>lab/</code></td><td>The concrete evolution lab, including the sealed vault that nothing reads.</td></tr>
+<tr><td><code>docs/</code></td><td>The decision log (<code>DECISIONS.md</code>), the data-source register (<code>DATA_SOURCES.md</code>), every nightly's report (<code>docs/results/</code>), roadmaps.</td></tr>
+<tr><td><code>research/</code></td><td>Literature notes, the data audit, the data-acquisition plan with letter drafts.</td></tr>
+</table></div>
+
+<h3>How the website works</h3>
+<p>The site is written in <b>React</b>, a JavaScript library for building pages out of components, and built by <b>Vite</b> into plain static files (HTML, JavaScript, CSS, JSON) that any web host can serve; ours is hosted at <code>ncsu-hackathon.vercel.app</code>. There is almost no server: when you open a page, your browser downloads the model files and runs the predictions itself. The polymer, alloy and insulator pages even <b>train</b> a small network in your browser in a few seconds, from <code>public/model/&lt;family&gt;/nn_data.json</code>; the electrolyte designer walks an exported tree model; the crystal finder reads predictions exported by the nightly.</p>
+<p>Every page carries a "What backs this" panel built only from exported data: how many measured rows are near this item, whether its out-of-fold value is a clean test, which model and data produced the number, and what the data does not record. No confidence score is ever invented. This is the website's version of the rules of chapter 14.</p>
+
+<div class="note"><h4>Two models per family, on purpose</h4><p>The website's browser models are small and fixed, trained on the family's original rows. The GPU pipeline's models are larger, retrained nightly, and may use added rows. The report and the results pages show the pipeline's numbers; the interactive pages use the browser models. Each says which it is.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>You open the polymer page on a plane with no internet after it has loaded. Can it still train its network?</summary><p>Yes: the data file is already downloaded and the training runs in your browser's JavaScript, with no server involved.</p></details>
+</section>
+
+<section class="ch" id="ch23">
+<h2><span class="n">Chapter 23</span>Every night, the pipeline retrains what changed and publishes what it found</h2>
+<p class="goal">You will learn each step from the scheduled start to the pushed results commit.</p>
+
+<figure class="dia">
+  <div class="row"><div class="box"><b>1. 01:17</b>Task Scheduler starts hidden PowerShell</div><div class="arrow">→</div><div class="box"><b>2. Launcher</b>lock check, <code>git pull</code></div><div class="arrow">→</div><div class="box"><b>3. Plan</b>keys vs registry: what changed?</div></div>
+  <div class="down">↓</div>
+  <div class="row"><div class="box hot"><b>4. Orchestrator</b>GPU queue and CPU queue run the jobs; heartbeat, telemetry, retries</div></div>
+  <div class="down">↓</div>
+  <div class="row"><div class="box"><b>5. Analyse</b>cross-fitted comparisons, intervals, subsets</div><div class="arrow">→</div><div class="box"><b>6. Registry</b>remember finished tasks' keys</div><div class="arrow">→</div><div class="box"><b>7. Report</b>REPORT.md, share.zip</div><div class="arrow">→</div><div class="box"><b>8. Publish</b>export, commit, pull, push</div></div>
+  <figcaption>One night, start to finish. Each step writes its results to disk before the next begins, so any step can be repeated after a crash.</figcaption>
+</figure>
+
+<h3>1 and 2: starting safely</h3>
+<p>At 01:17 Task Scheduler starts PowerShell running <code>run_overnight.ps1 -Nightly --push-results</code>. The launcher first checks <code>RUNNING.lock</code>: if another pipeline is running (its process alive and its 30-second beat fresh), it stops before touching anything. Then it pulls the latest code with <code>git pull --ff-only</code>, falling back to <code>--rebase</code>. Then it starts Python.</p>
+
+<h3>3: the plan</h3>
+<p>Python first installs its safety nets: the console guard (chapter 3) and a start-up watchdog that, if start-up hangs for 15 minutes, writes where every thread was stuck and stops. It reads <code>gpu/recipes.json</code> (what to train and which model is recommended for each task, changed only by a reviewed commit), computes every task's key (chapter 7), compares with the registry, and writes a <b>plan</b>: a list of jobs. Typical job names:</p>
+<ul>
+<li><code>tab_polymers</code>: the GPU network sweep for a table family (288 settings × 5 seeds).</li>
+<li><code>base_polymers</code>: the CPU tree and linear baselines for the same family.</li>
+<li><code>struct_formation_energy_peratom_sys_s27</code>: one crystal network, one seed, on the held-out-systems split.</li>
+<li><code>trees_mbj_bandgap_sys</code>: tree baselines for a crystal property on the same split.</li>
+</ul>
+<p>Unchanged crystal properties have their previous seeds <b>carried</b> into tonight's folder (the "carried … (5 files)" lines) and get two new seeds.</p>
+
+<h3>4: the orchestrator</h3>
+<p>The orchestrator runs two queues side by side: GPU jobs one at a time, CPU jobs beside them. Each job is a separate process (so one crashing cannot take the others down), with its own log, a timeout, and one automatic retry. Every 30 seconds it writes <code>STATUS.txt</code> and <code>HEARTBEAT</code>; every 10 seconds the telemetry thread samples the GPU. It stops starting new jobs after an 8-hour budget, pauses for heat, and obeys a <code>STOP</code> file (finish the current job) or <code>STOP_NOW</code>. Progress is saved in <code>state.json</code>, so <code>-Resume -Nightly</code> continues an interrupted night: finished jobs are skipped and interrupted ones resume from their checkpoints.</p>
+
+<h3>5 to 7: analysis, registry, report</h3>
+<p>The analysis computes, for every family, the cross-fitted network and tree errors on the same folds, the paired bootstrap verdicts, the blend, subset lines such as "on the 514 original rows only", and the conformal 90% ranges with their coverage. A task is recorded in the registry only if every one of its jobs finished. The report opens with a table of the current recommended model, its error and range for every task, retrained tonight or not.</p>
+
+<h3>8: publishing</h3>
+<p><code>publish.py</code> exports the site's result files, copies the report to <code>docs/results/</code>, scans everything for private markers (your Windows user name, home folder and repository path must never appear), and commits <b>only</b> those paths. It then pulls with rebase and, because you registered the task with <code>-PushResults</code>, pushes. A publishing failure never touches the night's results, which stay in the night's folder.</p>
+
+<h3>One-off tests</h3>
+<p>Some questions do not belong in the nightly. <code>run_overnight.ps1 --ab insulators_mp</code> trains the insulator family twice, with and without the Materials Project rows, and writes <code>AB_RESULT.md</code> under a rule fixed in <code>gpu/pipeline/ab.py</code> before it ever ran. Its folder has its own pointer and never counts as the main run.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>The GPU job for polymers finished but the baselines job failed. Is polymers recorded in the registry?</summary><p>No. A task is remembered only when all its jobs finished, so the next night retries it.</p></details>
+<details class="check"><summary>Why does each job run as its own process instead of a function call inside the orchestrator?</summary><p>So a crash, a memory blow-up or a hang in one job cannot kill the orchestrator or the other jobs, and so a timed-out job can be stopped cleanly.</p></details>
+</section>
+
+<section class="ch" id="ch24">
+<h2><span class="n">Chapter 24</span>Outside data comes in only through a licence check, a written rule and a test on the original rows</h2>
+<p class="goal">You will learn how licences work for data, the merge procedure every addition follows, and what each merge so far showed.</p>
+
+<h3>Licences</h3>
+<p>Data belongs to someone. A <b>licence</b> says what others may do with it. The ones we met:</p>
+<div class="scroll"><table>
+<tr><th>Licence</th><th>What it allows</th><th>Examples</th></tr>
+<tr><td>CC0</td><td>anything; the authors waived their rights</td><td>McHaffie electrolytes, AqSolDB</td></tr>
+<tr><td>CC BY 4.0</td><td>anything, including commercial use, if you credit the source</td><td>JARVIS, PAEK, PolyMetriX, dax-ti, UCI concrete, 13 Mendeley sets</td></tr>
+<tr><td>MIT, Apache 2.0</td><td>software licences: use freely, keep the copyright notice</td><td>OpenPoly, the MPEA repository</td></tr>
+<tr><td>Non-commercial</td><td>research use only; no product</td><td>GNoME, AFLOW: not used</td></tr>
+<tr><td>Redistribution forbidden, or "property of"</td><td>needs written permission</td><td>PoLyInfo, the BASF surfactant sets: letters drafted, not used</td></tr>
+</table></div>
+<p>A permissive licence on a compilation does not clear rows the compiler copied from a restricted source. PolyMetriX is CC BY 4.0, but its GREA rows trace to PoLyInfo, so only its other 197 rows were used.</p>
+
+<h3>The merge procedure</h3>
+<ol>
+<li><b>Read the licence at the source</b>, and record it with the file's SHA-256 in a README beside the data.</li>
+<li><b>Write the selection rule as a script</b>, before any model sees the rows: what counts as a valid row, and what is excluded. Always excluded: anything already in our data, train or test (same system, same formula, or same paper as a test row). The script first proves it reproduces our original features exactly, and has a <code>--check</code> mode so a test can confirm the committed file is what the rule makes.</li>
+<li><b>Add to training only.</b> Original rows keep their groups and folds; each new group goes, largest first, into the smallest fold. Loading without the new rows must give the old data fingerprint.</li>
+<li><b>A/B on the original rows</b>, with the model chosen beforehand and a rule for the verdict, plus the error on the new rows with and without them (the coverage gain).</li>
+<li><b>Write the decision row</b>, including what would change the decision.</li>
+</ol>
+
+<h3>What each merge showed</h3>
+<div class="scroll"><table>
+<tr><th>Data</th><th class="num">Rows</th><th>On the original rows</th><th>On the new rows</th><th>Decision</th></tr>
+<tr><td>McHaffie electrolytes</td><td class="num">152</td><td>trees 1.55 → 1.45 log units on the original 478 (nightly)</td><td>n/a</td><td>DEC-025, merged</td></tr>
+<tr><td>Leeds/Victrex PAEK polymers</td><td class="num">129</td><td>15.43 → 15.10 K, no clear difference</td><td>new chemistry family</td><td>DEC-029, merged</td></tr>
+<tr><td>PolyMetriX + OpenPoly homopolymers</td><td class="num">382</td><td>15.10 → 15.02 K, no clear difference</td><td>42.8 → 32.1 K</td><td>DEC-030, merged</td></tr>
+<tr><td>dax-ti titanium alloys</td><td class="num">151</td><td>70.45 → 70.20 HV, no clear difference</td><td>127 → 29 HV</td><td>DEC-031, merged</td></tr>
+<tr><td>Materials Project dielectrics</td><td class="num">5,697</td><td>pre-chosen trees clearly worse (+0.007 log units)</td><td>0.167 → 0.135</td><td>DEC-032, not merged; GPU blend test prepared</td></tr>
+</table></div>
+<p>The pattern is the lesson: <b>more rows rarely sharpen what the model already knew; they extend where it can be trusted</b>. The audit of 28 Nov found that fixing our existing data (placeholders, near-duplicates, leaks) often moves the error more than adding rows does.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>A new dataset is CC BY 4.0, but half its rows were copied from a database whose terms forbid redistribution. May we train on all of it?</summary><p>Only on the rows with clear rights. The compilation's licence cannot grant rights its compiler did not have.</p></details>
+<details class="check"><summary>Why must loading without the added rows reproduce the old data fingerprint exactly?</summary><p>It proves the merge changed no original row, group or fold, so the error on those rows compares directly with earlier nights.</p></details>
+</section>
+
+<section class="ch" id="ch25">
+<h2><span class="n">Chapter 25</span>What went wrong, and the rule each mistake left behind</h2>
+<p class="goal">You will see the project's real errors, including mine, and the practice each one produced. This chapter is the most useful one to reread.</p>
+<div class="scroll"><table>
+<tr><th>What happened</th><th>Rule it left</th></tr>
+<tr><td>The hidden PowerShell died; Python's next print raised an error and an 86-minute job was marked failed.</td><td>A convenience must never be able to destroy the real work (ConsoleGuard, LES-021).</td></tr>
+<tr><td>A scheduled job ran three times slower than in a window.</td><td>Check the defaults you inherit: Task Scheduler's priority 7 (LES-022).</td></tr>
+<tr><td>The 01:17 start was missed because the laptop was in Modern Standby.</td><td>Do not rely on a wake timer; keep the machine awake on mains on training nights (LES-023).</td></tr>
+<tr><td>I read a live run's newest telemetry as the moment it died.</td><td>Confirm which folder a pointer names, and confirm with a second, independent fact (the lock's heartbeat).</td></tr>
+<tr><td>I said a merge left "the test set untouched so tonight's score compares directly". It was false: new rows changed the folds.</td><td>Preserve original folds explicitly and report the original-rows subset; test that the old fingerprint is reproduced.</td></tr>
+<tr><td>A message said results were "pushed" when nothing had been committed on the laptop.</td><td>Verify on GitHub, not from a message.</td></tr>
+<tr><td>Changing only which model is recommended would have discarded grown seeds.</td><td>A key should hold only what changes training (DEC-028).</td></tr>
+<tr><td>A report would have crashed if a never-registered task failed: a missing value compared equal to another missing value.</td><td>Run every test, not only the ones you think are relevant; "missing equals missing" is a classic trap.</td></tr>
+<tr><td>I committed before reading a failing test's output.</td><td>Read the test result before committing. (The failure turned out to predate the change, but the order was wrong.)</td></tr>
+<tr><td>A ring check on large molecules used 13 GB of memory.</td><td>Estimate the cost before running on everything; two copies were enough.</td></tr>
+<tr><td>53 benchmark crystals had polymorphs in training.</td><td>Exclude whole chemical systems before scoring against a benchmark (DEC-026).</td></tr>
+</table></div>
+<p>None of these was a failure of intelligence. Each was a missing check. The project's habits (tests, fingerprints, rules written first, decision rows, labels of certainty) exist because each one caught, or would have caught, a real error.</p>
+</section>
+
+<div class="part" id="appendix"><h2>Appendices</h2><p>Reference material: reading a report, the vocabulary, and the commands you will type.</p></div>
+
+<section class="ch" id="appA">
+<h2><span class="n">Appendix A</span>How to read a nightly report</h2>
+<ol>
+<li><b>The current model for every task.</b> The first table. For each task: the recommended model, its test error, the strongest trees' error, the 90% range half-width and its coverage, and when it was trained. A line saying a task is OUT OF DATE means its data or recipe changed and the retrain did not finish; the last finished model is still shown.</li>
+<li><b>Retrained tonight.</b> Which tasks retrained and why; which crystal ensembles grew and by how many seeds; which were re-registered without training.</li>
+<li><b>Table-based families.</b> For each: the cross-fitted network, trees, linear and guess-the-average errors; the optimistic best-of-all, marked as such; subset lines ("On the 514 original rows only", "On the 449 OBELiX measured rows only"), which are the numbers to compare across nights after a merge; the network-versus-trees verdict with its interval; the settings chosen per fold.</li>
+<li><b>Crystal properties.</b> Network average against the strongest trees on held-out chemical systems, single seeds, the blend, and the validation table used to choose the recommended model.</li>
+<li><b>Intervals.</b> Half-widths and coverage of the 90% ranges.</li>
+<li><b>Integrity.</b> Confirmation that the sealed concrete folder was unchanged during the run.</li>
+</ol>
+<p>Read the verdicts, not the raw differences: a difference whose interval includes zero is not evidence of anything.</p>
+</section>
+
+<section class="ch" id="appB">
+<h2><span class="n">Appendix B</span>Glossary</h2>
+<dl class="gloss">
+<dt>Activation</dt><dd>The bend applied after a neuron's weighted sum; ours is ReLU (keep positives, zero negatives).</dd>
+<dt>Adam</dt><dd>A gradient-descent method that adapts each weight's step size from its gradient history.</dd>
+<dt>API</dt><dd>A door into a program for other programs, usually over HTTP, often requiring a key.</dd>
+<dt>Band gap</dt><dd>The energy an electron needs to cross from the filled to the empty band; zero for metals.</dd>
+<dt>Baseline</dt><dd>A simple model a sophisticated one must beat to be worth anything.</dd>
+<dt>Blend</dt><dd>Half network average plus half trees, with no fitted weight.</dd>
+<dt>Bootstrap</dt><dd>Resampling the data many times to see how much a result would wobble.</dd>
+<dt>Censored value</dt><dd>A measurement known only as a bound ("below 10⁻¹⁰"), not a number.</dd>
+<dt>Checkpoint</dt><dd>A saved state of training, so a stopped job can resume.</dd>
+<dt>Commit</dt><dd>A recorded snapshot of the repository, with a message and a parent.</dd>
+<dt>Conformal range</dt><dd>A prediction ± q, where q is the 90th percentile of errors on unseen calibration rows.</dd>
+<dt>Cross-fitting</dt><dd>Choosing a model setting on other folds than the one it is scored on.</dd>
+<dt>Cross-validation</dt><dd>Training K times, each time holding out one fold, so every row gets an out-of-fold prediction.</dd>
+<dt>CUDA</dt><dd>NVIDIA's platform for running programs (kernels) on its GPUs.</dd>
+<dt>DFT</dt><dd>Density functional theory: the standard approximate quantum calculation of materials.</dd>
+<dt>Epoch</dt><dd>One pass of training over all training rows.</dd>
+<dt>Exit code</dt><dd>The number a finishing process gives the kernel; 0 means success.</dd>
+<dt>Feature</dt><dd>An input number describing a row.</dd>
+<dt>Fingerprint (hash)</dt><dd>A short code computed from data that changes completely if the data changes at all.</dd>
+<dt>Fold</dt><dd>One of the K parts of the data in cross-validation.</dd>
+<dt>Gradient</dt><dd>How much the loss changes when each weight is nudged; the direction training moves against.</dd>
+<dt>Group</dt><dd>Rows that must stay on the same side of a split (one mix, one formula, one polymer system).</dd>
+<dt>Kernel (OS)</dt><dd>The privileged core of the operating system that manages all hardware and processes.</dd>
+<dt>Kernel (GPU)</dt><dd>A small function launched across thousands of GPU threads.</dd>
+<dt>Leakage</dt><dd>Information about test rows reaching training, making the score look better than it is.</dd>
+<dt>Learning rate</dt><dd>The size of each training step.</dd>
+<dt>Loss</dt><dd>The single number training tries to reduce; squared or Huber error here.</dd>
+<dt>MAE</dt><dd>Mean absolute error: the average size of the misses.</dd>
+<dt>Overfitting</dt><dd>Fitting the training rows' noise so well that new rows are predicted worse.</dd>
+<dt>Polymorph</dt><dd>One of several crystal structures with the same formula.</dd>
+<dt>Pre-registration</dt><dd>Writing the decision rule before seeing the result.</dd>
+<dt>Process</dt><dd>A running program, with its own memory and ID.</dd>
+<dt>Rebase</dt><dd>Replaying one side's commits on top of the other side's newest commit.</dd>
+<dt>Reduced formula</dt><dd>A formula divided by the greatest common divisor of its counts (Li₆N₂ → Li₃N).</dd>
+<dt>Registry</dt><dd>The nightly's record of which key each task last finished under.</dd>
+<dt>Seed</dt><dd>The number that fixes a run's randomness, so it can be reproduced.</dd>
+<dt>Tensor</dt><dd>PyTorch's array, on CPU or GPU, that tracks how it was computed.</dd>
+<dt>Tg</dt><dd>Glass-transition temperature: where a polymer turns from glassy to rubbery.</dd>
+<dt>Unit cell</dt><dd>The smallest repeating block of a crystal.</dd>
+<dt>VRAM</dt><dd>The GPU's own memory; 8 GB on our laptop.</dd>
+</dl>
+</section>
+
+<section class="ch" id="appC">
+<h2><span class="n">Appendix C</span>Commands you will type</h2>
+<p>From the repository folder in PowerShell on the laptop:</p>
+<pre><code>git pull                                                     # get the latest code and results
+.\gpu\schedule_nightly.ps1 -PushResults                      # (re)register the 01:17 task
+Start-ScheduledTask -TaskName 'NCSU-Hackathon nightly training'   # start tonight's run now
+Get-ScheduledTaskInfo -TaskName 'NCSU-Hackathon nightly training' | Select LastRunTime, LastTaskResult
+Get-Content gpu\runs\pipeline\nightly_console.log -Tail 20 -Wait  # watch (Ctrl+C stops watching only)
+.\gpu\run_overnight.ps1 -Resume -Nightly --push-results      # continue an interrupted night
+.\gpu\run_overnight.ps1 --ab insulators_mp                   # the one-off insulator blend test
+powercfg /change standby-timeout-ac 0                        # never sleep on mains power</code></pre>
+<p>In any Python environment with the project's packages:</p>
+<pre><code>python -m pytest gpu/tests gpu/pipeline/tests -q             # run every test
+python -m gpu.run_pipeline --ab insulators_mp --dry-run      # print a plan without running it
+python -m gpu.pipeline.ab --pipeline &lt;folder&gt;                 # recompute an A/B verdict
+python domains/polymers/select_homopolymers.py --check       # confirm a committed selection</code></pre>
+</section>

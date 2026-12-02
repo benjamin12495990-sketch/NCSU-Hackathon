@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Materials, Models, Machines</title>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Sofia+Sans+Condensed:wght@600;800&family=JetBrains+Mono:wght@400&display=block" rel="stylesheet">
+<style>
+:root{--ink:#16130f;--soft:#5d554e;--line:#ded6cf;--acc:#e3401a;--acc2:#a3260a;--panel:#fbf3ee;--code:#f4eee9;--bg:#ffffff}
+@page{size:Letter;margin:0.8in 0.85in 0.85in 0.85in;
+  @bottom-center{content:counter(page);font:9pt "Source Serif 4",serif;color:#7a7068}
+  @bottom-left{content:"Materials, Models, Machines";font:8pt "Sofia Sans Condensed",sans-serif;color:#9a8f87}}
+@page:first{margin:0;@bottom-center{content:none}@bottom-left{content:none}}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;color:var(--ink);background:#fff;font:10.6pt/1.5 "Source Serif 4",Georgia,serif;font-variant-numeric:oldstyle-nums;orphans:3;widows:3;hyphens:auto}
+a{color:inherit;text-decoration:none}
+h1,h2,h3,h4{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;line-height:1.05;margin:0;break-after:avoid}
+h3{font-size:15.5pt;font-weight:600;margin:1.25em 0 .35em;color:var(--ink)}
+p,ul,ol{margin:0 0 .75em}
+li{margin-bottom:.25em}
+code{font-family:"JetBrains Mono",monospace;font-size:.82em;background:var(--code);padding:.05em .28em;border-radius:3px;font-variant-numeric:normal}
+pre{font-family:"JetBrains Mono",monospace;font-size:8.2pt;line-height:1.45;background:var(--code);padding:10px 12px;border-radius:6px;white-space:pre-wrap;break-inside:avoid;margin:0 0 1em}
+pre code{background:none;padding:0;font-size:inherit}
+sup,sub{line-height:0}
+/* cover */
+.cover{height:11in;padding:1.05in 0.95in 0.8in;display:flex;flex-direction:column;break-after:page;background:#fff}
+.cover h1{font-size:58pt;font-weight:800;letter-spacing:-.015em;line-height:.95;margin-bottom:14pt}
+.cover .sub{font-size:14.5pt;color:var(--soft);max-width:30em;margin-bottom:26pt;font-variant-numeric:lining-nums}
+.stack{display:grid;gap:3pt;margin-top:auto}
+.layer{display:grid;grid-template-columns:11em 1fr auto;gap:10pt;align-items:baseline;padding:7pt 10pt;border-radius:4pt;background:color-mix(in srgb,var(--acc) var(--t),#fff);font-variant-numeric:lining-nums}
+.layer b{font-family:"Sofia Sans Condensed",sans-serif;font-size:13.5pt;font-weight:800}
+.layer span{font-size:9.6pt}
+.layer i{font-style:normal;font-size:9pt;white-space:nowrap}
+.cover .foot{margin-top:16pt;font-size:9pt;color:var(--soft);display:flex;justify-content:space-between;gap:20pt}
+/* front matter */
+.front{break-after:page}
+.front h2{font-size:30pt;font-weight:800;margin-bottom:14pt}
+.toc{list-style:none;padding:0;margin:0;font-variant-numeric:lining-nums}
+.toc li{margin:0}
+.toc a{display:flex;gap:6pt;align-items:baseline;padding:1.6pt 0}
+.toc .t{flex:0 1 auto}
+.toc .dots{flex:1 1 auto;border-bottom:1px dotted #b8ada4;transform:translateY(-3pt);min-width:12pt}
+.toc .pg{flex:0 0 auto;font-variant-numeric:tabular-nums lining-nums}
+.toc .p a{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:12.5pt;margin-top:7pt}
+.toc .c a{padding-left:14pt;font-size:10pt}
+.toc .c .k{color:var(--acc2);width:2.3em;display:inline-block}
+.tag{font-family:"Sofia Sans Condensed",sans-serif;font-size:8.6pt;font-weight:600;padding:0 4pt;border-radius:3pt;background:var(--code);white-space:nowrap;font-variant-numeric:lining-nums}
+/* parts and chapters */
+.part{break-before:page;padding-top:2.2in}
+.part h2{font-size:40pt;font-weight:800;border-top:4pt solid var(--acc);padding-top:14pt;margin-bottom:14pt}
+.part p{font-size:13pt;color:var(--soft);max-width:30em}
+section.ch{break-before:page}
+section.ch>h2{font-size:24pt;font-weight:800;line-height:1.08;margin-bottom:10pt;letter-spacing:-.005em}
+section.ch>h2 .n{display:block;font-size:11pt;font-weight:600;color:var(--acc2);margin-bottom:5pt;letter-spacing:.01em}
+.goal{font-size:11.2pt;color:var(--soft);font-style:italic;margin-bottom:1em}
+.note{background:var(--panel);border-radius:6pt;padding:9pt 12pt;margin:0 0 1em;break-inside:avoid}
+.note>:last-child{margin-bottom:0}
+.note h4,.note .nh{margin:0 0 .3em;font-size:11pt;color:var(--acc2);font-family:"Sofia Sans Condensed",sans-serif;font-weight:800}
+.scroll{margin:0 0 1em}
+table{border-collapse:collapse;width:100%;font-size:9.3pt;line-height:1.35;font-variant-numeric:lining-nums}
+th,td{text-align:left;padding:4pt 6pt;border-bottom:.6pt solid var(--line);vertical-align:top}
+th{font-family:"Sofia Sans Condensed",sans-serif;font-weight:600;font-size:9.6pt;border-bottom:1pt solid var(--ink)}
+tr{break-inside:avoid}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
+.qhead{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:13pt;margin:1.3em 0 .45em;break-after:avoid}
+ol.questions{padding-left:1.3em;margin:0}
+ol.questions li{margin-bottom:.35em}
+.answers h3{font-size:13pt;margin:1em 0 .3em}
+.answers ol{padding-left:1.3em}
+.answers li{margin-bottom:.4em}
+.answers .q{font-weight:600}
+/* diagrams */
+.dia{margin:.2em 0 1.1em;padding:10pt;border:.8pt solid var(--line);border-radius:7pt;break-inside:avoid}
+.dia figcaption{font-size:9pt;color:var(--soft);margin-top:7pt;line-height:1.35}
+.row{display:flex;flex-wrap:wrap;gap:6pt;align-items:stretch}
+.box{flex:1 1 7em;border:1.1pt solid var(--ink);border-radius:5pt;padding:5pt 7pt;font-size:9pt;line-height:1.3;background:#fff;font-variant-numeric:lining-nums}
+.box b{display:block;font-family:"Sofia Sans Condensed",sans-serif;font-size:10.5pt}
+.box.hot{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 9%,#fff)}
+.arrow{align-self:center;font-size:13pt;color:var(--acc);flex:0 0 auto}
+.down{text-align:center;color:var(--acc);font-size:10.5pt;line-height:1.2;margin:3pt 0}
+.cores{display:grid;gap:2pt;margin:5pt 0}
+.cores i{display:block;aspect-ratio:1;border-radius:1.5pt;background:var(--acc)}
+.cores.big i{background:var(--ink)}
+.folds{display:grid;gap:3pt;font-size:9pt}
+.folds div{display:grid;grid-template-columns:4.6em repeat(5,1fr);gap:3pt;align-items:center}
+.folds span{padding:3pt 0;text-align:center;border-radius:3pt;background:#ece5df}
+.folds span.v{background:var(--acc);color:#fff;font-weight:700}
+.folds em{font-style:normal;color:var(--soft)}
+svg text{font-family:"Source Serif 4",serif;fill:var(--ink)}
+.svgwrap svg{display:block;width:100%;max-width:5.6in;height:auto;margin:0 auto}
+.gloss dt{font-weight:700;margin-top:.45em;break-after:avoid}
+.gloss dd{margin:0}
+.gloss{columns:2;column-gap:22pt;font-size:9.8pt}
+.gloss dt,.gloss dd{break-inside:avoid}
+</style></head><body>

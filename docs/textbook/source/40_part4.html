@@ -1,0 +1,240 @@
+<div class="part" id="part4"><h2>Part IV. Learning from data</h2><p>A model is a function fitted to examples. This part builds up from the simplest possible model to the crystal-graph networks, and then spends as long on testing as on training, because a number you cannot trust is worse than no number.</p></div>
+
+<section class="ch" id="ch9">
+<h2><span class="n">Chapter 9</span>A model maps inputs to a prediction, and we judge it by its errors on rows it never saw</h2>
+<p class="goal">You will learn the vocabulary of supervised learning (features, targets, training, prediction, loss) and the error measures that appear in every report.</p>
+
+<h3>Inputs, targets, rows</h3>
+<p>Every family in this project is a <b>supervised regression</b> problem: we have examples where both the inputs and the answer are known, and we want a function that gives the answer for new inputs. In the vocabulary:</p>
+<ul>
+<li>A <b>row</b> (example, sample) is one thing that was measured or calculated: one concrete mix tested at one age, one alloy, one polymer, one crystal.</li>
+<li>Its <b>features</b> (inputs) are numbers describing it: kilograms of cement per cubic metre, the atomic fraction of nickel, the molecular weight of a repeat unit. The table of all features is called <b>X</b>.</li>
+<li>Its <b>target</b> (label) is the number we want to predict: compressive strength in MPa, Vickers hardness, glass-transition temperature in kelvin. The list of targets is <b>y</b>.</li>
+<li>A <b>model</b> is a function <i>f</i> with adjustable internal numbers (<b>parameters</b>) such that <i>f</i>(features) ≈ target.</li>
+<li><b>Training</b> (fitting) adjusts the parameters to make the predictions on known rows close to their targets. <b>Prediction</b> (inference) applies the fitted function to rows whose answer we do not know.</li>
+</ul>
+
+<h3>Feature engineering: what the model is allowed to see</h3>
+<p>A model can only use what is in its features, and the choice of features is a scientific decision. The alloy family sees the fraction of each element plus nine descriptors from metallurgy (chapter 18); it does not see grain size or the phases formed, because those are only known after the alloy is made and would let the model cheat. The electrolyte family sees only element fractions, which is why, as chapter 20 explains, it cannot tell two compounds with the same formula but different crystal structures apart. Every page's "What backs this" panel lists what the data does not record, for exactly this reason.</p>
+
+<h3>Measuring error</h3>
+<p>For each row, the <b>error</b> (residual) is prediction minus target. Three summaries recur:</p>
+<div class="scroll"><table>
+<tr><th>Measure</th><th>Definition</th><th>Reads as</th></tr>
+<tr><td>MAE, mean absolute error</td><td>the average of |prediction − target|</td><td>"on average off by this much", in the target's own units. Our headline measure.</td></tr>
+<tr><td>RMSE, root mean squared error</td><td>the square root of the average squared error</td><td>like MAE but punishes large misses more</td></tr>
+<tr><td>R², coefficient of determination</td><td>1 − (squared error of the model) / (squared error of always guessing the average)</td><td>1 is perfect, 0 is no better than the average, negative is worse than the average</td></tr>
+</table></div>
+<p>Every report also shows <b>guess-the-average</b>: the error of a "model" that ignores the features and always predicts the training mean. A model that cannot beat it has learned nothing.</p>
+
+<h3>Logarithmic targets</h3>
+<p>Some targets span many powers of ten. Ionic conductivities run from 10⁻¹⁵ to 10⁻² S/cm; dielectric constants from 2 to almost 300. An error of 0.001 S/cm is enormous for a poor conductor and trivial for a good one. So we model the <b>logarithm</b>: log₁₀(σ). Then an error of 1.0 means "off by a factor of 10" anywhere on the scale. When the electrolyte page says the model missed by 1.1 log units on average, it means predictions are typically within a factor of about 13 of the measurement.</p>
+
+<h3>Calculated versus measured</h3>
+<p>Some of our targets are <b>measured</b> in a laboratory (concrete strength, hardness, Tg, conductivity, solubility). Others are <b>calculated</b> by quantum-mechanical simulation (every crystal property, the dielectric constants; chapter 16). A model trained on calculated targets is a fast stand-in for the calculation, not for nature, and inherits the calculation's systematic errors. The project labels every calculated target as such, everywhere.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>A model's R² on held-out rows is −0.1. What does that mean?</summary><p>It does worse than always guessing the training average. Its predictions add error rather than information.</p></details>
+<details class="check"><summary>Why would giving the alloy model the measured grain size be cheating?</summary><p>Grain size is only known after the alloy is made and examined. A design tool predicting hardness for an alloy not yet made cannot have it, so a model that relies on it would look better in testing than it can ever be in use.</p></details>
+</section>
+
+<section class="ch" id="ch10">
+<h2><span class="n">Chapter 10</span>Straight lines and decision trees are the baselines every network must beat</h2>
+<p class="goal">You will learn how linear regression, decision trees, random forests, extra-trees and gradient boosting work, and why trees are so strong on small tables.</p>
+
+<h3>Linear regression and ridge</h3>
+<p>The simplest real model is a weighted sum: prediction = w₁·x₁ + w₂·x₂ + … + b. Fitting finds the weights that minimise the squared error, which has an exact mathematical solution. <b>Ridge regression</b> adds a penalty on large weights, which keeps the fit stable when features are many or correlated. Linear models are fast and interpretable, but they can only draw straight-line (flat) relationships: they cannot say "nickel helps, until it doesn't".</p>
+
+<h3>Decision trees</h3>
+<p>A <b>decision tree</b> predicts by asking a series of yes/no questions about the features, then giving the average target of the training rows that ended in the same place.</p>
+<figure class="dia">
+  <div class="row" style="justify-content:center"><div class="box hot" style="flex:0 1 16em;text-align:center"><b>Water / cement &lt; 0.5?</b></div></div>
+  <div class="down">yes ↙ &emsp;&emsp;&emsp;&emsp; ↘ no</div>
+  <div class="row"><div class="box" style="text-align:center"><b>Age &lt; 7 days?</b>yes: predict 28 MPa<br>no: predict 52 MPa</div><div class="box" style="text-align:center"><b>Age &lt; 7 days?</b>yes: predict 14 MPa<br>no: predict 31 MPa</div></div>
+  <figcaption>A tiny illustrative tree for concrete strength. Each final box (a leaf) predicts the average of the training rows that reach it. The numbers are for illustration only.</figcaption>
+</figure>
+<p>Training chooses, at each step, the question (which feature, which threshold) that best separates high targets from low ones, and keeps splitting until each <b>leaf</b> holds few rows. One deep tree memorises its training rows and predicts new ones badly: it <b>overfits</b>. The cure is to grow many different trees and combine them.</p>
+
+<h3>Ensembles of trees</h3>
+<ul>
+<li><b>Random forest.</b> Grow hundreds of trees, each on a random resample of the rows and considering a random subset of the features at each split. Average their predictions. The individual trees' mistakes are partly independent, so they cancel.</li>
+<li><b>Extra-trees (extremely randomised trees).</b> Like a random forest, but the split thresholds are also chosen at random among candidates. More randomness, less overfitting, faster. In our reports, <code>extratrees_leaf1_mf1</code> means leaves may hold a single row and every feature is considered at each split (mf = max features, the share of features tried; mf 0.5 tries half).</li>
+<li><b>Gradient boosting.</b> Grow small trees one after another, each fitted to the errors the previous ones still make, adding a little of each (the learning rate). <b>Histogram gradient boosting</b> first sorts each feature's values into a few hundred bins, which makes it fast on thousands of rows.</li>
+</ul>
+<p>Trees handle mixed feature types, need no scaling, ignore irrelevant features well, and capture thresholds ("strength jumps once the water/cement ratio falls below …"). On tables of a few hundred to a few thousand rows they are very hard to beat, which is exactly our situation. That is why every network in the nightly is compared against the best of nine tuned tree models, and why the recommended model for several families is still trees.</p>
+
+<div class="note"><h4>The tree baselines in every report</h4><p>The baseline job for each family fits a mean, ridge regressions and nine tree models (extra-trees with leaf sizes 1 and 3 and max-features 0.5 and 1, a reference gradient boosting, and four histogram boosting variants). Which tree model counts as "the trees" is itself chosen fairly, by cross-fitting (chapter 12).</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>Why does averaging many randomised trees beat one carefully grown tree?</summary><p>One deep tree memorises noise in its training rows. Randomised trees make different mistakes; averaging cancels much of the noise while keeping the shared signal.</p></details>
+<details class="check"><summary>What does <code>histgb_lr0.05_leaves31</code> describe?</summary><p>Histogram gradient boosting with learning rate 0.05 and trees of up to 31 leaves.</p></details>
+</section>
+
+<section class="ch" id="ch11">
+<h2><span class="n">Chapter 11</span>A neural network is layers of weighted sums, bent and stacked, and tuned by following the slope of its error</h2>
+<p class="goal">You will learn what a neuron, a layer, an activation, a loss and a gradient are, how training proceeds epoch by epoch, and how a crystal becomes a graph a network can read.</p>
+
+<h3>One neuron, one layer, a network</h3>
+<p>A <b>neuron</b> computes a weighted sum of its inputs plus a bias, then passes it through an <b>activation</b> function. Ours use <b>ReLU</b>: keep the number if positive, else output 0. Without the activation, stacking layers would just give another straight-line model; with it, the network can bend.</p>
+<p>A <b>layer</b> is many neurons reading the same inputs. A <b>multilayer perceptron</b> (MLP) stacks layers: the first reads the features, each next one reads the previous layer's outputs, and a final single neuron (with no activation) gives the prediction. "Hidden [64, 32]" means two hidden layers of 64 and 32 neurons.</p>
+<figure class="dia">
+<div class="svgwrap"><svg viewBox="0 0 640 250" role="img" aria-label="A network with 4 inputs, hidden layers of 5 and 3 neurons, and one output">
+<g stroke="currentColor" stroke-opacity=".25" stroke-width="1" style="color:var(--ink)">
+<line x1="90" y1="55" x2="250" y2="35"/><line x1="90" y1="55" x2="250" y2="80"/><line x1="90" y1="55" x2="250" y2="125"/><line x1="90" y1="55" x2="250" y2="170"/><line x1="90" y1="55" x2="250" y2="215"/>
+<line x1="90" y1="100" x2="250" y2="35"/><line x1="90" y1="100" x2="250" y2="80"/><line x1="90" y1="100" x2="250" y2="125"/><line x1="90" y1="100" x2="250" y2="170"/><line x1="90" y1="100" x2="250" y2="215"/>
+<line x1="90" y1="145" x2="250" y2="35"/><line x1="90" y1="145" x2="250" y2="80"/><line x1="90" y1="145" x2="250" y2="125"/><line x1="90" y1="145" x2="250" y2="170"/><line x1="90" y1="145" x2="250" y2="215"/>
+<line x1="90" y1="190" x2="250" y2="35"/><line x1="90" y1="190" x2="250" y2="80"/><line x1="90" y1="190" x2="250" y2="125"/><line x1="90" y1="190" x2="250" y2="170"/><line x1="90" y1="190" x2="250" y2="215"/>
+<line x1="250" y1="35" x2="410" y2="80"/><line x1="250" y1="35" x2="410" y2="125"/><line x1="250" y1="35" x2="410" y2="170"/>
+<line x1="250" y1="80" x2="410" y2="80"/><line x1="250" y1="80" x2="410" y2="125"/><line x1="250" y1="80" x2="410" y2="170"/>
+<line x1="250" y1="125" x2="410" y2="80"/><line x1="250" y1="125" x2="410" y2="125"/><line x1="250" y1="125" x2="410" y2="170"/>
+<line x1="250" y1="170" x2="410" y2="80"/><line x1="250" y1="170" x2="410" y2="125"/><line x1="250" y1="170" x2="410" y2="170"/>
+<line x1="250" y1="215" x2="410" y2="80"/><line x1="250" y1="215" x2="410" y2="125"/><line x1="250" y1="215" x2="410" y2="170"/>
+<line x1="410" y1="80" x2="560" y2="125"/><line x1="410" y1="125" x2="560" y2="125"/><line x1="410" y1="170" x2="560" y2="125"/>
+</g>
+<g fill="var(--bg)" stroke="var(--ink)" stroke-width="2">
+<circle cx="90" cy="55" r="13"/><circle cx="90" cy="100" r="13"/><circle cx="90" cy="145" r="13"/><circle cx="90" cy="190" r="13"/>
+<circle cx="250" cy="35" r="13"/><circle cx="250" cy="80" r="13"/><circle cx="250" cy="125" r="13"/><circle cx="250" cy="170" r="13"/><circle cx="250" cy="215" r="13"/>
+<circle cx="410" cy="80" r="13"/><circle cx="410" cy="125" r="13"/><circle cx="410" cy="170" r="13"/>
+</g>
+<circle cx="560" cy="125" r="15" fill="var(--acc)"/>
+<text x="90" y="238" text-anchor="middle" font-size="14">features</text>
+<text x="250" y="246" text-anchor="middle" font-size="14">hidden layer 1</text>
+<text x="410" y="200" text-anchor="middle" font-size="14">hidden layer 2</text>
+<text x="560" y="160" text-anchor="middle" font-size="14">prediction</text>
+</svg></div>
+<figcaption>Every line is one weight. Each hidden neuron sums its weighted inputs, adds a bias and applies ReLU. Our insulator networks have 37 inputs and layers of 64 and 32: about 4,500 weights.</figcaption>
+</figure>
+
+<h3>Learning: loss, gradient, step</h3>
+<p>Training starts from small random weights, so the first predictions are nonsense. Then, for each mini-batch:</p>
+<ol>
+<li><b>Forward pass.</b> Compute the predictions for the batch.</li>
+<li><b>Loss.</b> Measure how wrong they are with a single number. <b>Squared loss</b> averages the squared errors. <b>Huber loss</b> is squared for small errors and grows only linearly for large ones, so a few wild rows cannot dominate; several of our families use it.</li>
+<li><b>Backward pass.</b> Compute the <b>gradient</b>: for every weight, how much the loss would change if that weight were nudged. The chain rule of calculus does this efficiently layer by layer from the output back to the input; this is <b>backpropagation</b>, and PyTorch does it automatically.</li>
+<li><b>Step.</b> Move every weight a little in the direction that lowers the loss. The size of the move is the <b>learning rate</b>. Our trainer uses <b>Adam</b>, a version of gradient descent that adapts the step for each weight from the history of its gradients, with the learning rate decaying linearly to a tenth of its start over the run.</li>
+</ol>
+<p>One pass over all training rows is an <b>epoch</b>; the alloy networks train for 300. Too few epochs and the network has not learned (underfitting); too many and it starts memorising (overfitting). <b>Weight decay</b> pulls every weight slightly toward zero at each step, a steady pressure toward simpler functions. Inputs are <b>standardised</b> (each feature shifted and scaled to mean 0 and spread 1, using training rows only) and optionally clipped, so no feature dominates merely because of its units.</p>
+
+<h3>Seeds, ensembles and the blend</h3>
+<p>The random starting weights and the order of batches come from a <b>random seed</b>. Different seeds give somewhat different networks of equal quality. Averaging several (the <b>network average</b>) is more accurate and more stable than any one of them. The nightly trains five seeds per setting for the table families, and grows the crystal ensembles by two seeds a night up to ten.</p>
+<p>The <b>blend</b> is half the network average plus half the trees, with no fitted weights. Trees and networks make different kinds of mistakes, so their average often beats both. For polymers it beat the trees by about 2 K; the recipes file recommends it for polymers, insulators and water solubility.</p>
+
+<h3>Crystals as graphs</h3>
+<p>A crystal is not a row of numbers; it is atoms arranged in space, repeating forever. The crystal network (a <b>CGCNN</b>, crystal graph convolutional neural network, after Xie and Grossman 2018) turns it into a <b>graph</b>:</p>
+<ul>
+<li>Each atom in the unit cell is a <b>node</b>, starting with a learned description of its element (64 numbers).</li>
+<li>Each atom is joined by <b>edges</b> to its nearest neighbours within 8 Å (up to 12, or a whole shell of tied neighbours), counting copies of atoms in the repeating neighbouring cells. Each edge carries its length, expanded into 40 smooth "is the distance near this value" numbers.</li>
+<li>Three <b>convolution</b> layers let every atom update its description from its neighbours' descriptions and the edges between them: after three rounds, each atom "knows" its surroundings three bonds out.</li>
+<li>The atoms' descriptions are averaged into one vector for the crystal, and a small MLP turns that into the prediction.</li>
+</ul>
+<div class="note"><h4>The neighbour-tie defect (DEC-020)</h4><p>In a symmetric crystal, several neighbours are often at exactly the same distance. The original rule kept exactly 12 and broke ties by the order atoms were listed in the file, so writing the same crystal down differently changed the graph and the prediction. The fix keeps or drops a whole shell of tied neighbours together, so the prediction depends only on the crystal. A model whose answer changes when you merely relabel the input has a bug, however good its test score.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>Why does a network need an activation function at all?</summary><p>Without it, every layer is a weighted sum of weighted sums, which is just one weighted sum: a straight-line model, however many layers.</p></details>
+<details class="check"><summary>What would a learning rate that is far too large do?</summary><p>Each step would overshoot the low point of the loss, so training bounces around or diverges instead of settling.</p></details>
+<details class="check"><summary>Why average five seeds instead of picking the best one?</summary><p>Picking the best seed by its score on the test folds is a selection that flatters the result; averaging uses all of them, is more accurate on new rows, and involves no choice.</p></details>
+</section>
+
+<section class="ch" id="ch12">
+<h2><span class="n">Chapter 12</span>A test only counts if the model never saw anything like the test rows</h2>
+<p class="goal">You will learn train/test splits, cross-validation, why rows must be grouped, the kinds of leakage our audit found, and cross-fitting.</p>
+
+<h3>Why we hold rows back</h3>
+<p>Error on the rows a model was trained on is meaningless: a deep tree can get it to zero by memorising. The only honest measure is error on rows the model never saw. So we split the data: a <b>training set</b> to fit on and a <b>test set</b> to score on, once.</p>
+<p>With small datasets one split is noisy: it depends on which rows happened to land in the test set. <b>K-fold cross-validation</b> uses every row as a test row exactly once: cut the rows into K folds, train K times on all folds but one, predict the held-out fold each time. The result is one <b>out-of-fold</b> prediction for every row.</p>
+<figure class="dia"><div class="folds">
+<div><em>Round 1</em><span class="v">test</span><span>train</span><span>train</span><span>train</span><span>train</span></div>
+<div><em>Round 2</em><span>train</span><span class="v">test</span><span>train</span><span>train</span><span>train</span></div>
+<div><em>Round 3</em><span>train</span><span>train</span><span class="v">test</span><span>train</span><span>train</span></div>
+<div><em>Round 4</em><span>train</span><span>train</span><span>train</span><span class="v">test</span><span>train</span></div>
+<div><em>Round 5</em><span>train</span><span>train</span><span>train</span><span>train</span><span class="v">test</span></div>
+</div><figcaption>Five-fold cross-validation, as used for the electrolytes. Every row is predicted once, by a model that did not train on it.</figcaption></figure>
+
+<h3>Groups: the same thing must not sit on both sides</h3>
+<p>Rows are often not independent. The same concrete mix is tested at 3, 7, 28 and 90 days; the same polymer appears in several papers; the same compound exists as several crystal structures (polymorphs). If one of these sits in training and its twin in testing, the model is tested on something it has effectively seen, and the score is flattering. This is <b>leakage</b>.</p>
+<p>The cure is <b>grouped cross-validation</b>: define groups of rows that must stay together, and assign whole groups to folds. Our groups:</p>
+<div class="scroll"><table>
+<tr><th>Family</th><th>What one group is</th></tr>
+<tr><td>Concrete</td><td>one mix (the same seven amounts), all its ages</td></tr>
+<tr><td>Alloys</td><td>one composition, rounded to 0.001</td></tr>
+<tr><td>Polymers</td><td>one system: the pair of repeat units, whatever the ratio</td></tr>
+<tr><td>Electrolytes</td><td>rows linked by a shared composition string or a shared paper (connected components)</td></tr>
+<tr><td>Insulators</td><td>one reduced formula (so polymorphs stay together)</td></tr>
+<tr><td>Crystals</td><td>one reduced formula; on the harder "held-out systems" split, every compound made of the same set of elements</td></tr>
+</table></div>
+<p>The crystal properties are also tested on a still harder split, <b>leave-out-elements</b>: whole elements are absent from training, to measure how the model extrapolates to chemistry it has never seen.</p>
+
+<h3>Leakage our audit found</h3>
+<p>On 28 Nov five independent checks compared all our data for duplicates and near-duplicates. Some of what they found:</p>
+<ul>
+<li>53 crystals in a measured band-gap benchmark had near-copies (polymorphs) in our training data. Fixed by excluding the benchmark's whole chemical systems, 455 more crystals (DEC-026).</li>
+<li>Alloy compositions that differ by a rounding error were in different groups, flattering the alloy score by an estimated 5 to 7%.</li>
+<li>Electrolyte compositions written two ways (for example Li3N and Li6N2) could fall in different folds; the site now says so beside any such out-of-fold value.</li>
+<li>29 electrolyte rows carried a placeholder value instead of a measurement (chapter 20).</li>
+</ul>
+<p>Every merge of outside data (chapter 24) applies the same rule: no added row may share a group with a test row, and the original rows keep their folds.</p>
+
+<h3>Cross-fitting: choosing fairly</h3>
+<p>The nightly trains 288 network settings. If we report the best one's cross-validated error, we have chosen it by looking at the very folds we score it on, and the number is optimistic: with 288 tries, one will look good by luck. So the report does <b>cross-fitting</b>: for each fold, pick the setting that did best on the <i>other</i> folds, and use its predictions on this fold. The same is done for choosing among the tree models. The report prints the optimistic best-of-all beside it, marked "optimistic", so you can see how much the selection would have flattered.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>A concrete mix tested at 7 days is in training and the same mix at 28 days is in the test fold. What goes wrong?</summary><p>The model has seen this exact mix, so predicting its 28-day strength is much easier than for a new mix. The test error understates the error on new designs. Grouping by mix prevents it.</p></details>
+<details class="check"><summary>Why is "the best of 288 settings" an optimistic number?</summary><p>It was chosen using the same folds it is scored on. Among many tries some look good partly by luck, and choosing the best keeps that luck. Cross-fitting chooses on other folds.</p></details>
+</section>
+
+<section class="ch" id="ch13">
+<h2><span class="n">Chapter 13</span>Every number needs a range, and every comparison needs an interval</h2>
+<p class="goal">You will learn the bootstrap, how the reports decide "clearly better", and how a 90% prediction range is made and checked.</p>
+
+<h3>The bootstrap</h3>
+<p>Suppose trees have MAE 1.45 and the network 1.70 on the same rows. Is the difference real, or would a slightly different set of rows reverse it? The <b>bootstrap</b> answers by simulation: draw a new set of rows from the ones we have, at random with replacement, compute the difference again, and repeat a few thousand times. The spread of those differences shows how much the difference wobbles. The middle 95% of them is the <b>95% interval</b>.</p>
+<p>Two refinements make ours honest:</p>
+<ul>
+<li><b>Paired.</b> Both models are scored on the same resampled rows each time, so row difficulty cancels and only the difference between models remains.</li>
+<li><b>Over groups.</b> We resample whole groups, not rows, because rows within a group are not independent (chapter 12).</li>
+</ul>
+<p>The verdict follows mechanically. If the whole interval of "MAE(A) − MAE(B)" is below zero, A is <b>clearly better</b>; if wholly above, <b>clearly worse</b>; if it straddles zero, <b>no clear difference</b>. Every comparison in every report is stated this way, for example the PAEK merge: −0.32 K, 95% interval [−0.84, +0.15], no clear difference.</p>
+
+<h3>Prediction ranges: conformal intervals</h3>
+<p>A prediction without a range invites over-trust. The range we give is made by <b>split conformal prediction</b>, a method that needs no assumptions about the model:</p>
+<ol>
+<li>Take rows the model never trained on (a calibration set: the validation crystals, or the other folds).</li>
+<li>Compute the absolute error on each.</li>
+<li>Find the value <i>q</i> that 90% of those errors fall under.</li>
+<li>For a new prediction <i>p</i>, the 90% range is <i>p</i> ± <i>q</i>.</li>
+</ol>
+<p>Then we <b>check</b> it on yet other rows the calibration never saw, and report the coverage: the share whose true value really fell inside. A coverage near 0.90 means the ranges mean what they say. The guarantee holds when new rows resemble the calibration rows; for a composition unlike anything in the data, the range can be too narrow, which is why the pages also show how far each candidate is from the nearest tested one.</p>
+
+<h3>Growing the crystal ensembles</h3>
+<p>A night with no new data still improves the crystal models: each property whose key did not change gets two new network seeds, added to those it has, up to ten. Formation-energy error fell from 0.0403 to 0.0375 eV/atom over several nights of growth, with diminishing returns as the count rises, as averaging theory predicts.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>The interval for MAE(new) − MAE(old) is [−0.85, +0.70]. Did the change help?</summary><p>We cannot tell. The interval includes zero, and it includes both a gain and a loss of similar size: no clear difference.</p></details>
+<details class="check"><summary>A conformal 90% range shows coverage 0.81 on the check rows. What does that say?</summary><p>The ranges are too narrow there: only 81% of true values fell inside. The check rows differ from the calibration rows, or the model is less reliable on them.</p></details>
+</section>
+
+<section class="ch" id="ch14">
+<h2><span class="n">Chapter 14</span>Decide the rule before you see the result</h2>
+<p class="goal">You will learn why every decision here is written down before its measurement, what a sealed test set is, and how to read the decision log.</p>
+
+<h3>The forking-paths problem</h3>
+<p>Analysis offers many reasonable choices: which model to compare, which rows to score, which metric, which subset. If you choose after seeing the numbers, you will, without meaning to, choose the path that tells the story you hoped for. With enough paths, any change can be made to look like an improvement. Statisticians call this the <b>garden of forking paths</b>; it is a cousin of confirmation bias.</p>
+<p>The defence is to <b>pre-register</b>: write the rule (what will be measured, on which rows, with which model, and what result leads to which decision) before measuring. Then follow it, even when the result is disappointing.</p>
+
+<h3>Three times the rule decided against a nicer-looking story</h3>
+<ul>
+<li><b>The Materials Project insulators (DEC-032).</b> The rule said: merge unless the tree model chosen beforehand gets clearly worse on the original rows. It did, by 0.007 log units. Histogram boosting improved, and it would have been easy to switch to it after seeing that. We did not; instead a second test was written, with its own rule fixed first, for the model the app actually uses.</li>
+<li><b>The electrolyte placeholders (DEC-033).</b> Training at the bound was adopted because −15 is a number the source never gave, not because it measured better: it did not, measurably.</li>
+<li><b>Shear modulus (DEC-028).</b> The rule for choosing between the blend and the trees was written before the validation numbers existed, and applies once, by a reviewed commit, never re-decided nightly.</li>
+</ul>
+
+<h3>Sealed test sets</h3>
+<p>A test set loses its value every time you look at it and then change something. The concrete work therefore keeps its oldest results (56 to 365 days) in a <b>sealed vault</b>, <code>lab/vault/</code>, never read by any code or person until the models to be scored are named in advance; then it is opened exactly once. The same rule is why the late-age strengths of candidate new concrete datasets have not been looked at: one of them may become the next sealed test.</p>
+
+<h3>The decision log</h3>
+<p><code>docs/DECISIONS.md</code> records every decision (DEC rows) and every lesson (LES rows): what was decided, the evidence, the alternatives rejected and why, the consequences, and the files involved. Rows are never edited after the fact; a correction is a new row that refers to the old one. When the report shows a number, the log tells you why the pipeline is set up to produce that number.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>A test shows model B beats A on one subset and loses on another. You report the subset where B wins. What went wrong?</summary><p>The subset was chosen after seeing the results, a forking path. The subset (or the decision to report all) should have been fixed beforehand.</p></details>
+<details class="check"><summary>Why is a sealed test opened only once?</summary><p>Each look that leads to a change tunes the models to that set, so its score stops being an independent check of performance on new data.</p></details>
+</section>

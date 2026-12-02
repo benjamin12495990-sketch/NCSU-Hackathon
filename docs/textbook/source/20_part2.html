@@ -1,0 +1,109 @@
+<div class="part" id="part2"><h2>Part II. Code and its history</h2><p>The project is a few hundred files of Python and JavaScript plus data. This part covers the language most of it is written in, the tool that records every change to it, and the fingerprints that tell us whether two things are really the same.</p></div>
+
+<section class="ch" id="ch5">
+<h2><span class="n">Chapter 5</span>Python runs the science; packages and tests keep it honest</h2>
+<p class="goal">You will learn what an interpreter is, what packages and virtual environments are, how NumPy holds data, and what a test is for.</p>
+
+<h3>From text to instructions</h3>
+<p>The CPU only understands its own instructions. A <b>programming language</b> is a more human way to write them down, and something has to translate. Python is <b>interpreted</b>: the program <code>python</code> (the interpreter) reads your file and carries out each line, translating as it goes. This makes Python slow at raw arithmetic in loops, and fast to write. The trick that makes it usable for science is that the heavy arithmetic is done by libraries written in faster compiled languages (C, C++, CUDA), which Python merely calls.</p>
+<p>A file of Python is a <b>module</b>; a folder of modules with an <code>__init__.py</code> is a <b>package</b>. Our training code is the package <code>gpu</code>, so <code>python -m gpu.run_pipeline</code> means "run the module <code>run_pipeline</code> inside the package <code>gpu</code>". The <code>-m</code> form makes Python treat the repository root as the starting point, so modules can import each other by their package names.</p>
+
+<h3>Packages and virtual environments</h3>
+<p>Nobody writes everything from scratch. We use <b>third-party packages</b>: NumPy (arrays), scikit-learn (trees, ridge regression), PyTorch (neural networks on the GPU), RDKit (chemistry: reading molecules, computing descriptors), pytest (tests). They are installed with <code>pip</code> from the Python Package Index.</p>
+<p>Different projects need different versions of the same package, so each project gets a <b>virtual environment</b>: a private folder holding its own Python and its own packages. On the laptop that folder is <code>.venv-gpu</code>, which holds the PyTorch build that matches the RTX 5070 and its CUDA driver. That is why the rule "never install, upgrade or remove anything in <code>.venv-gpu</code>" matters: a single upgrade can pull in a PyTorch build that no longer talks to the GPU, and every nightly would fail.</p>
+
+<h3>NumPy: data as arrays</h3>
+<p>Almost every dataset here becomes a <b>NumPy array</b>: a block of numbers of one type, laid out contiguously in memory, with a shape. The insulator dataset is a matrix <code>X</code> of shape 843 × 37 (843 materials, 37 input numbers each) and a vector <code>y</code> of 843 targets. Arithmetic on whole arrays (<code>np.abs(pred - y).mean()</code> is the mean absolute error in one line) runs in compiled code, hundreds of times faster than a Python loop.</p>
+<p>Data on disk is mostly <b>CSV</b> (comma-separated text, one row per line; the electrolyte table, the dax-ti alloys) and <b>JSON</b> (nested lists and named fields; the model input files, every result file, the registry). Both are plain text, so Git can show exactly what changed in them.</p>
+
+<h3>Tests</h3>
+<p>A <b>test</b> is a small program that checks another program does what it claims. Ours run with <code>pytest</code>; at the last count there were 131. Some examples, in plain words:</p>
+<ul>
+<li>Loading the polymer data without the added rows must give exactly the same data fingerprint as before the merge (so the merge cannot have changed an original row).</li>
+<li>Every added group must fall in exactly one cross-validation fold (so a polymer cannot be trained on and tested on in the same round; chapter 12).</li>
+<li>The committed list of added PAEK rows must be exactly what the selection script produces today (so nobody edited the data by hand).</li>
+<li>A nightly whose task never finished must not be remembered as done.</li>
+</ul>
+<p>Tests are the reason a change made in the cloud workspace can be trusted on your laptop. They are also how bugs are found: a test I had not been running exposed a report crash I had introduced on 1 Dec, before it could ever fire in a real night.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>Why is Python, a slow language, used for GPU training?</summary><p>Python only orchestrates. The arithmetic runs in compiled libraries (PyTorch's CUDA kernels on the GPU, NumPy's C code on the CPU) that Python calls.</p></details>
+<details class="check"><summary>What would go wrong if someone ran <code>pip install --upgrade torch</code> inside <code>.venv-gpu</code>?</summary><p>pip could replace the CUDA build of PyTorch with one that does not match the GPU's driver, and GPU training would fail to start.</p></details>
+</section>
+
+<section class="ch" id="ch6">
+<h2><span class="n">Chapter 6</span>Git records history as a chain of snapshots; GitHub is the shared copy</h2>
+<p class="goal">You will learn what a commit, a branch, a remote, a push and a pull are, what a rebase does, and why we never push code while a nightly is running.</p>
+
+<h3>Commits are snapshots</h3>
+<p><b>Git</b> is a version-control system: it records the full state of a folder of files at moments you choose. Each recorded moment is a <b>commit</b>. A commit holds a snapshot of every file, a message saying what changed and why, an author and time, and a pointer to its <b>parent</b>, the commit before it. Following parent pointers back gives the whole history. Each commit is named by a <b>hash</b> of its contents (chapter 7), a 40-character code usually shortened to 7, like <code>0e79be3</code>, the commit that added the PAEK polymers.</p>
+<p>Making a commit is two steps. <code>git add</code> chooses which changes go in (the <b>staging area</b>), and <code>git commit</code> records them. Files that should never be recorded are listed in <code>.gitignore</code>: we added <code>.venv-gpu/</code> there, so 5 GB of installed packages is not mistaken for project content.</p>
+
+<h3>Branches and remotes</h3>
+<p>A <b>branch</b> is a movable name pointing at a commit; when you commit on a branch, the name moves forward to the new commit. Our work is on <code>main</code>. A <b>remote</b> is another copy of the repository elsewhere; ours is <code>origin</code>, on <b>GitHub</b>, a website that hosts Git repositories so several machines and people share one history.</p>
+<p>Three copies of this repository exist: the one on GitHub, the one on your laptop, and the one in my cloud workspace. They meet only through GitHub:</p>
+<ul>
+<li><code>git push</code> sends your new commits to GitHub.</li>
+<li><code>git fetch</code> downloads GitHub's new commits without changing your files.</li>
+<li><code>git pull</code> is fetch plus combining GitHub's commits into your branch.</li>
+</ul>
+
+<h3>When two copies moved at once: fast-forward, merge, rebase</h3>
+<p>If your laptop has no commits that GitHub lacks, pulling simply moves <code>main</code> forward to GitHub's newest commit: a <b>fast-forward</b>. This is the normal case on the laptop, and the nightly first tries <code>git pull --ff-only</code>, which refuses anything else.</p>
+<p>The interesting case is when both sides made commits. Tonight is exactly that: the laptop's nightly will commit its results, while I have six unpushed commits in the cloud. Git can combine them two ways:</p>
+<figure class="dia">
+  <div class="row"><div class="box"><b>5aa276f</b>last shared commit</div><div class="arrow">→</div><div class="box hot"><b>R</b>laptop: nightly results</div></div>
+  <div class="down">and, separately, in the cloud:</div>
+  <div class="row"><div class="box"><b>5aa276f</b></div><div class="arrow">→</div><div class="box"><b>59f399e</b>polymers</div><div class="arrow">→</div><div class="box"><b>…</b>4 more</div><div class="arrow">→</div><div class="box"><b>2334e04</b>electrolytes</div></div>
+  <div class="down">after a rebase, one straight line:</div>
+  <div class="row"><div class="box"><b>5aa276f</b></div><div class="arrow">→</div><div class="box hot"><b>R</b></div><div class="arrow">→</div><div class="box"><b>polymers′</b></div><div class="arrow">→</div><div class="box"><b>… ′</b></div><div class="arrow">→</div><div class="box"><b>electrolytes′</b></div></div>
+  <figcaption>A rebase replays my commits on top of the laptop's results commit. The replayed commits get new hashes (marked ′) because their parent changed.</figcaption>
+</figure>
+<ul>
+<li>A <b>merge</b> makes a new commit with two parents, joining the two lines.</li>
+<li>A <b>rebase</b> takes the commits that only one side has and replays them, one by one, on top of the other side's newest commit, giving a single straight line. We use <code>git pull --rebase</code>, both in the nightly's publishing step and when I push after a night.</li>
+</ul>
+<p>If both sides changed the same lines of the same file, Git cannot decide and stops with a <b>conflict</b>, which a person resolves. Keeping the nightly's commits to its own files (<code>public/pipeline/</code> and one report file under <code>docs/results/</code>) is what makes conflicts with my code commits unlikely.</p>
+
+<h3>Why not push while a nightly runs</h3>
+<p>A nightly pulls the code once, at its start, and trains with that code. At its end it commits its results and pulls again (with rebase) before pushing. If I push new code in between, its final pull brings my code into the laptop's working folder after a run made with the old code. Nothing is lost, but the clean story "this night's results came from this code" gets muddied, and a new data change could make the next steps refuse to start. So the rule is simple: wait for the results commit, then push.</p>
+
+<div class="note"><h4>Commit messages are documentation</h4><p>Every commit here says what changed, why, and what was measured, and ends with attribution lines. The decision log (chapter 14) cites commits by hash, so a reader years later can open the exact state of the code that produced a number.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>After a rebase, why does the polymer commit no longer have the hash <code>59f399e</code>?</summary><p>A commit's hash covers its contents and its parent. The rebase gave it a new parent (the results commit), so its hash changes.</p></details>
+<details class="check"><summary>What does <code>git pull --ff-only</code> do when both sides have new commits?</summary><p>It refuses, because a fast-forward is impossible. The nightly then falls back to <code>git pull --rebase</code>.</p></details>
+</section>
+
+<section class="ch" id="ch7">
+<h2><span class="n">Chapter 7</span>A hash is a fingerprint; fingerprints decide what retrains</h2>
+<p class="goal">You will learn what a cryptographic hash is and how the pipeline uses fingerprints of data and recipes to decide, every night, what needs training.</p>
+
+<h3>Hash functions</h3>
+<p>A <b>hash function</b> turns any amount of data into a short fixed-size code. A <b>cryptographic</b> hash such as <b>SHA-256</b> (256 bits, written as 64 hexadecimal characters) has three useful properties:</p>
+<ol>
+<li>The same input always gives the same code.</li>
+<li>Changing even one bit of the input changes the code completely and unpredictably.</li>
+<li>Nobody can find two different inputs with the same code, or work backwards from a code to an input.</li>
+</ol>
+<p>So a hash is a fingerprint. If two files have the same SHA-256, they are the same file, for every practical purpose. Every downloaded source in this project has its SHA-256 written in a README beside it (for example, the Materials Project table <code>5fa31b53…</code>), so anyone can check that the file they hold is the one we used.</p>
+
+<h3>Data fingerprints</h3>
+<p>The loader for each family computes <code>data_sha256</code>: a hash over the input matrix, the targets, the group labels and the fold assignment, all as exact float64 bytes. Two uses follow:</p>
+<ul>
+<li><b>Proving a merge left the old rows alone.</b> The polymer test checks that loading without the added rows still gives <code>3ec9a50c…</code>, the hash from before any merge, and that loading with only the PAEK rows gives <code>4253a47c…</code>, the hash the 2 Dec nightly trained on.</li>
+<li><b>Refusing mismatched results.</b> When the report reads a network sweep and a tree baseline, it checks that both were made from data with the current hash. If not, it says "the sweep, the baselines and the current data files disagree" instead of comparing apples with pears.</li>
+</ul>
+
+<h3>Task keys: deciding what retrains tonight</h3>
+<p>The nightly has 14 tasks (9 table families and 5 crystal properties). For each it computes a <b>task key</b>: a hash of the data fingerprint, the parts of the recipe that change training, and a code version. The registry (<code>registry.json</code> on the laptop) remembers the key each task last finished under. The rule is then mechanical:</p>
+<ul>
+<li>Key unchanged: nothing about the inputs changed, so retraining would reproduce the same numbers. Table families are skipped; crystal properties instead get two more network seeds, up to ten (chapter 13).</li>
+<li>Key changed: retrain.</li>
+</ul>
+<p>An early version of the key hashed the whole recipe entry, including the field saying which model is <i>recommended</i>. Changing only that recommendation would have thrown away the crystal ensembles' grown seeds for no reason. Since DEC-028 the key holds only the fields that change training, and old keys are recognised and rewritten without retraining. On 2 Dec the log showed exactly that: grown seeds carried over, and only polymers and the TBmBJ band gap retrained.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>Tomorrow's nightly will retrain polymers, alloys and electrolytes but not insulators. Why, in terms of keys?</summary><p>The polymer, alloy and electrolyte data changed (added rows, or the placeholder rows moved to the bound), so their data fingerprints and keys changed. The Materials Project rows were not adopted, so the insulator data, fingerprint and key are unchanged.</p></details>
+<details class="check"><summary>Why is the file's SHA-256 written next to each downloaded source?</summary><p>So anyone can prove the file they have is byte-for-byte the one the results came from.</p></details>
+</section>

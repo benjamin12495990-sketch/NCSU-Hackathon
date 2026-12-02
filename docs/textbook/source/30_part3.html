@@ -1,0 +1,41 @@
+<div class="part" id="part3"><h2>Part III. The GPU</h2><p>Training a neural network is mostly one operation repeated billions of times: multiply and add. A graphics card is built to do that operation on thousands of numbers at once.</p></div>
+
+<section class="ch" id="ch8">
+<h2><span class="n">Chapter 8</span>A graphics card trains models because it does thousands of small sums at once</h2>
+<p class="goal">You will learn how a GPU differs from a CPU, what CUDA and a GPU kernel are, why batches and float32 matter, and how our trainer fits hundreds of small networks onto one laptop card.</p>
+
+<h3>Few clever cores versus many simple ones</h3>
+<figure class="dia">
+  <div class="row">
+    <div class="box"><b>CPU: a few powerful cores</b><div class="cores big" style="grid-template-columns:repeat(4,1fr);max-width:150px"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>Each core runs its own complicated program quickly.</div>
+    <div class="box hot"><b>GPU: thousands of simple cores</b><div class="cores" style="grid-template-columns:repeat(24,1fr)"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>Groups of cores run the same instruction on different numbers.</div>
+  </div>
+  <figcaption>Not to scale: the real GPU has thousands of cores, organised in groups that move in lockstep.</figcaption>
+</figure>
+<p>A GPU (graphics processing unit) was built to colour millions of screen pixels sixty times a second, where every pixel needs the same small calculation on different data. So it has thousands of simple arithmetic units grouped so that a whole group carries out one instruction on many numbers at once. It is poor at branching, clever logic, but superb at "do this same multiply-add on these 100,000 numbers".</p>
+<p>That is exactly what neural networks need. One layer of a network takes a row of inputs, multiplies it by a matrix of weights and adds a bias (chapter 11). For a batch of 32 rows and a layer of 64 neurons on 37 inputs, that is 32 × 37 × 64 ≈ 76,000 multiply-adds, all independent of each other, so all can happen at once.</p>
+
+<h3>CUDA, PyTorch and the other kind of kernel</h3>
+<p><b>CUDA</b> is NVIDIA's system for programming its GPUs. A function that runs on the GPU is, confusingly, also called a <b>kernel</b>, but this has nothing to do with the operating-system kernel of chapter 2: a GPU kernel is just one small program launched across thousands of GPU threads at once (for example, "multiply these two matrices"). Nobody here writes CUDA kernels by hand. <b>PyTorch</b> provides them: you write <code>y = x @ W + b</code> in Python, and PyTorch launches a fast matrix-multiply kernel on the GPU.</p>
+<p>PyTorch's basic object is the <b>tensor</b>: a NumPy-like array that can live on the CPU or on the GPU (<code>device='cuda'</code>) and that remembers how it was computed, so the gradients needed for learning can be calculated automatically (chapter 11). The path from your Python line to the chip is: Python, then PyTorch, then a CUDA kernel, then the NVIDIA driver in the operating-system kernel, then the GPU.</p>
+
+<h3>Memory, batches and precision</h3>
+<ul>
+<li><b>VRAM is the limit.</b> The laptop's GPU has 8 GB. The model's weights, the batch of data, the intermediate results kept for learning and the optimiser's bookkeeping must all fit. The crystal datasets hold tens of thousands of crystals as graphs, so on a machine with under 24 GB of ordinary RAM the pipeline caps the largest at 40,000 crystals.</li>
+<li><b>Batches.</b> Training does not feed one example at a time (too little work to keep the GPU busy) nor all at once (too much memory, and worse learning). It feeds <b>mini-batches</b>, 32 rows by default for the table families. One pass over all the training rows is an <b>epoch</b>.</li>
+<li><b>float32.</b> GPUs are much faster at 4-byte floats than 8-byte ones, and networks do not need 16 digits. The trainer uses float32 by default.</li>
+<li><b>Copies are slow.</b> Moving data between RAM and VRAM crosses a comparatively slow link, so the trainer copies a family's data to the GPU once and keeps it there for the whole sweep.</li>
+</ul>
+
+<h3>Banks: many small networks at once</h3>
+<p>Our table families are small: hundreds to a few thousand rows, networks with layers of 16 to 256 neurons. One such network leaves a modern GPU nearly idle; we measured it about 20% busy. But the nightly sweep trains <b>288 settings × 5 seeds = 1,440 networks</b> per family. So the trainer (<code>gpu/train_tabular.py</code>) groups networks that share a shape into a <b>bank</b> (<code>MlpBank</code>) and stores their weights as one stacked tensor. One batched matrix multiply then advances every network in the bank by one step at once. Networks in a bank may still differ in learning rate, weight decay, loss function and seed. This is the single biggest reason the nightly fits in one night.</p>
+
+<h3>Heat, slots and checkpoints</h3>
+<p>A laptop GPU running flat out for hours gets hot. The orchestrator samples the GPU every 10 seconds with <code>nvidia-smi</code> (temperature, power, memory, utilisation, clock) into <code>telemetry.csv</code>, and pauses GPU work if the card stays at or above 92 °C. It runs one GPU job at a time by default (two for the large cycles on a machine with enough memory). And every long job writes checkpoints, so a stop, a crash or a sleep costs minutes, not hours.</p>
+
+<div class="note"><h4>Why the crystal networks take longer</h4><p>A table family's network sees a fixed-length row of numbers. A crystal network sees a graph whose size varies with the crystal (chapter 11), so batches are irregular and each step does more work. Formation energy, with the evolved settings, took about 36 minutes per seed on the laptop.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>What is the difference between the Linux kernel and a CUDA kernel?</summary><p>The Linux kernel is the operating system's core, managing all hardware and processes. A CUDA kernel is one small function launched on the GPU across thousands of threads, such as a matrix multiply.</p></details>
+<details class="check"><summary>Why does stacking 1,440 small networks into banks speed things up?</summary><p>One small network keeps the GPU mostly idle. Stacking networks of the same shape turns many small multiplies into a few large batched ones, which keep thousands of GPU cores busy.</p></details>
+</section>

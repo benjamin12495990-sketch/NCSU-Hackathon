@@ -1,0 +1,228 @@
+<div class="part" id="part5"><h2>Part V. The science</h2><p>The models are only as meaningful as the quantities they predict. This part explains each quantity from the atoms up: what it is, how it is measured or calculated, what makes it large or small, and what our data cannot see.</p></div>
+
+<section class="ch" id="ch15">
+<h2><span class="n">Chapter 15</span>Materials are atoms in arrangements; the formula alone is only half the story</h2>
+<p class="goal">You will learn the atomic properties our features are built from, how formulas are written and reduced, and what crystals, unit cells, space groups and polymorphs are.</p>
+
+<h3>Atoms and the periodic table</h3>
+<p>An atom is a tiny positive nucleus (protons and neutrons) surrounded by electrons. The number of protons, the <b>atomic number Z</b>, decides the element: 1 is hydrogen, 3 lithium, 26 iron. The <b>periodic table</b> arranges elements in rows (<b>periods</b>, one per electron shell being filled) and columns (<b>groups</b>), so elements in a column behave alike: lithium, sodium and potassium all readily give up one electron.</p>
+<p>Chemistry is mostly about the outermost electrons, the <b>valence electrons</b>, which form bonds. Several atomic properties recur as model features across the project:</p>
+<div class="scroll"><table>
+<tr><th>Property</th><th>What it measures</th><th>Used in</th></tr>
+<tr><td>Electronegativity (Pauling scale)</td><td>how strongly an atom pulls shared electrons; fluorine is highest (3.98), caesium among the lowest (0.79)</td><td>alloys, insulators, crystal networks</td></tr>
+<tr><td>Atomic or covalent radius</td><td>size of the atom, in picometres</td><td>alloys (size mismatch), insulators (packing)</td></tr>
+<tr><td>Valence electron count</td><td>electrons available for bonding</td><td>alloys (VEC), insulators</td></tr>
+<tr><td>Melting point</td><td>a proxy for bond strength in the pure element</td><td>alloys</td></tr>
+<tr><td>Atomic mass</td><td>grams per mole</td><td>insulators (density)</td></tr>
+</table></div>
+
+<h3>Bonds</h3>
+<ul>
+<li><b>Ionic.</b> One atom gives electrons to another, leaving positive and negative ions held by electric attraction: table salt, Na⁺Cl⁻. Most dielectrics and solid electrolytes are largely ionic.</li>
+<li><b>Covalent.</b> Atoms share electron pairs: the carbon chains of polymers, silicon, diamond.</li>
+<li><b>Metallic.</b> Metal atoms pool their valence electrons into a shared "sea" that holds the positive ions together and conducts electricity. Alloys are metallic.</li>
+</ul>
+
+<h3>Formulas</h3>
+<p>A <b>formula</b> lists the elements and their relative amounts: Li₇La₃Zr₂O₁₂ has 7 lithium, 3 lanthanum, 2 zirconium and 12 oxygen atoms per formula unit. Dividing all counts by their greatest common divisor gives the <b>reduced formula</b>: Li₆N₂ reduces to Li₃N. Our grouping (chapter 12) uses reduced formulas so that two spellings of one compound stay together. Dividing each count by the total gives <b>atomic fractions</b> (Li₃N is 0.75 lithium, 0.25 nitrogen); these are the inputs of the electrolyte and alloy models. Alloys are often reported in <b>mass percent</b> instead, which must be converted to atomic fractions using atomic masses before they can be compared.</p>
+
+<h3>Crystals</h3>
+<p>Most solids are <b>crystals</b>: a small arrangement of atoms, the <b>unit cell</b>, repeated in all three directions like tiles. The unit cell is a parallelepiped given by three lengths and three angles, plus the positions of the atoms inside it. Every crystal belongs to one of 7 <b>crystal systems</b> (cubic, tetragonal, hexagonal and so on) and one of 230 <b>space groups</b>, which describe its symmetry: the rotations, reflections and shifts that map the crystal onto itself. The insulator model uses the crystal system as a feature; the crystal networks use the actual atom positions.</p>
+<p>One formula can crystallise in several arrangements, called <b>polymorphs</b>. Carbon is diamond (hard, insulating) or graphite (soft, conducting). TiO₂ is rutile or anatase. Their properties can differ enormously, which is why a model that sees only the formula (as our electrolyte model does) cannot tell them apart, and why polymorphs must stay in one group when testing.</p>
+<p>Some solids have no repeating order: <b>amorphous</b> materials such as glass, and the disordered regions of polymers. The idea of a unit cell does not apply to them.</p>
+
+<h3>Molecules and SMILES</h3>
+<p>For molecules (water-solubility compounds, surfactants, polymer repeat units) the project uses <b>SMILES</b>, a line notation for a molecule's graph of atoms and bonds. <code>CCO</code> is ethanol; <code>c1ccccc1</code> is benzene (lower-case letters mark aromatic atoms in a ring). A polymer repeat unit marks its two connection points with <code>[*]</code>: polyethylene is <code>[*]CC[*]</code>. The RDKit library reads SMILES and computes descriptors from them (chapter 19).</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>What is the reduced formula of Ba₂Ti₂O₆, and its atomic fractions?</summary><p>BaTiO₃. Five atoms per formula unit: barium 0.2, titanium 0.2, oxygen 0.6.</p></details>
+<details class="check"><summary>Why can't the electrolyte model distinguish two polymorphs?</summary><p>Its only inputs are the element fractions, which are identical for polymorphs. Their different conductivities look, to the model, like noise on one composition.</p></details>
+</section>
+
+<section class="ch" id="ch16">
+<h2><span class="n">Chapter 16</span>Density functional theory calculates materials from quantum mechanics, approximately</h2>
+<p class="goal">You will learn what DFT is, which properties it gives us, why it is systematically wrong in known ways, and why a network trained on it is useful.</p>
+
+<h3>Why calculate at all</h3>
+<p>Measuring a property means making the material, which can take weeks per sample. In principle, quantum mechanics predicts every property from the atoms alone: solve the Schrödinger equation for all the electrons and nuclei. In practice the exact equation is impossible for more than a handful of electrons, because the electrons all interact with each other and the difficulty grows exponentially with their number.</p>
+<p><b>Density functional theory</b> (DFT) is the workhorse approximation. Its founding theorems (Hohenberg and Kohn 1964; Kohn and Sham 1965) show that the ground-state energy is determined by the electron <b>density</b> alone, a function of three coordinates, instead of the many-electron wavefunction. Everything hard about electrons interacting is pushed into one term, the <b>exchange-correlation functional</b>, which nobody knows exactly and which must be approximated. A DFT calculation of one crystal takes from minutes to days of computer time.</p>
+
+<h3>The approximations, by name</h3>
+<div class="scroll"><table>
+<tr><th>Functional</th><th>Kind</th><th>Where it appears here</th></tr>
+<tr><td>PBE</td><td>generalised gradient approximation (GGA), the standard</td><td>much of the Materials Project</td></tr>
+<tr><td>optB88vdW</td><td>GGA with a correction for weak van der Waals attraction between layers and molecules</td><td>JARVIS-DFT's structures, energies, moduli and its main band gap</td></tr>
+<tr><td>TBmBJ</td><td>Tran–Blaha modified Becke–Johnson potential, a meta-GGA tuned for band gaps</td><td>JARVIS's second band gap, the "mbj_bandgap" task</td></tr>
+</table></div>
+
+<h3>What DFT gives us</h3>
+<ul>
+<li><b>Formation energy per atom</b> (eV/atom): the energy of the compound minus the energies of its pure elements, per atom. Negative means the compound is more stable than its separated elements. It is the starting point for asking whether a material can exist at all.</li>
+<li><b>Band gap</b> (eV): electrons in a solid occupy bands of allowed energies. In a metal the highest filled band is only partly full and electrons move freely. In a semiconductor or insulator, a <b>gap</b> separates the filled valence band from the empty conduction band, and an electron needs at least that much energy to jump across. Silicon's gap is about 1.1 eV; good insulators exceed about 4 eV.</li>
+<li><b>Elastic moduli</b> (GPa): the <b>bulk modulus</b> K measures resistance to being squeezed uniformly (change of volume); the <b>shear modulus</b> G measures resistance to change of shape. Both come from the elastic tensor, averaged over directions; the <b>Voigt</b> average used here is the upper bound of the standard averages. We model log₁₀ of them.</li>
+<li><b>Dielectric constant</b>: from density functional perturbation theory (DFPT), which calculates how the electrons and ions respond to a small electric field (chapter 21).</li>
+</ul>
+
+<h3>Known errors</h3>
+<p>GGA functionals such as PBE and optB88vdW <b>underestimate band gaps</b>, often by a third to a half compared with experiment <span class="tag">Likely</span>; TBmBJ is much closer for many semiconductors. This is why the project trains a TBmBJ band-gap model and plans to score it against a benchmark of <b>measured</b> gaps (the JARVIS-Leaderboard set), excluding every crystal of those chemical systems from training first so the benchmark stays clean (DEC-026). Formation energies have errors of order 0.1 eV/atom against experiment; moduli are usually within 10 to 20%; calculated values for unusual or magnetic materials can be far off.</p>
+<p>So there are two different questions for any crystal model: how well does it reproduce DFT (our test error, a few hundredths of an eV/atom for formation energy), and how well does DFT reproduce reality (a separate, larger error the model inherits). A network that matches DFT perfectly is still only as right as DFT.</p>
+
+<h3>Why train a network on DFT</h3>
+<p>A trained crystal network predicts a property in milliseconds instead of hours. That makes it possible to screen thousands of candidate crystals and send only the promising few to a real DFT calculation, and the most promising of those to a laboratory. This is the standard pattern of computational materials discovery: cheap model, then expensive calculation, then experiment.</p>
+
+<div class="note"><h4>Our sources</h4><p><b>JARVIS-DFT</b> (NIST) supplies the crystal tasks: structures and calculated properties for tens of thousands of crystals, CC BY 4.0. The <b>Materials Project</b> (Lawrence Berkeley National Laboratory) supplied the dielectric data: 1,056 materials (Petousis et al. 2017) in the insulator family, and 7,332 in the current collection we read with your key.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>Our band-gap model has a test error of 0.5 eV against JARVIS values. Is its error against measured gaps also about 0.5 eV?</summary><p>No, usually larger: the model's error against DFT adds to DFT's own error against experiment, which for GGA gaps is often a third to a half of the gap.</p></details>
+<details class="check"><summary>Bulk or shear modulus: which describes how hard it is to twist a material out of shape without changing its volume?</summary><p>The shear modulus G. The bulk modulus K is resistance to uniform squeezing.</p></details>
+</section>
+
+<section class="ch" id="ch17">
+<h2><span class="n">Chapter 17</span>Concrete gets stronger for months, and less cement means less carbon</h2>
+<p class="goal">You will learn what concrete is made of, how it hardens, what controls its strength, and what the concrete designer and its sealed test are doing.</p>
+
+<h3>Ingredients</h3>
+<p>Concrete is coarse aggregate (gravel) and fine aggregate (sand) glued together by cement paste. The UCI dataset (Yeh 1998, 1,030 tests) records seven amounts in kilograms per cubic metre of concrete, plus the age at testing:</p>
+<div class="scroll"><table>
+<tr><th>Ingredient</th><th>Role</th></tr>
+<tr><td>Portland cement</td><td>the glue; reacts with water</td></tr>
+<tr><td>Blast-furnace slag</td><td>by-product of iron making; reacts slowly, replaces some cement</td></tr>
+<tr><td>Fly ash</td><td>by-product of coal power; pozzolanic (reacts with the cement's lime), replaces some cement</td></tr>
+<tr><td>Water</td><td>needed for the reaction and for workability</td></tr>
+<tr><td>Superplasticiser</td><td>chemical that makes the mix flow with less water</td></tr>
+<tr><td>Coarse aggregate</td><td>stone skeleton, most of the volume</td></tr>
+<tr><td>Fine aggregate</td><td>sand, fills the gaps</td></tr>
+</table></div>
+
+<h3>Hardening is a slow chemical reaction</h3>
+<p>Portland cement is made by heating limestone and clay to about 1,450 °C, giving calcium silicates. Mixed with water they <b>hydrate</b>: they slowly form a calcium-silicate-hydrate gel that binds everything into stone, and calcium hydroxide. The reaction is fast at first and continues for months, so strength rises steeply over the first week and keeps creeping up. Engineers quote strength at 28 days as the standard reference. Slag and fly ash react more slowly, so mixes rich in them are weaker early and can catch up or overtake later.</p>
+
+<h3>What controls strength</h3>
+<ul>
+<li><b>The water-to-cement ratio</b> (more precisely, water to all binder). Water beyond what the reaction needs leaves pores when it dries, and pores weaken the stone. Less water, stronger concrete: Abrams' rule, observed in 1918, still the single strongest effect. Superplasticiser makes low-water mixes workable.</li>
+<li><b>Age</b>, through the hydration curve above.</li>
+<li><b>Curing</b>: temperature and moisture while hardening. Hot curing speeds early strength; drying out stops the reaction. The dataset does not record curing, which is a large unseen source of scatter.</li>
+<li>Cement type, aggregate type and shape, air content, how the specimens were tested: also not recorded.</li>
+</ul>
+<p>Compressive strength is measured by crushing a cylinder or cube in a press and dividing the maximum force by the area, in megapascals (MPa; 1 MPa is one newton per square millimetre). Ordinary structural concrete is 20 to 40 MPa; high-performance concrete exceeds 80.</p>
+
+<h3>Why less cement matters</h3>
+<p>Making cement releases carbon dioxide twice over: from the fuel, and from the limestone itself (CaCO₃ → CaO + CO₂). Cement production accounts for roughly 7 to 8% of global CO₂ emissions <span class="tag">Likely</span>. Replacing part of the cement with slag or fly ash, or using less binder for the same strength, cuts that. The concrete designer proposes mixes that reach a target strength at a chosen age with less embodied carbon, and shows, for each, the expected strength, a cautious lower estimate, and the three nearest mixes that were actually tested.</p>
+
+<h3>The lab and its sealed vault</h3>
+<p>The concrete "lab" trains small networks only on the youngest results (1, 3 and 7 days: 253 rows), rewards them for predicting the 14- and 28-day results (481 rows), and keeps the 56- to 365-day results (271 rows) sealed. This tests the thing a designer needs most: predicting late strength from early behaviour. Because these data have already guided many project decisions, the concrete family is labelled <b>exploratory</b>; a genuinely independent test needs new data, which is why a new concrete dataset may become the next sealed set.</p>
+
+<div class="note"><h4>A recipe is not the whole experiment</h4><p>The lab sheet the app exports records the intended amounts and asks for the batched amounts and the curing temperature, because the same recipe cured differently gives different strengths. A prediction is about the recipe; the cylinder tests the recipe plus everything that happened to it.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>Two mixes have the same ingredients but one has 20% more water. Which is stronger at 28 days, and why?</summary><p>The one with less water: excess water leaves pores when it evaporates, and porosity weakens the hardened paste (Abrams' rule).</p></details>
+<details class="check"><summary>Why might a slag-rich mix look poor at 7 days but fine at 90?</summary><p>Slag reacts more slowly than Portland cement, so its contribution to strength arrives later.</p></details>
+</section>
+
+<section class="ch" id="ch18">
+<h2><span class="n">Chapter 18</span>Alloys get hard by making it difficult for crystal defects to move</h2>
+<p class="goal">You will learn how metals deform, why alloying hardens them, what Vickers hardness is, what high-entropy alloys are, and how processing changes everything.</p>
+
+<h3>Why metals bend instead of shattering</h3>
+<p>Metal atoms sit in simple crystal patterns: face-centred cubic (FCC: copper, nickel, aluminium), body-centred cubic (BCC: iron at room temperature, tungsten) or hexagonal close-packed (HCP: titanium, magnesium). Real crystals contain line defects called <b>dislocations</b>: an extra half-plane of atoms wedged in. Under stress a dislocation glides, moving one row of bonds at a time, and that is how a metal deforms permanently. Making metal <b>harder</b> or stronger means making dislocations harder to move.</p>
+<p>The obstacles are: other atoms of different size dissolved in the crystal (<b>solid-solution strengthening</b>, the lattice is distorted), boundaries between crystal grains (<b>grain-boundary strengthening</b>, smaller grains are harder), small particles of a second phase (<b>precipitation hardening</b>), and tangles of dislocations themselves (<b>work hardening</b>, from deforming the metal).</p>
+
+<h3>Vickers hardness</h3>
+<p>Hardness is resistance to permanent indentation. In the <b>Vickers</b> test, a square diamond pyramid is pressed into the polished surface with a known force, and the diagonals <i>d</i> of the square dent are measured. HV = 1.8544 × F / d², with the force in kilograms-force and <i>d</i> in millimetres. Pure annealed copper is around 40 to 50 HV; hardened steels several hundred; the MPEA alloys in our data average about 490 HV, and the dax-ti titanium alloys about 300.</p>
+
+<h3>High-entropy alloys</h3>
+<p>Traditional alloys are one main metal with small additions. <b>High-entropy</b> or <b>multi-principal-element alloys</b> (HEAs, MPEAs, first reported in 2004) mix four or more elements in comparable amounts, such as the Cantor alloy CoCrFeMnNi. Many form a single simple crystal structure despite the chemical complexity, and some combine strength, toughness and heat resistance unusually well. The space of possible compositions is vast, which is what makes a hardness model useful.</p>
+<p>Beyond element fractions, our alloy model reads descriptors metallurgists use to reason about these alloys:</p>
+<ul>
+<li><b>Mixing entropy</b>, −Σ xᵢ ln xᵢ (in units of the gas constant R): how evenly mixed the composition is.</li>
+<li><b>Atomic size mismatch</b> δ: the spread of atomic radii around the average, in percent. More mismatch, more lattice distortion, usually harder, until the solid solution becomes unstable.</li>
+<li><b>Valence electron concentration</b> (VEC): the average number of valence electrons. A common rule of thumb: VEC at or above 8 favours FCC (softer, more ductile), below about 6.9 favours BCC (harder) <span class="tag">Likely</span>.</li>
+<li>Electronegativity mean and spread, and the mean melting point.</li>
+</ul>
+
+<h3>Processing is half the answer</h3>
+<p>The same composition can differ in hardness by a factor of two depending on how it was made: <b>cast</b> (solidified from liquid), <b>wrought</b> (deformed after casting), <b>annealed</b> (heat-treated, which relieves stress and may grow or dissolve phases), made from <b>powder</b> (pressed and sintered), or <b>printed</b> by laser powder-bed fusion (rapid solidification, very fine structure). The model receives the processing route as an input. When we added the dax-ti titanium alloys (DEC-031), their "solution treated and quenched" condition had to be mapped onto one of our routes; we chose "annealed", a recorded judgement, because no exact equivalent exists. The printed-alloy dataset was not added: it names commercial alloys rather than giving compositions, and we have no "printed" input yet.</p>
+
+<div class="note"><h4>What the dax-ti merge showed</h4><p>Without them, the model was off by 127 HV on dilute titanium alloys: it had simply never seen that region of composition space. With them in training, 29 HV. On the original high-entropy alloys there was no clear change. More data in a new region extends what a model can be trusted on; it does not automatically sharpen what it already knew.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>Why does dissolving atoms of a different size into a metal make it harder?</summary><p>They distort the crystal lattice, and the distortions resist the gliding of dislocations, which is how metals deform permanently.</p></details>
+<details class="check"><summary>Why must processing be an input to the hardness model?</summary><p>Processing sets the grain size, phases and defect content, which change hardness as much as composition does. Without it, the same composition with different hardnesses would look like noise.</p></details>
+</section>
+
+<section class="ch" id="ch19">
+<h2><span class="n">Chapter 19</span>A polymer turns from glass to rubber at Tg, set by how freely its chains can move</h2>
+<p class="goal">You will learn what polymers and copolymers are, what the glass transition is, what raises or lowers it, how it is measured, and how our polymer features are built.</p>
+
+<h3>Chains of repeat units</h3>
+<p>A <b>polymer</b> is a very long molecule made of one small unit repeated thousands of times. A <b>homopolymer</b> repeats one unit; a <b>copolymer</b> mixes two (or more), described by the fraction of each, xₐ. Our data writes each repeat unit as SMILES with two <code>[*]</code> connection points, and each row as a pair of units and a fraction.</p>
+<p>One unit can be written many ways: starting from a different atom, or doubled. To recognise that two spellings are the same polymer, our selection scripts close each unit into a ring of one and of two copies and compare the canonical ring SMILES (the "ring forms").</p>
+
+<h3>The glass transition</h3>
+<p>In an amorphous polymer at low temperature, the chains are frozen in a tangled mess: the material is a rigid <b>glass</b>. Heat it, and at the <b>glass-transition temperature Tg</b> segments of the chains gain enough energy to wriggle past each other: the material becomes rubbery or leathery, and its stiffness drops by orders of magnitude. Tg is not a melting point (nothing becomes liquid; crystalline regions, if any, melt at a higher Tm). It decides the useful temperature range: a polymer for a hot engine part needs a high Tg, a tyre needs a low one.</p>
+<p>What raises Tg is anything that makes chain segments harder to move:</p>
+<ul>
+<li><b>Stiff backbones</b>: aromatic rings in the chain (the PAEKs, polyimides), double bonds.</li>
+<li><b>Strong forces between chains</b>: polar groups, hydrogen bonds.</li>
+<li><b>Bulky side groups</b> that catch on neighbours.</li>
+</ul>
+<p>What lowers Tg: flexible links in the backbone (ether oxygens, long CH₂ runs), long flexible side chains, plasticisers. Polyethylene's Tg is far below room temperature; PEEK, a poly(aryl ether ketone), is about 143 °C (416 K); some polyimides exceed 350 °C.</p>
+
+<h3>Measurement and its noise</h3>
+<p>Tg is usually measured by <b>differential scanning calorimetry</b> (DSC): heat a few milligrams at a steady rate and watch for the step in heat capacity. The value depends on the heating rate, the chain length (short chains have lower Tg), the thermal history and the method, so two labs can report values tens of kelvin apart for the "same" polymer. OpenPoly's values, averages over many reports, differed from ours by over 20 K for 21 of 81 shared polymers. That spread is a floor under any model's error.</p>
+
+<h3>Our features</h3>
+<p>For each repeat unit, RDKit computes 17 descriptors: molecular weight, logP (oil-versus-water preference), polar surface area, rotatable bonds, rings, aromatic rings, fraction of sp³ carbons, hydrogen-bond donors and acceptors, heavy atoms, backbone length, side-chain size, rotatable bonds per heavy atom, aromatic fraction, backbone ring fraction, halogens, silicon. A row's features are the composition-weighted mean of its two units' descriptors, their absolute differences, the fraction and a mixing term, optionally 16 bits of a <b>Morgan fingerprint</b> (a hashed record of the small substructures present), and an estimate from the <b>Fox equation</b>.</p>
+<p>The Fox equation predicts a copolymer's Tg from its homopolymers' Tg values and weight fractions: 1/Tg = w₁/Tg₁ + w₂/Tg₂. Our features compute it from homopolymer values in the training rows only, never from the row's own system, so the feature cannot leak the answer.</p>
+
+<div class="note"><h4>Three polymer merges</h4><p>129 PAEK polymers from Leeds and Victrex (DEC-029), then 182 PolyMetriX and 200 OpenPoly homopolymers (DEC-030). Neither clearly changed the error on the original 514 rows, but the second cut the error on the new structures from 42.8 to 32.1 K. The PolyMetriX rows traced to PoLyInfo were not used: its terms forbid redistribution without permission.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>Replace a CH₂ group in a polymer backbone with a benzene ring. Does Tg go up or down?</summary><p>Up: the ring stiffens the backbone, making segment motion harder.</p></details>
+<details class="check"><summary>Why must the Fox feature never use the row's own system?</summary><p>That homopolymer's Tg is closely tied to the row's target. Using it would let the feature carry the answer, and the test error would look better than it can be for genuinely new polymers.</p></details>
+</section>
+
+<section class="ch" id="ch20">
+<h2><span class="n">Chapter 20</span>A solid electrolyte must let ions through while blocking electrons</h2>
+<p class="goal">You will learn what an electrolyte does in a battery, what ionic conductivity is and how temperature changes it, and what a censored measurement is.</p>
+
+<h3>The job of an electrolyte</h3>
+<p>In a lithium battery, lithium ions travel between the two electrodes through the <b>electrolyte</b> while electrons go round through the external circuit, doing useful work. So the electrolyte must conduct <b>ions</b> well and <b>electrons</b> hardly at all. Today's electrolytes are liquids, which conduct well but are flammable. <b>Solid electrolytes</b> (ceramics such as the garnet Li₇La₃Zr₂O₁₂, sulfides such as Li₁₀GeP₂S₁₂ and the argyrodites) could make safer batteries, if they conduct well enough at room temperature.</p>
+
+<h3>Ionic conductivity</h3>
+<p><b>Ionic conductivity</b> σ, in siemens per centimetre (S/cm), measures how easily ions move under an electric field. Liquid electrolytes reach about 10⁻² S/cm. A solid is interesting from about 10⁻⁴ S/cm; the best sulfides reach 10⁻² S/cm. Poor conductors go down to 10⁻¹⁰ and below. With twelve orders of magnitude in play, we model log₁₀ σ (chapter 9).</p>
+<p>Ions move by hopping between sites in the crystal, over energy barriers. Conductivity therefore rises steeply with temperature, following the <b>Arrhenius law</b>: σT = A·exp(−Eₐ / k<sub>B</sub>T), where Eₐ is the activation energy of the hop. A value measured at 100 °C cannot be compared with one at 25 °C without this correction, and an extrapolation from hot measurements down to room temperature is a model, not a measurement. That is why our selection of the Caltech (McHaffie) rows kept only those actually measured near room temperature (DEC-025).</p>
+<p>Conductivity is usually measured by <b>impedance spectroscopy</b> on a pressed pellet, which separates the bulk crystal's resistance from the grain boundaries'. Pellet density, grain boundaries and the measurement choices all change the number; none is in our data.</p>
+
+<h3>Censored values</h3>
+<p>Below some conductivity, the instruments cannot distinguish the signal from zero. A paper then reports "below 10⁻¹⁰ S/cm": not a number, but an <b>inequality</b>. Statisticians call such a value <b>censored</b>. The OBELiX dataset stores these as exactly 10⁻¹⁵, a placeholder five powers of ten below anything the source said. Training on −15 teaches the model a fact nobody measured, and scoring on it rewards predicting that fiction.</p>
+<p>We tested three treatments under a rule fixed in advance (DEC-033): keep −15, train at the bound −10, or drop the rows. On the 449 rows with real measurements, keeping −15 and using −10 were indistinguishable; the bound was adopted because it is what the source says. The report now shows the error on the measured rows separately, because moving 29 targets five decades toward the predictions makes the all-rows error fall for scoring reasons alone. And the site calls such a record "below 10⁻¹⁰ S/cm", not a measurement.</p>
+
+<div class="note"><h4>A humbling detail</h4><p>From composition alone, the model placed only 4 of those 29 poor conductors below 10⁻¹⁰. Composition does not capture what makes a crystal a good or bad ion conductor: the connectivity of the sites the ions hop between. Structure-based inputs (which the ICSD crystal database could provide) are the natural next step.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>A sample has σ = 10⁻³ S/cm at 80 °C. Is it a good room-temperature conductor?</summary><p>Not necessarily: conductivity falls with temperature (Arrhenius), possibly by an order of magnitude or more by 25 °C. Only a measurement or a careful extrapolation with a known activation energy says.</p></details>
+<details class="check"><summary>Why is "below 10⁻¹⁰" not the same data as "10⁻¹⁰"?</summary><p>The first is an inequality: the true value could be 10⁻¹¹ or 10⁻¹⁴. Recording it as a single number states a precision the measurement never had.</p></details>
+</section>
+
+<section class="ch" id="ch21">
+<h2><span class="n">Chapter 21</span>Dielectrics, corrosion, solubility and surfactants: four more questions the site answers</h2>
+<p class="goal">You will learn the physics of the dielectric constant and, more briefly, what the corrosion, water-solubility and surfactant pages predict.</p>
+
+<h3>Dielectric constant</h3>
+<p>Put an insulator between the plates of a capacitor and the capacitor stores more charge at the same voltage. The factor is the <b>dielectric constant</b> ε (relative permittivity). It arises because the field <b>polarises</b> the material: electron clouds shift slightly relative to their nuclei (<b>electronic</b> polarisation, which also sets the refractive index: ε<sub>electronic</sub> ≈ n²), and positive and negative ions shift relative to each other (<b>ionic</b> polarisation, linked to how soft the crystal's vibrations are). Polar liquids add a third kind, molecules turning to face the field.</p>
+<p>Applications pull both ways. Capacitors and transistor gate insulators want a <b>high</b> ε (hafnium oxide, about 25, replaced silicon dioxide, about 3.9, in transistors). The insulation between a chip's copper wires wants a <b>low</b> ε to reduce signal delay. Our insulator family predicts the polycrystalline total dielectric constant calculated by DFPT, as log₁₀. Its two sources agree almost perfectly where they overlap: on 1,035 shared materials the median difference was 0.02%.</p>
+
+<h3>Corrosion</h3>
+<p>Corrosion is a metal returning to the oxidised state it was mined from: iron to rust. Its rate, in millimetres of metal lost per year, depends on the metal, the chemical environment and its concentration, the temperature, and time (rates often slow as a protective layer forms). The corrosion page predicts log₁₀ of the rate from NIST's CORR-DATA records. A test lasting days says little about decades of service, a limit the page states.</p>
+
+<h3>Water solubility</h3>
+<p>How much of a compound dissolves in water is given as <b>logS</b>, the log₁₀ of the saturated concentration in moles per litre. It matters for drugs, pollutants and formulations. Polar groups and hydrogen bonding help a molecule dissolve; size, oily (hydrophobic) surface and a tightly packed crystal (high melting point) hinder it. The page uses AqSolDB (about 10,000 compounds, CC0) with RDKit descriptors.</p>
+
+<h3>Surfactants</h3>
+<p>A <b>surfactant</b> molecule has a water-loving head and an oil-loving tail; soaps and detergents are surfactants. In water, above a threshold concentration, the <b>critical micelle concentration</b> (CMC), the molecules gather into <b>micelles</b>, tails inward, which hold grease in their core: that is how cleaning works. A low CMC means less surfactant is needed. The page predicts pCMC = −log₁₀ CMC and the surface tension at the CMC (how much the surfactant lowers water's surface tension) from the SURFPRO dataset.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>A material has refractive index 2.0. Roughly what is its electronic dielectric constant?</summary><p>About n² = 4. Its total dielectric constant is at least that, plus the ionic contribution.</p></details>
+<details class="check"><summary>A surfactant's pCMC is 4. What is its CMC?</summary><p>10⁻⁴ mol/L.</p></details>
+</section>

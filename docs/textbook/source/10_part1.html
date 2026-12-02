@@ -1,0 +1,153 @@
+<div class="part" id="part1"><h2>Part I. The machine</h2><p>Before any model learns anything, a physical machine has to store numbers, do arithmetic on them, and keep many programs from trampling each other. This part builds that picture from the bottom, and ends with the night our training run died at 01:49.</p></div>
+
+<section class="ch" id="ch1">
+<h2><span class="n">Chapter 1</span>A computer is a machine that moves and combines numbers</h2>
+<p class="goal">You will learn what a bit is, what the processor and memory do, and why the distinction between fast-and-small and slow-and-large memory shapes everything above it.</p>
+
+<h3>Bits and bytes</h3>
+<p>Inside a chip, a wire is either at a high voltage or a low one. We call those two states 1 and 0, and one such two-state value is a <b>bit</b>. Eight bits make a <b>byte</b>, which can hold 2<sup>8</sup> = 256 different patterns. Everything a computer stores (text, pictures, model weights, the concrete dataset) is in the end a long row of bytes, plus an agreement about what the patterns mean.</p>
+<p>Those agreements are called <b>encodings</b>. The letter <code>A</code> is stored as the byte 65 in the encoding called UTF-8. A whole number like 1,030 (the rows in the concrete dataset) is stored as a binary integer. A number with a fractional part, like a compressive strength of 39.3 MPa, is stored as a <b>floating-point</b> number: a sign, a set of significant digits, and an exponent, like scientific notation in base 2. Two sizes matter in this project:</p>
+<div class="scroll"><table>
+<tr><th>Type</th><th class="num">Bytes</th><th>Significant decimal digits</th><th>Where we use it</th></tr>
+<tr><td>float32 (single precision)</td><td class="num">4</td><td>about 7</td><td>Network training on the GPU (fast, enough precision)</td></tr>
+<tr><td>float64 (double precision)</td><td class="num">8</td><td>about 16</td><td>Analysis, statistics, the data fingerprints of chapter 7</td></tr>
+</table></div>
+<p>Floating-point arithmetic is approximate. 0.1 + 0.2 is not exactly 0.3 in binary, and the order in which you add a long list of numbers changes the last digits of the sum. This is why the trainer says "exact bit parity with the JavaScript trainer is not expected": two programs doing the same mathematics in a different order disagree in the last decimal places, and only the metrics are compared.</p>
+
+<h3>The processor</h3>
+<p>The <b>CPU</b> (central processing unit) is the part that does things. It has a small set of <b>instructions</b> it understands: add these two numbers, compare them, load a number from memory, store one, jump to a different instruction if a comparison came out true. A program, after it has been translated down to this level, is a long list of such instructions. The CPU reads one, does it, and moves to the next, billions of times a second (a "3 GHz" processor ticks three billion times per second).</p>
+<p>A modern CPU has several <b>cores</b>, each a complete processor that can follow its own list of instructions. A laptop CPU has somewhere around 8 to 24. Each core is clever: it predicts which way a comparison will go, reorders instructions to keep busy, and runs complicated code quickly. Chapter 8 contrasts this with the GPU, which has thousands of much simpler cores.</p>
+
+<h3>Memory: small and fast versus large and slow</h3>
+<p>The CPU can only compute on numbers it has close at hand. There is a ladder of storage, each step bigger and slower than the one before:</p>
+<div class="scroll"><table>
+<tr><th>Level</th><th>Typical size</th><th>Time to reach it</th><th>Survives power-off?</th></tr>
+<tr><td>Registers (inside a core)</td><td>a few hundred bytes</td><td>under a nanosecond</td><td>no</td></tr>
+<tr><td>Cache (on the chip)</td><td>megabytes</td><td>a few nanoseconds</td><td>no</td></tr>
+<tr><td>RAM (main memory)</td><td>8 to 64 gigabytes</td><td>about 100 nanoseconds</td><td>no</td></tr>
+<tr><td>SSD (disk)</td><td>hundreds of gigabytes to terabytes</td><td>tens of microseconds</td><td>yes</td></tr>
+<tr><td>Another computer over the network</td><td>unlimited</td><td>milliseconds</td><td>yes</td></tr>
+</table></div>
+<p><b>RAM</b> is where running programs keep their data. It is erased when the power goes. The <b>disk</b> keeps files when the power is off, and is about a thousand times slower to reach. A great deal of engineering, including how our pipeline is built, is about keeping the right data in the fast places and writing the important results to the slow, permanent place often enough that a crash loses little. The pipeline writes a <b>checkpoint</b> of every network to disk every 25 epochs for exactly this reason: when the laptop sleeps or a process dies, training resumes from the last checkpoint instead of from zero.</p>
+<p>The GPU has its own memory, called <b>VRAM</b>. Our laptop's RTX 5070 has 8 GB of it. Data must be copied from RAM to VRAM before the GPU can work on it, and that copy is slow compared with the arithmetic, which is why training code moves data to the GPU once and keeps it there.</p>
+
+<div class="note"><h4>In our project</h4><p>When the polymer selection script tried closing each repeat unit into rings of up to four copies, it needed 13 GB of RAM for the large aromatic molecules and had to be stopped; two copies were enough. Memory is a hard physical limit, and code that ignores it does not slow down gracefully, it stops.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>Why is a float32 model weight acceptable for training but the data fingerprint computed in float64?</summary><p>Training only needs about 7 correct digits because the network is already approximate and noisy. A fingerprint must give the identical result every time from identical data, so it is computed from the exact float64 bytes, where nothing is rounded away.</p></details>
+<details class="check"><summary>Why does a checkpoint go to disk and not stay in RAM?</summary><p>RAM is erased when the process dies or the power is cut. Only the disk survives, so only a checkpoint on disk lets training resume.</p></details>
+</section>
+
+<section class="ch" id="ch2">
+<h2><span class="n">Chapter 2</span>The kernel is the one program that runs all the others</h2>
+<p class="goal">You will learn what an operating system is, what its kernel does, and how programs ask it for things.</p>
+
+<h3>The problem the kernel solves</h3>
+<p>A computer runs dozens of programs at once: a browser, PowerShell, Python training a network, the antivirus, the clock. They all share one set of cores, one block of RAM, one disk and one GPU. Left alone, any program could overwrite another's memory, read any file, or hog the processor forever. Something has to be in charge.</p>
+<p>That something is the <b>kernel</b>: the core of the operating system, the first program loaded when the computer starts, and the only one allowed to touch the hardware directly. Windows' kernel is called NT; the cloud machine I work in runs the Linux kernel. Everything else (your programs, and even most of what you think of as "Windows") runs on top of it.</p>
+
+<h3>Two modes: kernel mode and user mode</h3>
+<p>The processor itself enforces the kernel's authority. It has a privileged mode, <b>kernel mode</b>, in which every instruction is allowed, and a restricted <b>user mode</b>, in which instructions that touch hardware or other programs' memory are forbidden. The kernel runs in kernel mode. Python, PowerShell and the browser run in user mode. If a user-mode program tries a forbidden instruction, the processor stops it and hands control to the kernel, which usually ends the program.</p>
+<p>So how does Python read a file? It asks. A request from a program to the kernel is a <b>system call</b>: "open this file", "give me 2 GB of memory", "start a new program", "send these bytes over the network". The program places its request where the kernel expects it and executes a special instruction that switches the processor into kernel mode. The kernel checks that the request is allowed, does the work, and switches back.</p>
+
+<figure class="dia">
+  <div class="row"><div class="box"><b>Your programs (user mode)</b>Python, PowerShell, the browser, Git</div></div>
+  <div class="down">system calls ↓ &nbsp; results ↑</div>
+  <div class="row"><div class="box hot"><b>Kernel (kernel mode)</b>scheduler · memory manager · file systems · drivers · network stack</div></div>
+  <div class="down">instructions to devices ↓ &nbsp; interrupts ↑</div>
+  <div class="row"><div class="box">CPU cores</div><div class="box">RAM</div><div class="box">SSD</div><div class="box">GPU</div><div class="box">Network card</div></div>
+  <figcaption>The kernel sits between every program and every piece of hardware. Programs never touch the hardware themselves.</figcaption>
+</figure>
+
+<h3>What the kernel manages</h3>
+<ul>
+<li><b>Processor time.</b> The <b>scheduler</b> decides which program runs on which core, for a slice of a few milliseconds at a time, switching so fast that everything seems to run at once. Each program has a <b>priority</b>; higher priority gets the core first when several want it. Chapter 3 tells how a low priority made one of our jobs three times slower.</li>
+<li><b>Memory.</b> Each program gets its own <b>virtual address space</b>: it believes it owns a huge private block of memory starting at address zero. The kernel, with help from the processor, translates those private addresses to real places in RAM, so one program physically cannot see another's data.</li>
+<li><b>Files.</b> The disk is just numbered blocks. The kernel's <b>file system</b> code turns them into folders and named files, and checks who may read or write each one.</li>
+<li><b>Devices.</b> A <b>driver</b> is kernel-side code that knows how to talk to one kind of hardware. The NVIDIA driver is what lets programs use the GPU; when the GPU driver and the CUDA libraries disagree in version, GPU training fails before it starts.</li>
+<li><b>Interrupts.</b> Hardware gets the kernel's attention by raising an <b>interrupt</b>: the network card says "a packet arrived", the disk says "your read is done", a timer says "time to switch programs".</li>
+<li><b>Power.</b> The kernel also puts the machine to sleep and wakes it. Chapter 3 covers the kind of sleep our laptop uses and why it matters for a 01:17 training run.</li>
+</ul>
+
+<h3>Processes and threads</h3>
+<p>A running program is a <b>process</b>: the kernel's record of one program in action, with its own memory, its open files, and a number called the <b>process ID</b> (PID). When we listed the Python processes on the laptop, each line was a process with a PID, a parent PID, and a start time. A process can start other processes (its <b>children</b>); the parent of our training jobs was the pipeline's orchestrator, whose parent was PowerShell.</p>
+<p>Inside a process there can be several <b>threads</b>: independent lists of instructions sharing the same memory. Our orchestrator runs one thread per job queue, one that samples the GPU temperature every 10 seconds, and a main thread that writes the status file every 30 seconds. Threads are cheap and share data easily; that same sharing is why two threads writing to one dictionary at once can corrupt it, and why the code uses <b>locks</b> (one thread at a time) around shared state.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>Python wants to read <code>processed.csv</code>. Which part of the system actually reads the disk?</summary><p>The kernel. Python makes a system call to open and read the file; the kernel's file-system code and the disk driver do the work and copy the bytes into Python's memory.</p></details>
+<details class="check"><summary>Why can't a buggy training script overwrite PowerShell's memory?</summary><p>Each process has its own virtual address space. The kernel and the processor translate addresses so a process can only reach its own memory; anything else raises a fault in user mode.</p></details>
+</section>
+
+<section class="ch" id="ch3">
+<h2><span class="n">Chapter 3</span>Shells, exit codes and sleep explain what happened at 01:49</h2>
+<p class="goal">You will learn how a shell starts programs, how programs report success or failure, how Windows schedules a task, and how to read the evidence when a run dies in the night.</p>
+
+<h3>The shell</h3>
+<p>A <b>shell</b> is a program whose job is to start other programs from typed commands. On the laptop it is <b>PowerShell</b>; in my cloud workspace it is <b>bash</b>. When you type <code>git pull</code>, the shell asks the kernel to start the <code>git</code> program with the argument <code>pull</code>, waits for it to finish, and shows you what it printed. The window you type into is drawn by a separate program, the <b>console host</b> (on Windows, <code>conhost.exe</code>). This detail matters below.</p>
+<p>Every process has three standard streams: <b>standard input</b> (what it reads), <b>standard output</b> (what it prints) and <b>standard error</b> (where it prints problems). The scheduled nightly redirects both outputs into a log file with <code>*&gt;&gt; nightly_console.log</code>, which is why you could read the night's lines with <code>Get-Content ... -Tail 15</code> the next morning.</p>
+<p>Shells keep <b>environment variables</b>: named settings every child process inherits, such as <code>PATH</code> (where to look for programs) and <code>OMP_NUM_THREADS</code> (how many threads the maths libraries may use; the pipeline sets it to 2 for CPU jobs so they leave a core for the GPU jobs).</p>
+
+<h3>Exit codes: how a process says how it ended</h3>
+<p>When a process ends it hands the kernel one number, its <b>exit code</b>. Zero means success; anything else means something else, and each program decides its own meanings. Our pipeline uses 0 for all jobs finished, 1 for finished with failures, 2 for stopped early, 3 for a crash, and 4 for not started because a check failed. The PowerShell launcher reads that number and prints the matching sentence.</p>
+<p>Windows also has system-wide codes, usually written in hexadecimal (base 16, digits 0 to 9 then A to F). Three appeared in this project:</p>
+<div class="scroll"><table>
+<tr><th>Code</th><th>Decimal</th><th>Meaning</th><th>When we saw it</th></tr>
+<tr><td><code>0x00041301</code></td><td class="num">267009</td><td>The task is currently running</td><td>What a healthy run shows</td></tr>
+<tr><td><code>0x8007042B</code></td><td class="num">2147943467</td><td>The process terminated unexpectedly</td><td>1 Dec: the hidden PowerShell died while Python kept training</td></tr>
+<tr><td><code>0xC000013A</code></td><td class="num">3221225786</td><td>Terminated as if by Ctrl+C (a console control event)</td><td>27 and 28 Nov, and 2 Dec at 01:49</td></tr>
+</table></div>
+
+<h3>Task Scheduler, priority and sleep</h3>
+<p>Windows' <b>Task Scheduler</b> is a service that starts programs at set times. Our task, <i>NCSU-Hackathon nightly training</i>, starts a hidden PowerShell at 01:17 that runs <code>gpu\run_overnight.ps1 -Nightly --push-results</code>. Three of its settings mattered:</p>
+<ul>
+<li><b>Priority.</b> Task Scheduler's default priority is 7, below normal. On 1 Dec a job that took 28 minutes in a normal window took 86 minutes as a scheduled task, because every other program on the laptop came first. We re-registered the task at priority 4, normal (lesson LES-022).</li>
+<li><b>Wake to run</b> and <b>start when available.</b> The first asks Windows to wake the computer for the task; the second runs a missed task as soon as the computer is available again.</li>
+<li><b>Execution time limit.</b> Ten hours, after which Task Scheduler stops the task.</li>
+</ul>
+<p>Modern laptops do not sleep the old way (called S3, where everything stops). They use <b>Modern Standby</b> (also called S0 low-power idle): the machine stays nominally on, the screen is off, and most programs are frozen, like a phone in your pocket. In this state the wake timer of an ordinary task is often not honoured. On 2 Dec the system log showed the laptop leaving Modern Standby at 01:48:54; the task started six seconds later. It had missed 01:17 because nothing woke the machine <span class="tag">Likely</span>.</p>
+
+<h3>Reading the evidence of the 01:49 failure</h3>
+<p>The run started at 01:48:55, began 12 jobs at 01:49:13, and was dead by about 01:49:40 with code <code>0xC000013A</code>. The system log showed no restart (the last boot was 22 Nov), no return to standby, and no program crash. You restarted it by hand at 01:56, and that run finished. Two lessons came out of it, both written down as LES-023:</p>
+<ol>
+<li><b>A code is a clue, not a cause.</b> Our earlier explanation of <code>0xC000013A</code>, "someone closed the console window", could not be true here: the window was hidden. The true cause is still unknown <span class="tag">Certain</span> that it is unknown.</li>
+<li><b>Check which folder a pointer names before reading it.</b> After the restart, <code>LAST_NIGHTLY.txt</code> pointed at the new run's folder. Its newest GPU reading was simply the moment you looked, and I misread a live run as a dead one. The fix was a second fact: the run lock's heartbeat, refreshed every 30 seconds, was fresh.</li>
+</ol>
+<div class="note"><h4>The practical fix</h4><p>On training nights, keep the laptop on mains power and stop it sleeping there: <code>powercfg /change standby-timeout-ac 0</code>. The screen can still turn off. Relying on a wake timer in Modern Standby is unreliable <span class="tag">Likely</span>.</p></div>
+
+<h3>Why the pipeline protects itself from its own console</h3>
+<p>On 1 Dec the hidden PowerShell died while Python was still training. The next time Python printed a line, writing to the now-missing console raised an error (<code>OSError 22</code>), and a finished 86-minute job was recorded as failed. The fix, <code>ConsoleGuard</code>, wraps Python's output streams so that a failed write never raises: after the first failure, text goes to <code>console_after_host_exit.log</code> instead (LES-021). This is a general pattern: <b>a convenience (printing progress) must never be able to destroy the real work (the trained model)</b>.</p>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>A scheduled run shows LastTaskResult 267009. Is it finished?</summary><p>No. 267009 is 0x41301, "the task is currently running".</p></details>
+<details class="check"><summary>Why did the 1 Dec job take 86 minutes instead of 28?</summary><p>The task ran at priority 7 (below normal), so the scheduler gave the cores to everything else first while you used the laptop. Priority 4 fixed it.</p></details>
+<details class="check"><summary>What two facts together tell you a run is alive?</summary><p>That the pointer file names the folder you think it does, and that the run lock's beat (or the folder's HEARTBEAT) was written within the last minute.</p></details>
+</section>
+
+<section class="ch" id="ch4">
+<h2><span class="n">Chapter 4</span>Networks, APIs and the cloud workspace</h2>
+<p class="goal">You will learn how one computer asks another for data, what an API key and a proxy are, and why I had to ask you to approve hosts and save a key.</p>
+
+<h3>Addresses, names and requests</h3>
+<p>Computers on the internet are reached by <b>IP addresses</b>, numbers like 140.82.112.3. People use names instead, like <code>zenodo.org</code>; the <b>DNS</b> system translates names to addresses, the way a phone book does. When the web-reading helper reported "ENOTFOUND" for the Materials Project pages, the name lookup itself had been refused.</p>
+<p>Most of the data in this project arrived over <b>HTTP</b> (in its encrypted form, HTTPS): the client sends a request such as "GET this path", and the server answers with a status code and a body. The status codes you saw:</p>
+<div class="scroll"><table>
+<tr><th>Code</th><th>Meaning</th><th>Example in this project</th></tr>
+<tr><td>200</td><td>OK, here is the content</td><td>Every page of the Materials Project dielectric collection</td></tr>
+<tr><td>401</td><td>You did not prove who you are</td><td>"No API key found in request", before your key was saved</td></tr>
+<tr><td>403</td><td>I know who you are and you may not</td><td>The proxy refusing a host not on the list; the Materials Project site refusing automated readers</td></tr>
+<tr><td>404</td><td>Nothing here</td><td>A documentation page at a path that had moved</td></tr>
+</table></div>
+
+<h3>APIs and keys</h3>
+<p>An <b>API</b> (application programming interface) is a door into a program meant for other programs rather than people. The Materials Project API answers a request like <code>/materials/dielectric/?_fields=...&amp;_limit=1000&amp;_skip=2000</code> with 1,000 records as <b>JSON</b>, a text format of nested lists and named values. We read all 7,332 records in eight such pages.</p>
+<p>Many APIs want to know who is asking, so they can limit abuse and hold users to their terms. They do it with an <b>API key</b>: a long secret string sent in a header of each request (for the Materials Project, a header called <code>X-API-KEY</code>). A key is like a password. It must never be pasted into chat, committed to Git, or written into a file others can read.</p>
+
+<h3>The cloud workspace and its proxy</h3>
+<p>I do not run on your laptop. I run in a <b>container</b>: an isolated Linux environment in the cloud, created for this session, with its own copy of the repository. Its network goes through a <b>proxy</b>, a gatekeeper that every outgoing request must pass. The proxy allows only listed hosts, which is why each new data source needed you to approve its host (we added the Caltech data host, the Leeds repository, the Materials Project API and its documentation hosts). The proxy can also hold secrets: your Materials Project key is stored in the environment's settings and the proxy adds it to requests to that one host, so the key never appears in my workspace or in this conversation.</p>
+<p>The container is temporary. It is deleted after a period of inactivity, which is why work must be <b>committed and pushed</b> (chapter 6) to survive. As of writing, six commits existed only in the container, waiting for the nightly to finish before being pushed.</p>
+<div class="note"><h4>Being a polite client</h4><p>When the Materials Project website answered "Your user agent is blocked. Please use our mp-api client and don't scrape our website", the right response was to stop. Their API is the sanctioned door; their terms page you can open in your own browser. The same principle applies everywhere: an automated reader honours the site's stated wishes.</p></div>
+
+<p class="qhead">Check yourself</p>
+<details class="check"><summary>The API answered 401 and then, with a placeholder key, 401 again. What changed when it answered 200?</summary><p>You saved the real key as a network secret, so the proxy replaced the placeholder with it on the way out.</p></details>
+<details class="check"><summary>Why are commits that are not pushed at risk in the cloud workspace?</summary><p>The container is deleted after inactivity, and with it the local repository. Only what is pushed to GitHub survives.</p></details>
+</section>
