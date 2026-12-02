@@ -1,0 +1,198 @@
+PSMILES,labels.Exp_Tg(K),meta.source,meta.reliability,meta.num_of_points,meta.std,meta.tg_values,meta.polymer_class
+[*]=C1C(=O)N(CC(CCCCCCCC)CCCCCCCCCC)c2cc(-c3ccc(-c4ccc(-c5ccc6c(c5)N(CC(CCCCCCCC)CCCCCCCCCC)C(=O)C6=[*])s4)s3)ccc21,338.15,Xie,black,1,0.0,,Other class
+[*]C(=O)c1ccc(N2C(=O)c3ccc(Oc4ccc5c(c4)C(=O)N(c4ccc([*])cc4)C5=O)cc3C2=O)cc1,547.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc(Oc2cccc(N3C(=O)c4cccc(Oc5cccc6c5C(=O)N(c5cccc(Oc7ccc([*])cc7)c5)C6=O)c4C3=O)c2)cc1,471.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cc(N3C(=O)c4ccc(Cc5cccc([*])c5)cc4C3=O)cc(C(F)(F)F)c1)C2=O,526.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cc(N3C(=O)c4ccc([*])cc4C3=O)ccc1OCC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F)C2=O,467.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cc(N3C(=O)c4ccc([*])cc4C3=O)ccc1OCC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F)C2=O,496.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cc(N3C(=O)c4ccc([*])cc4C3=O)ccc1OCC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F)C2=O,502.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cc(N3C(=O)c4ccc([*])cc4C3=O)ccc1OCC(F)(F)C(F)(F)C(F)(F)F)C2=O,535.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1ccc(S(=O)(=O)c3ccc(N4C(=O)c5ccc([*])cc5C4=O)cc3)cc1)C2=O,580.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cccc(C(=O)c3ccccc3N3C(=O)c4ccc([*])cc4C3=O)c1)C2=O,532.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cccc(Cc3ccc(N4C(=O)c5ccc([*])cc5C4=O)cc3)c1)C2=O,565.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cccc(Oc3ccc(N4C(=O)c5ccc([*])cc5C4=O)cc3)c1)C2=O,525.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cccc(Oc3ccc(P(=O)(c4ccccc4)c4ccc(Oc5ccc(N6C(=O)c7ccc([*])cc7C6=O)cc5)cc4)cc3)c1)C2=O,505.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cccc(Oc3cccc(N4C(=O)c5ccc([*])cc5C4=O)c3)c1)C2=O,494.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1ccccc1C(=O)c1ccc(N3C(=O)c4ccc([*])cc4C3=O)cc1)C2=O,562.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1ccccc1Cc1ccc(N3C(=O)c4ccc([*])cc4C3=O)cc1)C2=O,563.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1ccccc1Oc1ccc(N3C(=O)c4ccc([*])cc4C3=O)cc1)C2=O,560.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1ccccc1Oc1cccc(N3C(=O)c4ccc([*])cc4C3=O)c1)C2=O,532.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1ccccc1Oc1ccccc1N1C(=O)c3ccc([*])cc3C1=O)C2=O,562.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1cccc(N2C(=O)c3cccc(Oc4cccc5c4C(=O)N(c4cccc([*])c4)C5=O)c3C2=O)c1,507.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1cccc(Oc2ccc3c(c2)C(=O)N(c2ccc(Oc4ccc(N5C(=O)c6ccc(Oc7ccc([*])cc7)cc6C5=O)cc4)cc2)C3=O)c1,483.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1cccc(Oc2ccc3c(c2)C(=O)N(c2cccc(N4C(=O)c5ccc(Oc6ccc([*])cc6)cc5C4=O)c2)C3=O)c1,512.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1cccc(Oc2cccc3c2C(=O)N(c2ccc(Oc4ccc(N5C(=O)c6cccc(Oc7ccc([*])cc7)c6C5=O)cc4)cc2)C3=O)c1,525.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1cccc(Oc2cccc3c2C(=O)N(c2cccc(N4C(=O)c5cccc(Oc6ccc([*])cc6)c5C4=O)c2)C3=O)c1,521.15,Qiu,black,1,0.0,,Other class
+[*]C(=O)c1ccccc1-n1c(=O)c2cc3c(=O)n(-c4ccc([*])cc4)c(=O)c3cc2c1=O,594.15,Qiu,black,1,0.0,,Other class
+[*]C(Cn1c(=O)c2cc3c(=O)n([*])c(=O)c3cc2c1=O)N1C(=O)c2ccccc2C1=O,463.15,Qiu,black,1,0.0,,Other class
+[*]C=C([*])c1ccccc1,324.0,Uchicago,black,1,0.0,,Polyvinyls
+[*]C=Cc1cc(OC)c(C=Cc2cc(OC)c([*])cc2OCC(CC)CCCC)cc1OC,386.15,Xie,black,1,0.0,,Other class
+[*]C=Cc1cc(OC)c([*])cc1OCC(CC)CCCC,339.15,Xie,black,1,0.0,,Other class
+[*]C=Cc1cc(OC)c([*])cc1OCCC(C)CCCC(C)C,323.15,Xie,black,1,0.0,,Other class
+[*]CC([*])(C)C(=O)OCCCCCCCC(C)C,232.0,Nguyen,black,1,0.0,,Other class
+[*]CC([*])Br,373.0,Nguyen,black,1,0.0,,Polyhalo-olefins
+[*]CC([*])C(=O)CC,213.0,Nguyen,black,1,0.0,,Polyvinyls
+[*]CC([*])C(=O)NC(C)CC,390.0,Nguyen,black,1,0.0,,Polyacrylics
+[*]CC([*])C(=O)NCCCCCCCC,220.0,Nguyen,black,1,0.0,,Other class
+[*]CC([*])C(=O)OCC#N,296.0,Nguyen,black,1,0.0,,Other class
+[*]CC([*])OC(=O)C=Cc1ccccc1,350.0,Uchicago,black,1,0.0,,Polyvinyls
+[*]CC([*])OCCC,224.0,Nguyen,black,1,0.0,,Polyvinyls
+[*]Cc1ccc(-n2c(=O)c3cc4c(=O)n(-c5ccc([*])cc5C)c(=O)c4cc3c2=O)c(C)c1,547.15,Qiu,black,1,0.0,,Polyimides
+[*]Cc1ccc(-n2c(=O)c3ccc4c(=O)n(-c5ccc([*])cc5C)c(=O)c4c3c2=O)c(C)c1,627.15,Qiu,black,1,0.0,,Other class
+[*]Cc1ccc(C)c(N2C(=O)c3cccc(Sc4cccc5c4C(=O)N(c4ccc([*])cc4C)C5=O)c3C2=O)c1,547.15,Qiu,black,1,0.0,,Other class
+[*]Nc1ccc2ccccc2c1-c1c(NC(=O)c2ccc3c(c2)C(=O)N(c2ccc(Cc4ccc(N5C(=O)c6ccc(C([*])=O)cc6C5=O)cc4)cc2)C3=O)ccc2ccccc12,558.55,Qiu,black,1,0.0,,Other class
+[*]Nc1ccc2ccccc2c1-c1c(NC(=O)c2ccc3c(c2)C(=O)N(c2ccc(Oc4ccc(N5C(=O)c6ccc(C([*])=O)cc6C5=O)cc4)cc2)C3=O)ccc2ccccc12,560.95,Qiu,black,1,0.0,,Other class
+[*]Oc1c(F)c(F)c(Oc2c(F)c(F)c3c(c2F)C(=O)N(c2c(F)c(F)c(F)c(N4C(=O)c5c(F)c([*])c(F)c(F)c5C4=O)c2F)C3=O)c(F)c1F,582.15,Qiu,black,1,0.0,,Other class
+[*]Oc1c(F)c(F)c(Oc2c(F)c(F)c3c(c2F)C(=O)N(c2c(F)c(F)c(Oc4c(F)c(F)c(N5C(=O)c6c(F)c([*])c(F)c(F)c6C5=O)c(F)c4F)c(F)c2F)C3=O)c(F)c1F,573.15,Qiu,black,1,0.0,,Other class
+[*]Oc1c(F)c(F)c(Oc2c(F)c(F)c3c(c2F)C(=O)N(c2c(F)c(F)c(Sc4c(F)c(F)c(N5C(=O)c6c(F)c([*])c(F)c(F)c6C5=O)c(F)c4F)c(F)c2F)C3=O)c(F)c1F,551.15,Qiu,black,1,0.0,,Other class
+[*]Oc1c(F)c(F)c(Oc2c(F)c(F)c3c(c2F)C(=O)N(c2ccc(-c4ccc(N5C(=O)c6c(F)c([*])c(F)c(F)c6C5=O)cc4C(F)(F)F)c(C(F)(F)F)c2)C3=O)c(F)c1F,585.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(C(c2ccc(Oc3ccc4c(c3)C(=O)N(CCCCN3C(=O)c5ccc([*])cc5C3=O)C4=O)cc2)(C(F)(F)F)C(F)(F)F)cc1,453.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(C(c2ccc(Oc3cccc4c3C(=O)N(CCCCCCCCN3C(=O)c5cccc([*])c5C3=O)C4=O)cc2)(C(F)(F)F)C(F)(F)F)cc1,408.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(C(c2ccc(Oc3cccc4c3C(=O)N(c3ccc(Oc5ccc(N6C(=O)c7cccc([*])c7C6=O)cc5)cc3)C4=O)cc2)(C(F)(F)F)C(F)(F)F)cc1,499.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(C2=C(Cl)C(=O)N(c3ccc(Cc4ccc(N5C(=O)C([*])=C(Cl)C5=O)cc4)cc3)C2=O)cc1,465.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(N2C(=O)c3ccc(Oc4ccc5c(c4)C(=O)N(c4ccc(Oc6cc(C)c([*])c(C)c6C)cc4)C5=O)cc3C2=O)cc1,534.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(N2C(=O)c3ccc(Oc4ccc5c(c4)C(=O)N(c4ccc(Oc6ccc([*])cc6C(C)(C)C)cc4)C5=O)cc3C2=O)cc1,513.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Oc2ccc(Oc3cccc4c3C(=O)N(CCCCCCCCN3C(=O)c5cccc([*])c5C3=O)C4=O)cc2)cc1,401.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Oc2ccc3c(c2)C(=O)N(c2ccc(Oc4ccc5ccccc5c4-c4c(Oc5ccc(N6C(=O)c7ccc([*])cc7C6=O)cc5C(F)(F)F)ccc5ccccc45)c(C(F)(F)F)c2)C3=O)cc1,529.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Oc2cccc(Oc3ccc4c(c3)C(=O)N(c3ccc(Oc5ccc(N6C(=O)c7ccc([*])cc7C6=O)cc5)cc3)C4=O)c2)cc1,488.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Oc2cccc(Oc3ccc4c(c3)C(=O)N(c3ccc(Oc5cccc(Oc6ccc(N7C(=O)c8ccc([*])cc8C7=O)cc6)c5)cc3)C4=O)c2)cc1,457.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Oc2cccc(Oc3ccc4c(c3)C(=O)N(c3cccc(N5C(=O)c6ccc([*])cc6C5=O)c3)C4=O)c2)cc1,500.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Oc2cccc(Oc3cccc4c3C(=O)N(c3ccc(Oc5ccc(N6C(=O)c7cccc([*])c7C6=O)cc5)cc3)C4=O)c2)cc1,512.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Oc2cccc(Oc3cccc4c3C(=O)N(c3ccc(Oc5cccc(Oc6ccc(N7C(=O)c8cccc([*])c8C7=O)cc6)c5)cc3)C4=O)c2)cc1,471.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(S(=O)(=O)c2cccc(Oc3ccc4c(c3)C(=O)N(c3ccc(Oc5ccc(N6C(=O)c7ccc([*])cc7C6=O)cc5)cc3)C4=O)c2)cc1,533.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(S(=O)(=O)c2cccc(Oc3ccc4c(c3)C(=O)N(c3ccc(Oc5cccc(Oc6ccc(N7C(=O)c8ccc([*])cc8C7=O)cc6)c5)cc3)C4=O)c2)cc1,467.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(S(=O)(=O)c2cccc(Oc3cccc4c3C(=O)N(c3ccc(Oc5ccc(N6C(=O)c7cccc([*])c7C6=O)cc5)cc3)C4=O)c2)cc1,540.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(S(=O)(=O)c2cccc(Oc3cccc4c3C(=O)N(c3ccc(Oc5cccc(Oc6ccc(N7C(=O)c8cccc([*])c8C7=O)cc6)c5)cc3)C4=O)c2)cc1,489.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Sc2ccc(Oc3ccc4c(c3)C(=O)N(c3cc(N5C(=O)c6ccc([*])cc6C5=O)cc(C(F)(F)F)c3)C4=O)cc2)cc1,491.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Sc2cccc(Oc3ccc4c(c3)C(=O)N(c3ccc(Oc5ccc(N6C(=O)c7ccc([*])cc7C6=O)cc5)cc3)C4=O)c2)cc1,485.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Sc2cccc(Oc3ccc4c(c3)C(=O)N(c3ccc(Oc5cccc(Oc6ccc(N7C(=O)c8ccc([*])cc8C7=O)cc6)c5)cc3)C4=O)c2)cc1,492.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Sc2cccc(Oc3ccc4c(c3)C(=O)N(c3cccc(N5C(=O)c6ccc([*])cc6C5=O)c3)C4=O)c2)cc1,482.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Sc2cccc(Oc3cccc4c3C(=O)N(c3ccc(Oc5ccc(N6C(=O)c7cccc([*])c7C6=O)cc5)cc3)C4=O)c2)cc1,507.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc(Sc2cccc(Oc3cccc4c3C(=O)N(c3ccc(Oc5cccc(Oc6ccc(N7C(=O)c8cccc([*])c8C7=O)cc6)c5)cc3)C4=O)c2)cc1,503.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc2c(c1)C(=O)N(c1cc(N3C(=O)c4ccc([*])cc4C3=O)cc(C(F)(F)F)c1)C2=O,547.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc2c(c1)C(=O)N(c1ccc(P(=O)(c3ccccc3)c3ccc(N4C(=O)c5ccc([*])cc5C4=O)cc3)cc1)C2=O,584.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc2c(c1)C(=O)N(c1ccc(Sc3ccc(N4C(=O)c5ccc([*])cc5C4=O)cc3)cc1)C2=O,542.15,Qiu,black,1,0.0,,Polyimides
+[*]Oc1ccc2c(c1)C(=O)N(c1cccc(Oc3ccc(P(=O)(c4ccccc4)c4ccc(Oc5ccc(N6C(=O)c7ccc([*])cc7C6=O)cc5)cc4)cc3)c1)C2=O,513.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc2ccccc2c1-c1c(OC(=O)c2ccc(N3C(=O)c4ccc(C(=O)Oc5ccc6ccccc6c5-c5c(OC(=O)c6ccc7c(c6)C(=O)N(c6ccc(C([*])=O)cc6)C7=O)ccc6ccccc56)cc4C3=O)cc2)ccc2ccccc12,539.65,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc2ccccc2c1-c1c(OC(=O)c2ccc(N3C(=O)c4ccc(C(=O)c5ccc6c(c5)C(=O)N(c5ccc(C([*])=O)cc5)C6=O)cc4C3=O)cc2)ccc2ccccc12,546.65,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc2ccccc2c1-c1c(OC(=O)c2ccc3c(c2)C(=O)N(c2ccc(Oc4ccc(N5C(=O)c6ccc(C([*])=O)cc6C5=O)cc4)cc2)C3=O)ccc2ccccc12,530.15,Qiu,black,1,0.0,,Other class
+[*]Oc1ccc2ccccc2c1-c1c(Oc2ccc3c(c2)C(=O)N(c2ccc(Oc4ccc(N5C(=O)c6ccc([*])cc6C5=O)cc4)cc2)C3=O)ccc2ccccc12,547.15,Qiu,black,1,0.0,,Other class
+[*]Oc1cccc(Oc2ccc(Oc3cccc4c3C(=O)N(c3cccc(N5C(=O)c6cccc([*])c6C5=O)c3)C4=O)cc2)c1,511.15,Qiu,black,1,0.0,,Other class
+[*]Oc1cccc(S(=O)(=O)c2ccc(Oc3ccc4c(c3)C(=O)N(c3cccc(N5C(=O)c6ccc([*])cc6C5=O)c3)C4=O)cc2)c1,538.15,Qiu,black,1,0.0,,Other class
+[*]Oc1cccc(S(=O)(=O)c2ccc(Oc3cccc4c3C(=O)N(c3cccc(N5C(=O)c6cccc([*])c6C5=O)c3)C4=O)cc2)c1,539.15,Qiu,black,1,0.0,,Other class
+[*]Oc1cccc(Sc2ccc(Oc3cccc4c3C(=O)N(c3cccc(N5C(=O)c6cccc([*])c6C5=O)c3)C4=O)cc2)c1,504.15,Qiu,black,1,0.0,,Other class
+[*]Oc1cccc2c1C(=O)N(c1cccc(Oc3ccc(Oc4ccc(N5C(=O)c6cccc([*])c6C5=O)cc4)cc3)c1)C2=O,536.15,Qiu,black,1,0.0,,Other class
+[*]Oc1cccc2c1C(=O)N(c1cccc(S(=O)(=O)c3cccc(N4C(=O)c5cccc([*])c5C4=O)c3)c1)C2=O,514.15,Qiu,black,1,0.0,,Other class
+[*]Sc1ccc2c(c1)C(=O)N(c1ccc(Oc3ccc4ccccc4c3-c3c(Oc4ccc(N5C(=O)c6ccc([*])cc6C5=O)cc4C(F)(F)F)ccc4ccccc34)c(C(F)(F)F)c1)C2=O,546.15,Qiu,black,1,0.0,,Other class
+[*]Sc1cccc2c1C(=O)N(c1ccc(N3C(=O)c4cccc([*])c4C3=O)cc1)C2=O,603.15,Qiu,black,1,0.0,,Other class
+[*]Sc1cccc2c1C(=O)N(c1ccc(Oc3ccc(Oc4ccc(N5C(=O)c6cccc([*])c6C5=O)cc4)cc3)cc1)C2=O,523.15,Qiu,black,1,0.0,,Other class
+[*]c1c(C)c(C)c(N2C(=O)c3cc4c(cc3C2=O)C(c2ccccc2)(C(F)(F)F)c2cc3c(cc2O4)C(=O)N([*])C3=O)c(C)c1C,667.15,Qiu,black,1,0.0,,Other class
+[*]c1c(C)ccc(N2C(=O)c3ccc(C(=O)c4ccc5c(c4)C(=O)N([*])C5=O)cc3C2=O)c1C,657.15,Qiu,black,1,0.0,,Other class
+[*]c1c(CC)cc(C)c(N2C(=O)c3ccc(C(=O)c4ccc5c(c4)C(=O)N([*])C5=O)cc3C2=O)c1CC,658.15,Qiu,black,1,0.0,,Polyimides
+[*]c1c(CC)cc(Cc2cc(CC)c(N3C(=O)c4ccc(C(=O)c5ccc6c(c5)C(=O)N([*])C6=O)cc4C3=O)c(CC)c2Cl)c(Cl)c1CC,573.15,Qiu,black,1,0.0,,Other class
+[*]c1cc(Cl)c(OC2=C(Cl)C(=O)N(c3ccc(Cc4ccc(N5C(=O)C(Cl)=C(c6c(Cl)cc(C([*])(C)C)cc6Cl)C5=O)cc4)cc3)C2=O)c(Cl)c1,473.15,Qiu,black,1,0.0,,Other class
+[*]c1cc2c(OCC(CC)CCCC)c3sc(-c4sc([*])c5c(F)c(C(=O)OCC(CC)CCCC)sc45)cc3c(OCC(CC)CCCC)c2s1,313.15,Xie,black,1,0.0,,Other class
+[*]c1cc2c(s1)c1sc(-c3sc(-c4ccc(-c5cc(CCCCCC)c([*])s5)c5nsnc45)cc3CCCCCC)cc1n2CC(CC)CCCC,363.15,Xie,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(-c3cc4c5c(c([*])cc6c5c3C(=O)N(CC(CCCCCCCC)CCCCCCCCCC)C6=O)C(=O)N(CC(CCCCCCCC)CCCCCCCCCC)C4=O)s2)s1,347.15,Xie,black,1,0.0,,Polyimides
+[*]c1ccc(-c2ccc(-c3sc(-c4c(F)c(F)c(-c5cc(CC(CCCCCCCC)CCCCCCCCCC)c([*])s5)c5nsnc45)cc3CC(CCCCCCCC)CCCCCCCCCC)s2)s1,301.15,Xie,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(N3C(=O)c4cc5c(cc4C3=O)C(C(F)(F)F)(C(F)(F)F)c3cc4c(cc3O5)C(=O)N([*])C4=O)cc2C(F)(F)F)c(C(F)(F)F)c1,693.15,Qiu,black,1,0.0,,Polyimides
+[*]c1ccc(-c2ccc(N3C(=O)c4cc5c(cc4C3=O)C(C(F)(F)F)(C(F)(F)F)c3cc4c(cc3O5)C(=O)N([*])C4=O)cc2OC(C)(F)F)c(OC(C)(F)F)c1,636.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(N3C(=O)c4cc5c(cc4C3=O)C(C(F)(F)F)(C(F)(F)F)c3cc4c(cc3O5)C(=O)N([*])C4=O)cc2OC(F)(F)F)c(OC(F)(F)F)c1,648.15,Qiu,black,1,0.0,,Polyimides
+[*]c1ccc(-c2ccc(N3C(=O)c4cc5c(cc4C3=O)C(c3ccccc3)(C(F)(F)F)c3cc4c(cc3O5)C(=O)N([*])C4=O)cc2C(F)(F)F)c(C(F)(F)F)c1,673.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(N3C(=O)c4cc5c(cc4C3=O)C(c3ccccc3)(C(F)(F)F)c3cc4c(cc3O5)C(=O)N([*])C4=O)cc2OC(F)(F)F)c(OC(F)(F)F)c1,673.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(N3C(=O)c4ccc(C(c5ccc6c(c5)C(=O)N([*])C6=O)(C(F)(F)F)C(F)(F)F)cc4C3=O)cc2-c2ccc(C)cc2)c(-c2ccc(C)cc2)c1,559.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(N3C(=O)c4ccc(C(c5ccc6c(c5)C(=O)N([*])C6=O)(C(F)(F)F)C(F)(F)F)cc4C3=O)cc2C#N)c(C#N)c1,604.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(N3C(=O)c4ccc(C(c5ccc6c(c5)C(=O)N([*])C6=O)(C(F)(F)F)C(F)(F)F)cc4C3=O)cc2C)c(C)c1,598.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(OCCCC)c(-c3cc([*])ccc3OCCCC)c2)cc1,437.15,Xie,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(OCCCCCC)c(-c3cc([*])ccc3OCCCCCC)c2)cc1,390.15,Xie,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(OCCCCCCCC)c(-c3cc([*])ccc3OCCCCCCCC)c2)cc1,360.15,Xie,black,1,0.0,,Other class
+[*]c1ccc(-c2ccc(OCCCCCCCCCC)c(-c3cc([*])ccc3OCCCCCCCCCC)c2)cc1,331.15,Xie,black,1,0.0,,Other class
+[*]c1ccc(Cc2ccc(N3C(=O)c4ccc(-c5ccc6c(c5)C(=O)N([*])C6=O)cc4C3=O)c(C)c2C)c(C)c1C,570.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(Cc2ccc3c(c2)C(=O)N(c2cccc(N4C(=O)c5ccc(Oc6ccc(C([*])(C)C)cc6)cc5C4=O)c2)C3=O)cc1,488.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(N(c2ccc(-c3ccc4c(c3)C(CCCCCCCC)(CCCCCCCC)c3cc([*])ccc3-4)cc2)c2ccc(C(C)CC)cc2)cc1,413.15,Xie,black,1,0.0,,Other class
+[*]c1ccc(OC2=C(Cl)C(=O)N(c3ccc(Cc4ccc(N5C(=O)C(Cl)=C(c6ccc(C([*])(C)C)cc6)C5=O)cc4)cc3)C2=O)cc1,446.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(OC2=C(Cl)C(=O)N(c3cccc(N4C(=O)C(Cl)=C(c5ccc(C([*])(C)C)cc5)C4=O)c3)C2=O)cc1,436.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(Oc2ccc(-n3c(=O)c4cc5c(=O)n(-c6ccc(Oc7ccc(C([*])(C)C)cc7)cc6)c(=O)c5cc4c3=O)cc2)cc1,556.15,Qiu,black,1,0.0,,Polyimides
+[*]c1ccc(Oc2ccc(Oc3ccc(-n4c(=O)c5ccc6c(=O)n([*])c(=O)c6c5c4=O)cc3)cc2)cc1,565.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(Oc2ccc(P(=O)(c3ccccc3)c3ccc(Oc4cccc(-n5c(=O)c6cc7c(=O)n([*])c(=O)c7cc6c5=O)c4)cc3)cc2)cc1,527.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(Oc2ccc3c(c2)C(=O)N(c2ccc(Oc4ccc(N5C(=O)c6ccc(Oc7cccc(C([*])(C)C)c7)cc6C5=O)cc4)cc2)C3=O)cc1,496.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(Oc2ccc3c(c2)C(=O)N(c2ccc(Oc4cccc(Oc5ccc(N6C(=O)c7ccc(Oc8cccc(C([*])(C)C)c8)cc7C6=O)cc5)c4)cc2)C3=O)cc1,451.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(Oc2ccc3c(c2)C(=O)N(c2cccc(N4C(=O)c5ccc(Oc6cccc(C([*])(C)C)c6)cc5C4=O)c2)C3=O)cc1,488.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(Oc2cccc3c2C(=O)N(c2ccc(Oc4ccc(N5C(=O)c6cccc(Oc7cccc(C([*])(C)C)c7)c6C5=O)cc4)cc2)C3=O)cc1,508.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(Oc2cccc3c2C(=O)N(c2ccc(Oc4cccc(Oc5ccc(N6C(=O)c7cccc(Oc8cccc(C([*])(C)C)c8)c7C6=O)cc5)c4)cc2)C3=O)cc1,475.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(Oc2cccc3c2C(=O)N(c2cccc(N4C(=O)c5cccc(Oc6cccc(C([*])(C)C)c6)c5C4=O)c2)C3=O)cc1,509.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc(P(=O)(c2ccccc2)c2ccc(-n3c(=O)c4cc5c(=O)n([*])c(=O)c5cc4c3=O)cc2)cc1,698.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1c(F)cc(Oc3ccc(C(c4ccc(Oc5cc(F)c(N6C(=O)c7ccc(C([*])(C(F)(F)F)C(F)(F)F)cc7C6=O)c(F)c5)cc4)(C(F)(F)F)C(F)(F)F)cc3)cc1F)C2=O,497.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1cc(C(F)(F)F)c(N3C(=O)c4ccc(C([*])(C(F)(F)F)C(F)(F)F)cc4C3=O)cc1C(F)(F)F)C2=O,638.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1cc(C(F)(F)F)cc(N3C(=O)c4ccc(C([*])(C(F)(F)F)C(F)(F)F)cc4C3=O)c1OC(c1c(F)c(F)c(F)c(F)c1F)c1c(F)c(F)c(F)c(F)c1F)C2=O,594.85,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1cc(N3C(=O)c4ccc(S([*])(=O)=O)cc4C3=O)cc(C(F)(F)F)c1)C2=O,583.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1cc(N3C(=O)c4ccc([*])cc4C3=O)cc(C(F)(F)F)c1)C2=O,602.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1cc(N3C(=O)c4ccc([Si]([*])(C)C)cc4C3=O)cc(C(F)(F)F)c1)C2=O,536.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(-c3ccc(N4C(=O)c5ccc(C([*])(C(F)(F)F)C(F)(F)F)cc5C4=O)cc3-c3cc(C(F)(F)F)cc(C(F)(F)F)c3)c(-c3cc(C(F)(F)F)cc(C(F)(F)F)c3)c1)C2=O,536.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(-c3ccc(N4C(=O)c5ccc(C([*])(C(F)(F)F)C(F)(F)F)cc5C4=O)cc3-c3ccc(-c4ccccc4)cc3)c(-c3ccc(-c4ccccc4)cc3)c1)C2=O,558.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(-c3ccc(N4C(=O)c5ccc(C([*])(C(F)(F)F)C(F)(F)F)cc5C4=O)cc3-c3ccc(C(F)(F)F)cc3)c(-c3ccc(C(F)(F)F)cc3)c1)C2=O,556.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(-c3ccc(N4C(=O)c5ccc(C([*])(C(F)(F)F)C(F)(F)F)cc5C4=O)cc3-c3cccc(C(F)(F)F)c3)c(-c3cccc(C(F)(F)F)c3)c1)C2=O,551.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(-c3ccc(N4C(=O)c5ccc(C([*])(C(F)(F)F)C(F)(F)F)cc5C4=O)cc3-c3ccccc3C(F)(F)F)c(-c3ccccc3C(F)(F)F)c1)C2=O,562.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(-c3ccc(N4C(=O)c5ccc(C([*])(C(F)(F)F)C(F)(F)F)cc5C4=O)cc3Br)c(Br)c1)C2=O,602.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(-c3ccc(N4C(=O)c5ccc(C([*])(C(F)(F)F)C(F)(F)F)cc5C4=O)cc3Cl)c(Cl)c1)C2=O,609.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(-c3ccc(N4C(=O)c5ccc(C([*])(C(F)(F)F)C(F)(F)F)cc5C4=O)cc3I)c(I)c1)C2=O,592.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(-c3ccc(N4C(=O)c5ccc([*])cc5C4=O)cc3OC(F)(F)F)c(OC(F)(F)F)c1)C2=O,608.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(N3C(=O)c4ccc(C([*])(C(F)(F)F)C(F)(F)F)cc4C3=O)c(C(F)(F)F)c1)C2=O,639.15,Qiu,black,1,0.0,,Polyimides
+[*]c1ccc2c(c1)C(=O)N(c1ccc(N3C(=O)c4ccc(C([*])(C(F)(F)F)C(F)(F)F)cc4C3=O)c(F)c1)C2=O,643.15,Qiu,black,1,0.0,,Polyimides
+[*]c1ccc2c(c1)C(=O)N(c1ccc(OCC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F)c(N3C(=O)c4ccc(C([*])(C(F)(F)F)C(F)(F)F)cc4C3=O)c1)C2=O,462.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(OCC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F)c(N3C(=O)c4ccc([*])cc4C3=O)c1)C2=O,503.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(OCC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F)c(N3C(=O)c4ccc(C([*])(C(F)(F)F)C(F)(F)F)cc4C3=O)c1)C2=O,499.15,Qiu,black,1,0.0,,Polyimides
+[*]c1ccc2c(c1)C(=O)N(c1ccc(OCC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F)c(N3C(=O)c4ccc([*])cc4C3=O)c1)C2=O,523.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(OCC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F)c(N3C(=O)c4ccc(C([*])(C(F)(F)F)C(F)(F)F)cc4C3=O)c1)C2=O,501.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(OCC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F)c(N3C(=O)c4ccc([*])cc4C3=O)c1)C2=O,535.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(OCC(F)(F)C(F)(F)C(F)(F)F)c(N3C(=O)c4ccc(C([*])(C(F)(F)F)C(F)(F)F)cc4C3=O)c1)C2=O,539.15,Qiu,black,1,0.0,,Polyimides
+[*]c1ccc2c(c1)C(=O)N(c1ccc(OCC(F)(F)C(F)(F)C(F)(F)F)c(N3C(=O)c4ccc([*])cc4C3=O)c1)C2=O,573.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(Oc3c(F)c(F)c(-c4c(F)c(F)c(Oc5ccc(N6C(=O)c7ccc(C([*])(C(F)(F)F)C(F)(F)F)cc7C6=O)cc5)c(F)c4F)c(F)c3F)cc1)C2=O,544.35,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(Oc3c(F)c(F)c(Oc4ccc(N5C(=O)c6ccc(C([*])(C(F)(F)F)C(F)(F)F)cc6C5=O)cc4)c(F)c3F)cc1)C2=O,516.95,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(Oc3ccc(P(=O)(c4ccccc4)c4ccc(Oc5cccc(N6C(=O)c7ccc(C([*])(C(F)(F)F)C(F)(F)F)cc7C6=O)c5)cc4)cc3)cc1)C2=O,493.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(Oc3ccc(P(=O)(c4ccccc4)c4ccc(Oc5cccc(N6C(=O)c7ccc([*])cc7C6=O)c5)cc4)cc3)cc1)C2=O,514.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(P(=O)(c3ccccc3)c3ccc(N4C(=O)c5ccc(C([*])(C(F)(F)F)C(F)(F)F)cc5C4=O)cc3)cc1)C2=O,618.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1ccc(P(=O)(c3ccccc3)c3ccc(N4C(=O)c5ccc([*])cc5C4=O)cc3)cc1)C2=O,644.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(=O)N(c1cccc(S(=O)(=O)c3cccc(N4C(=O)c5ccc([*])cc5C4=O)c3)c1)C2=O,533.15,Qiu,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(CCCCCCCC)(CCCCCCCC)c1cc(-c3ccc(-c4c(-c5ccccc5)c(-c5ccccc5)c(-c5ccc([*])s5)c5nc(-c6ccccc6)c(-c6ccccc6)nc45)s3)ccc1-2,465.15,Xie,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(CCCCCCCC)(CCCCCCCC)c1cc(-c3ccc(-c4ccc(-c5ccc([*])s5)c5cc(-c6ccccc6)c(-c6ccccc6)nc45)s3)ccc1-2,415.15,Xie,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(CCCCCCCC)(CCCCCCCC)c1cc(-c3ccc(-c4ccc(-c5ccc([*])s5)c5nsnc45)s3)ccc1-2,399.15,Xie,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(CCCCCCCC)(CCCCCCCC)c1cc(-c3ccc(-c4ccc([*])s4)s3)ccc1-2,375.15,Xie,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(CCCCCCCC)(CCCCCCCC)c1cc(-c3sc(-c4ccc(-c5cc(CCCCCC)c([*])s5)c5nsnc45)cc3CCCCCC)ccc1-2,352.15,Xie,black,1,0.0,,Other class
+[*]c1ccc2c(c1)C(CCCCCCCCCCCC)(CCCCCCCCCCCC)c1cc([*])ccc1-2,289.15,Xie,black,1,0.0,,Polyphenylenes
+[*]c1ccc2c3ccc(-c4sc(-c5ccc(-c6cc(CCCCCC)c([*])s6)c6nsnc56)cc4CCCCCC)cc3n(C(CCCCCCCC)CCCCCCCC)c2c1,347.15,Xie,black,1,0.0,,Other class
+[*]c1cccc(C(c2cccc(-n3c(=O)c4cc5c(=O)n([*])c(=O)c5cc4c3=O)c2)(C(F)(F)F)C(F)(F)F)c1,569.15,Qiu,black,1,0.0,,Polyimides
+[*]c1ccccc1Oc1ccc(N2Cc3cc4c(cc3C2=O)C(=O)N([*])C4=O)cc1,659.15,Qiu,black,1,0.0,,Other class
+[*]c1sc(-c2cc3sc(-c4cc(CCCCCCCCCCCCCC)c([*])s4)cc3s2)cc1CCCCCCCCCCCCCC,278.15,Xie,black,1,0.0,,Other class
+[*]=CCCC(=[*])CCC,195.5,Schrodinger,yellow,2,0.707106781,"[196.0, 195.0]",Polydienes
+[*]C(=O)c1ccc(Oc2cccc(N3C(=O)c4ccc(Oc5cccc6c5C(=O)N(c5cccc(Oc7ccc([*])cc7)c5)C6=O)cc4C3=O)c2)cc1,478.65,Qiu,yellow,2,2.121320344,"[477.15, 480.15]",Other class
+[*]CC([*])(C)C(=O)OCC(C)C,320.5,Schrodinger,yellow,2,0.707106781,"[321.0, 320.0]",Polyacrylics
+[*]CC([*])(C)C(=O)OCC(CC)CC,283.5,Schrodinger,yellow,2,0.707106781,"[284.0, 283.0]",Other class
+[*]CC([*])C(=O)OC(C)CCCCC,234.0,Schrodinger,yellow,2,1.414213562,"[235.0, 233.0]",Polyacrylics
+[*]CC([*])OC(=O)CCC,275.0,Schrodinger,yellow,2,4.242640687,"[278.0, 272.0]",Polyvinyls
+[*]CC([*])c1ccc(C(C)CC)cc1,358.5,Schrodinger,yellow,2,0.707106781,"[359.0, 358.0]",Polystyrenes
+[*]CC([*])c1ccc(CO)cc1,412.0,Schrodinger,yellow,2,1.414213562,"[413.0, 411.0]",Other class
+[*]CC([*])c1ccc(OC)cc1C,360.5,Schrodinger,yellow,2,3.535533906,"[363.0, 358.0]",Other class
+[*]CC([*])c1cccc(CO)c1,397.5,Schrodinger,yellow,2,0.707106781,"[398.0, 397.0]",Other class
+[*]CC([*])c1ccccc1CC,375.0,Schrodinger,yellow,2,1.414213562,"[376.0, 374.0]",Polystyrenes
+[*]CC([*])c1ccccc1OCCCCCCCC,285.0,Schrodinger,yellow,2,1.414213562,"[286.0, 284.0]",Other class
+[*]CCCOCCC[*],201.5,Schrodinger,yellow,2,3.535533906,"[204.0, 199.0]",Polyethers
+[*]Cc1ccc(N2C(=O)c3cccc(-c4cccc5c4C(=O)N(c4ccc([*])cc4C)C5=O)c3C2=O)c(C)c1,572.65,Qiu,yellow,2,0.707106781,"[572.15, 573.15]",Other class
+[*]Cc1ccc(N2C(=O)c3cccc(Sc4ccc5c(c4)C(=O)N(c4cc([*])ccc4C)C5=O)c3C2=O)c(C)c1,530.65,Qiu,yellow,2,10.60660172,"[523.15, 538.15]",Other class
+[*]Oc1ccc(C(c2ccc(Oc3ccc4c(c3)C(=O)N(c3ccc(Cc5ccc(N6C(=O)c7ccc([*])cc7C6=O)cc5)cc3)C4=O)cc2)(C(F)(F)F)C(F)(F)F)cc1,500.15,Qiu,yellow,2,4.242640687,"[497.15, 503.15]",Other class
+[*]Oc1ccc(Oc2ccc(Oc3ccc4c(c3)C(=O)N(CCCCCCN3C(=O)c5ccc([*])cc5C3=O)C4=O)cc2)cc1,399.5,Schrodinger,yellow,2,2.121320344,"[401.0, 398.0]",Other class
+[*]Oc1cccc2c1C(=O)N(c1cccc(Oc3ccc(Oc4ccc(N5C(=O)c6ccc([*])cc6C5=O)cc4)cc3)c1)C2=O,522.15,Qiu,yellow,2,5.656854249,"[518.15, 526.15]",Other class
+[*]Sc1cccc2c1C(=O)N(c1ccc(N3C(=O)c4ccc([*])cc4C3=O)cc1)C2=O,592.65,Qiu,yellow,2,0.707106781,"[592.15, 593.15]",Other class
+[*]Sc1cccc2c1C(=O)N(c1ccc(Oc3ccc(N4C(=O)c5cccc([*])c5C4=O)cc3)cc1)C2=O,560.15,Qiu,yellow,2,8.485281374,"[566.15, 554.15]",Other class
+[*]Sc1cccc2c1C(=O)N(c1ccc(Oc3ccc(Oc4ccc(N5C(=O)c6ccc([*])cc6C5=O)cc4)cc3)cc1)C2=O,511.15,Qiu,yellow,2,5.656854249,"[507.15, 515.15]",Other class
+[*]c1ccc(N2C(=O)c3cccc(-c4cccc5c4C(=O)N(c4ccc(C6([*])CCCCC6)cc4C)C5=O)c3C2=O)c(C)c1,575.65,Qiu,yellow,2,3.535533906,"[578.15, 573.15]",Other class
+[*]c1ccc(N2C(=O)c3cccc(-c4cccc5c4C(=O)N(c4ccc(C6([*])c7ccccc7-c7ccccc76)cc4C)C5=O)c3C2=O)c(C)c1,586.15,Qiu,yellow,2,2.828427125,"[584.15, 588.15]",Other class
+[*]c1ccc2c(c1)C(=O)N(c1c(F)c(F)c(-c3c(F)c(F)c(N4C(=O)c5ccc(C([*])(C(F)(F)F)C(F)(F)F)cc5C4=O)c(F)c3F)c(F)c1F)C2=O,647.65,Qiu,yellow,2,14.8492424,"[637.15, 658.15]",Polyimides
+[*]c1ccc2c(c1)C(=O)N(c1c(F)c(F)c(N3C(=O)c4ccc(C([*])(C(F)(F)F)C(F)(F)F)cc4C3=O)c(F)c1F)C2=O,648.65,Qiu,yellow,2,6.363961031,"[644.15, 653.15]",Polyimides
+[*]c1nc(C(F)(F)C(F)(F)OC(F)(F)F)nc(C(F)(F)C(F)(F)C(F)(F)C([*])(F)F)n1,254.5,Schrodinger,yellow,2,0.707106781,"[255.0, 254.0]",Other class
+[*]c1nc(C(F)(F)F)nc(C(F)(OC(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)OC([*])(F)C(F)(F)F)C(F)(F)F)n1,259.5,Schrodinger,yellow,2,0.707106781,"[260.0, 259.0]",Other class
+[*]C(=O)c1ccc2c(c1)C(=O)N(c1cccc(C(=O)c3cccc(N4C(=O)c5ccc([*])cc5C4=O)c3)c1)C2=O,493.0,Qiu,red,8,134.8346262,"[537.15, 530.15, 555.7, 440.0, 463.0, 358.0, 523.0, 153.0]",Other class
+[*]C(=O)c1cccc(N2C(=O)c3ccc(Oc4ccc5c(c4)C(=O)N(c4cccc([*])c4)C5=O)cc3C2=O)c1,512.15,Qiu,gold,3,4.0,"[516.15, 512.15, 508.15]",Other class
+[*]Sc1cccc2c1C(=O)N(c1ccc(Oc3ccc(N4C(=O)c5ccc([*])cc5C4=O)cc3)cc1)C2=O,540.65,Qiu,gold,4,8.366600265,"[539.15, 536.15, 555.15, 542.15]",Other class
+[*]c1ccc2c(c1)C(=O)N(c1cccc(Oc3cccc(N4C(=O)c5cccc([*])c5C4=O)c3)c1)C2=O,518.15,Qiu,gold,3,1.527525232,"[519.15, 516.15, 518.15]",Other class
+[*]c1cccc2c1C(=O)N(c1ccc(Oc3ccc(N4C(=O)c5cccc([*])c5C4=O)cc3)cc1)C2=O,579.15,Qiu,gold,5,26.09214441,"[603.15, 535.15, 592.15, 579.15, 569.15]",Other class

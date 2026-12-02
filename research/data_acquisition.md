@@ -26,12 +26,12 @@ and least where it re-hosts what we have. Every source below is checked for over
 | Family | Source | What it adds | Size | Licence | The work |
 | --- | --- | --- | --- | --- | --- |
 | Polymers | Leeds/Victrex PAEK (Brierley-Croft et al. 2025) | high-Tg aromatic polymers, the family the model handles worst | 146 | CC BY 4.0 [Certain] | **done 2026-12-02: 129 rows merged (DEC-029)** |
-| Polymers | PolyMetriX, non-PoLyInfo rows | homopolymers from other papers | about 183 | CC BY 4.0 [Likely] | overlap check, merge |
-| Polymers | OpenPoly | homopolymers | 304 unique | MIT [Likely] | its values are averages over reports: mark them |
+| Polymers | PolyMetriX, non-PoLyInfo rows | homopolymers from other papers | 197 | CC BY 4.0 [Certain] | **done 2026-12-02: 182 rows merged (DEC-030)** |
+| Polymers | OpenPoly | homopolymers | 443 values, 289 structures | MIT [Certain] | **done 2026-12-02: 200 rows merged (DEC-030); values are means and noisier than ours (21 of 81 shared differ by over 20 K)** |
 | Alloys | dax-ti (Salvador et al. 2022) | dilute Ti alloys | 152 with HV | CC BY 4.0 [Likely] | best as a separate held-out group (extrapolation test) |
 | Alloys | Laser powder bed fusion alloys (Dovgyy et al.) | a processing route MPEA lacks | 398 with HV | CC BY 4.0 [Likely] | needs a route label the model can read |
 | Alloys | Cu-Ni-Si alloys (Gorsse et al. 2023) | a new alloy class | about 150 alloys | CC BY 4.0 [Certain] | check that hardness is a column; a separate group |
-| Insulators | Current Materials Project dielectric data | same source and method as our 1,056 | about 7,113 | CC BY 4.0 [Likely] | the largest clean addition we have. The project's cloud environment lists a Materials Project connection, but its host is not yet in the network list (a request was refused 2026-12-02): one approval adds it, and then no personal key should be needed [Likely] |
+| Insulators | Current Materials Project dielectric data | same source and method as our 1,056 | about 7,113 | CC BY 4.0 [Likely] | the largest clean addition we have. The host was approved 2026-12-02, but the API answers 401 "No API key": the listed connection does not add a key. **Needs your free Materials Project key, saved as a network secret** (host `api.materialsproject.org`, header `X-API-KEY`) |
 | Insulators | JARVIS DFPT dielectric (on disk already) | a second DFT source | 4,706 | CC BY 4.0 [Certain] | as a labelled second target only: 27.6% of shared crystals differ by more than 25% |
 | Crystals | MatTen elasticity tensors | moduli recomputed as Voigt | 10,276 | CC BY 4.0 [Likely] | recompute to match JARVIS's Voigt definition first |
 | Corrosion | MPEA corrosion database; AM-MPEA corrosion; DATACOR V2; inhibitor set from 5,597 papers; first-year atmospheric corrosion | new targets (icorr, inhibitor efficiency, field rates) | 619 alloys; others not counted | CC BY 4.0 [Certain] | these measure other things than our CORR-DATA rate: new tasks, not more rows |
@@ -50,9 +50,8 @@ and least where it re-hosts what we have. Every source below is checked for over
 - **New tasks rather than additions**: Starrydata measured dielectric curves (temperature and frequency, over 20,000 samples, CC BY
   4.0), BigSolDB's temperature axis, the corrosion targets above, P2SURF's binary surfactant mixtures. Each is a new page and a new
   model. Worth it where the product needs that question answered; say which.
-- **Materials Project access**: approve adding `api.materialsproject.org` to the project's environment when I ask. If the existing
-  connection does not cover it, the fallback is a free API key from a team member's account, entered through the environment's secret
-  form, never in chat.
+- **Materials Project access**: the host was approved 2026-12-02; what is missing is a key. Save a free key from a Materials Project
+  account in the environment's Network secrets (host `api.materialsproject.org`, header `X-API-KEY`, no prefix), never in chat.
 
 ## 3. These need a letter from you (the data exists, the terms are unknown or restrictive)
 
@@ -90,7 +89,8 @@ CO2-cured concrete (another curing process).
 ## Suggested order
 
 1. Polymers: Leeds/Victrex PAEK. Done 2026-12-02 (DEC-029).
-2. Insulators: Materials Project dielectric data (needs one network approval).
+2. Insulators: Materials Project dielectric data (host approved; needs your free API key as a network secret).
+   Polymers: PolyMetriX non-PoLyInfo rows and OpenPoly. Done 2026-12-02 (DEC-030).
 3. Concrete: your sealing decision, then the SCMs set.
 4. Send the six letters (an hour, then waiting).
 5. Alloys: dax-ti and Cu-Ni-Si as held-out groups.
