@@ -6,7 +6,8 @@ CV folds over the training rows, the SHA-256 of the arrays, and the SHA-256 of e
   concrete      lab/data/train.json (train), reward.json (fixed test), monitor.json (reported separately)
   alloys        public/model/materials/nn_data.json  (+ domains/materials/work/cv_folds.json)
   insulators    public/model/insulators/nn_data.json (+ domains/insulators/work/cv_folds.json)
-  polymers      public/model/polymers/nn_data.json   (GroupKFold(3) on the training groups)
+  polymers      public/model/polymers/nn_data.json   (GroupKFold(3) on the training groups), plus the Leeds/Victrex PAEK rows in
+                domains/polymers/work/data/paek_added.json (DEC-029)
   chemistry     domains/chemistry/work/prepare.py run on data_curated.csv into gpu/data_cache/chemistry/
   electrolytes  domains/electrolytes/work/data/processed.csv, train_idx.csv rows only (no test rows loaded), plus the rows
                 chosen from McHaffie et al. 2025 in mchaffie2025_added.csv (DEC-025)
@@ -182,9 +183,42 @@ def load_insulators():
     return ds
 
 
-def load_polymers():
+def load_polymers(extra=True):
+    """The polymer family's training and test rows (public/model/polymers/nn_data.json), plus (extra=True) the rows chosen from
+    Brierley-Croft et al. 2025 (Leeds/Victrex PAEK polymers) by domains/polymers/select_paek.py, added to TRAINING only (DEC-029).
+    Every original row keeps its group and fold, so the cross-validated error on those rows (ds.subsets['original']) compares
+    directly with runs made before the merge. The test rows are unchanged."""
     ds = _from_nn_data('polymers', REPO / 'public/model/polymers/nn_data.json', 'glass-transition temperature Tg, K')
-    ds.folds, ds.folds_source = group_kfold(ds.groups, 3), 'GroupKFold(3) on copolymer-system groups'
+    folds = group_kfold(ds.groups, 3)
+    n = len(ds.y)
+    ds.labels = [{**lab, 'source': 'Bhati et al. (Bicerano and Penzel)'} for lab in ds.labels]
+    if extra:
+        pextra = REPO / 'domains/polymers/work/data/paek_added.json'
+        add = read_json(pextra)
+        assert add['features'] == ds.features, 'paek_added.json was made for other features'
+        rows = add['rows']
+        ga = np.array([int(r['g']) for r in rows])
+        assert not set(ga.tolist()) & (set(ds.groups.tolist()) | set(ds.groups_test.tolist())), 'an added row reuses an existing group'
+        ds.X = np.vstack([ds.X, np.array([r['X'] for r in rows], float)])
+        ds.y = np.concatenate([ds.y, np.array([float(r['tg']) for r in rows])])
+        ds.groups = np.concatenate([ds.groups, ga])
+        sizes = np.bincount(folds, minlength=3)
+        new_folds = np.zeros(len(rows), dtype=np.int64)
+        members = {g: np.flatnonzero(ga == g) for g in dict.fromkeys(ga.tolist())}
+        for g, idx in sorted(members.items(), key=lambda kv: (-len(kv[1]), int(kv[1][0]))):   # largest group first, into the smallest fold
+            f = int(np.argmin(sizes))
+            new_folds[idx] = f
+            sizes[f] += len(idx)
+        folds = np.concatenate([folds, new_folds])
+        ds.labels += [{'group': str(r['g']), 'id': r['id'], 'source': 'Brierley-Croft et al. 2025 (PAEK)'} for r in rows]
+        _src(ds.sources, pextra)
+        ds.target = 'glass-transition temperature Tg, K'
+        ds.notes.append(f'{len(rows)} added PAEK rows (DEC-029): cross-validated error over all rows is not comparable with runs before the '
+                        'merge; the error on the original rows alone is')
+    ds.subsets = {'original': np.arange(len(ds.y)) < n}
+    ds.folds = folds
+    ds.folds_source = ('GroupKFold(3) on copolymer-system groups for the original rows, unchanged by the PAEK merge; each added system '
+                       'goes, largest first, to the smallest fold' if extra else 'GroupKFold(3) on copolymer-system groups')
     ds.notes.append('nn_data.json features fox_tg_from_train/homoTg_* were computed from the main split\'s training rows, '
                     'so CV on these fixed features is slightly optimistic compared with the agent\'s per-fold recomputation')
     return ds

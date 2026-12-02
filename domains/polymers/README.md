@@ -1,5 +1,8 @@
 # Carbon-based polymers
 
+**Since 2026-12-02 the nightly pipeline also trains on 129 PAEK rows from Brierley-Croft et al. 2025 (CC BY 4.0), added to the
+training side only (DEC-029, `select_paek.py`, `work/data/paek/README.md`). The site's browser network does not use them.**
+
 > **Status: one property is live: glass-transition temperature Tg, measured values (source file
 > experimental_dataset.csv). Source confirmed 2026-11-27: the file is byte-identical (same MD5) to
 > experimental_dataset.csv in Zenodo record 10.5281/zenodo.19242815 (Bhati, Afzal, Chew, Browning and Halls,

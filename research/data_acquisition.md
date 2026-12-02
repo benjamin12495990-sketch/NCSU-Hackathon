@@ -25,7 +25,7 @@ and least where it re-hosts what we have. Every source below is checked for over
 
 | Family | Source | What it adds | Size | Licence | The work |
 | --- | --- | --- | --- | --- | --- |
-| Polymers | Leeds/Victrex PAEK (Brierley-Croft et al. 2025) | high-Tg aromatic polymers, the family the model handles worst | 146 | CC BY 4.0 [Certain] | map its SMILES and copolymer ratios to ours, remove polymers we have, merge like DEC-025 |
+| Polymers | Leeds/Victrex PAEK (Brierley-Croft et al. 2025) | high-Tg aromatic polymers, the family the model handles worst | 146 | CC BY 4.0 [Certain] | **done 2026-12-02: 129 rows merged (DEC-029)** |
 | Polymers | PolyMetriX, non-PoLyInfo rows | homopolymers from other papers | about 183 | CC BY 4.0 [Likely] | overlap check, merge |
 | Polymers | OpenPoly | homopolymers | 304 unique | MIT [Likely] | its values are averages over reports: mark them |
 | Alloys | dax-ti (Salvador et al. 2022) | dilute Ti alloys | 152 with HV | CC BY 4.0 [Likely] | best as a separate held-out group (extrapolation test) |
@@ -89,7 +89,7 @@ CO2-cured concrete (another curing process).
 
 ## Suggested order
 
-1. Polymers: Leeds/Victrex PAEK (I can start now; the file is downloaded).
+1. Polymers: Leeds/Victrex PAEK. Done 2026-12-02 (DEC-029).
 2. Insulators: Materials Project dielectric data (needs one network approval).
 3. Concrete: your sealing decision, then the SCMs set.
 4. Send the six letters (an hour, then waiting).
