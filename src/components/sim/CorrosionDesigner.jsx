@@ -62,8 +62,9 @@ function parseConc(text, prep) {
   if (t === '') return { value: null, error: '' }
   if (!PLAIN.test(t)) return { value: null, error: 'Type the concentration in vol% as a plain number, for example 10, or leave it blank.' }
   const v = Number(t)
-  const max = Math.max(100, prep.all.conc?.max ?? 100)
-  if (v > max) return { value: null, error: `Choose a concentration between 0 and ${concText(max)} vol%, the highest in the records.` }
+  // A volume percent is a share of a volume: it cannot exceed 100, whatever the records hold (8 of them are written as 116 or 117).
+  // Whether a physical value is covered by this environment's records is a separate matter, flagged beside the field and in the results.
+  if (v > 100) return { value: null, error: 'A volume percent cannot be above 100. Choose a concentration between 0 and 100 vol%, or leave it blank.' }
   return { value: v, error: '' }
 }
 
@@ -612,7 +613,6 @@ export default function CorrosionDesigner({ tasks = [], index }) {
           : ` (${count(c.cautiousNoRecord)} of them with no record here)`
   const pooledEnvs = prep.environments.length - prep.nOwnEnvironments
   const detailKey = item ? `${env.name}|${item.row.key}` : ''
-  const errors = [pc.error, pt.error, ph.error, pl.error].filter(Boolean)
   // Shown above the result and above the table while a field holds a value the page cannot use (announced once, by the first).
   const notUpdated = (announce) => stale && (
     <p className="cd-how" role={announce ? 'status' : undefined}>
@@ -649,7 +649,8 @@ export default function CorrosionDesigner({ tasks = [], index }) {
             </div>
             <div className="cd-limit">
               <label htmlFor="cd-limit">Highest rate you accept (mm/yr)</label>
-              <input id="cd-limit" value={limitIn} onChange={(e) => setLimitIn(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="e.g. 0.5" />
+              <input id="cd-limit" value={limitIn} onChange={(e) => setLimitIn(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="e.g. 0.5" aria-invalid={pl.error ? 'true' : undefined} aria-describedby={pl.error ? 'cd-limit-problem' : undefined} />
+              {pl.error && <span className="fieldproblem" id="cd-limit-problem" aria-live="polite">{pl.error}</span>}
               <span className="cd-hint">{pl.log === null ? 'millimetres of metal lost per year' : `about ${plain(pl.value * MILS_PER_MM, 2)} mils per year`}</span>
             </div>
             <div className="cd-class">
@@ -662,14 +663,16 @@ export default function CorrosionDesigner({ tasks = [], index }) {
             </div>
             <div className="cd-third">
               <label htmlFor="cd-conc">Concentration (vol%, optional)</label>
-              <input id="cd-conc" value={concIn} onChange={(e) => setConcIn(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="blank: not specified" />
+              <input id="cd-conc" value={concIn} onChange={(e) => setConcIn(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="blank: not specified" aria-invalid={pc.error ? 'true' : undefined} aria-describedby={pc.error ? 'cd-conc-problem' : undefined} />
+              {pc.error && <span className="fieldproblem" id="cd-conc-problem" aria-live="polite">{pc.error}</span>}
               <span className={hintClass(pc.value, envNow.conc)}>
                 {rangeHint(pc.value, envNow.conc, concText, 'vol%', 'no record here gives a concentration in vol%')}
               </span>
             </div>
             <div className="cd-third">
               <label htmlFor="cd-temp">Temperature (°C, optional)</label>
-              <input id="cd-temp" value={tempIn} onChange={(e) => setTempIn(e.target.value)} autoComplete="off" spellCheck={false} placeholder="blank: not specified" />
+              <input id="cd-temp" value={tempIn} onChange={(e) => setTempIn(e.target.value)} autoComplete="off" spellCheck={false} placeholder="blank: not specified" aria-invalid={pt.error ? 'true' : undefined} aria-describedby={pt.error ? 'cd-temp-problem' : undefined} />
+              {pt.error && <span className="fieldproblem" id="cd-temp-problem" aria-live="polite">{pt.error}</span>}
               <span className={hintClass(pt.value, envNow.temp)}>
                 {rangeHint(pt.value, envNow.temp, tempText, '°C', 'no record here gives a temperature as a number')}
               </span>
@@ -687,7 +690,8 @@ export default function CorrosionDesigner({ tasks = [], index }) {
             </div>
             <div className="cd-third">
               <label htmlFor="cd-hours">Exposure time (hours, optional)</label>
-              <input id="cd-hours" value={hoursIn} onChange={(e) => setHoursIn(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="blank: not specified" />
+              <input id="cd-hours" value={hoursIn} onChange={(e) => setHoursIn(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="blank: not specified" aria-invalid={ph.error ? 'true' : undefined} aria-describedby={ph.error ? 'cd-hours-problem' : undefined} />
+              {ph.error && <span className="fieldproblem" id="cd-hours-problem" aria-live="polite">{ph.error}</span>}
               <span className={hintClass(ph.value, envNow.hours)}>
                 the length of the test that measured a rate, not a service life;{' '}
                 {rangeHint(ph.value, envNow.hours, hoursText, 'h', 'no record here gives one', 'tests')}
@@ -706,7 +710,6 @@ export default function CorrosionDesigner({ tasks = [], index }) {
             was trained on the records without that number. The three limits are round numbers, not limits from a standard.
           </p>
         </form>
-        {errors.map((e) => <p key={e} className="error" role="alert">{e}</p>)}
       </section>
 
       {view && item && (

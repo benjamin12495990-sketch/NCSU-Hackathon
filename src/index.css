@@ -217,3 +217,7 @@ button.quiet:hover:not(:disabled) { border-color: var(--accent); background: var
 button.quiet:active:not(:disabled) { transform: scale(0.98); }
 @media (min-width: 900px) { .fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; } }
 @media (prefers-reduced-motion: reduce) { button.quiet { transition: none; } }
+
+/* A problem with one field, shown beside it (the concrete strength and the corrosion fields). */
+.fieldproblem { display: block; margin: 6px 0 0; padding: 6px 8px; border-radius: 3px; background: var(--err-bg); color: var(--err-ink); font-size: 0.88rem; }
+input[aria-invalid='true'] { border-color: var(--err-ink); }

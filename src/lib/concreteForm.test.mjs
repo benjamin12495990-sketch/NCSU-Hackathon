@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { changedInputs, checkTarget, inputsOf, runLabel } from './concreteForm.js'
 
-const form = { target: '25', age: 28, cautious: true, onlySupported: true, allowSlag: true, allowFlyAsh: true, req: { humidity: { on: false, level: 1 } }, objective: 'co2', field: 'general' }
+const form = { target: '25', age: 28, cautious: true, onlySupported: true, allowSlag: true, allowFlyAsh: true, req: { humidity: { on: false, level: 1 } } }
 const run = inputsOf({ ...form, asked: 25 })
 
 test('a plain number in range is accepted, others are not', () => {
@@ -24,9 +24,9 @@ test('every input marks the run old, including a target that is not a number', (
   assert.deepEqual(changedInputs(run, { ...form, allowSlag: false, allowFlyAsh: false }), ['Slag available', 'Fly ash available'])
   assert.deepEqual(changedInputs(run, { ...form, cautious: false }), ['Cautious estimate'])
   assert.deepEqual(changedInputs(run, { ...form, onlySupported: false }), ['Only mixes backed by nearby lab results'])
-  assert.deepEqual(changedInputs(run, { ...form, req: { humidity: { on: true, level: 1 } } }), ['What it has to survive'])
-  assert.deepEqual(changedInputs(run, { ...form, objective: 'mass' }), ['Rank other materials by'])
-  assert.deepEqual(changedInputs(run, { ...form, field: 'civil' }), ['What are you building'])
+  assert.deepEqual(changedInputs(run, { ...form, req: { humidity: { on: true, level: 1 } } }), ['Constraints on the generated mix'])
+  // the filters for existing materials are not inputs of a design run, so they never make its list old
+  assert.deepEqual(changedInputs(run, { ...form, objective: 'mass', field: 'civil', filters: { life: { on: true } } }), [])
 })
 
 test('the snapshot is a copy, so editing the form later cannot change it', () => {

@@ -8,17 +8,12 @@ import { design } from '../src/lib/design.js'
 import { prepareKnown } from '../src/lib/nearest.js'
 import { concreteLimits } from '../src/lib/exposure.js'
 import { rankMaterials } from '../src/lib/rank.js'
+import { DEFAULT_MIX, DEFAULT_REF } from '../src/lib/requirements.js'
 
-// Kept in sync with Requirements.jsx's DEFAULT_REQ (that file is JSX and
-// can't be imported into a plain Node function). Used when a caller (e.g.
-// curl) doesn't send an environment, so no requirement is switched on.
-const DEFAULT_REQ = {
-  humidity: { on: false, level: 1 },
-  freeze: { on: false, level: 1 },
-  wear: { on: false, level: 1 },
-  serviceTemp: { on: false, value: 200 },
-  life: { on: false, years: 50 },
-}
+// A caller that sends no environment (a curl command, say) gets no requirement switched on. `req` may carry the mix constraints (humidity,
+// freeze, wear) and, for callers written before the page split them, the filters for existing materials too (serviceTemp, life); anything
+// missing is off. The page itself sends only the mix constraints and ranks the existing materials in the browser, at once, from its own filters.
+const DEFAULT_REQ = { ...DEFAULT_MIX, serviceTemp: DEFAULT_REF.serviceTemp, life: DEFAULT_REF.life }
 
 const MODEL_DIR = join(process.cwd(), 'public', 'model')
 const readJson = (name) => JSON.parse(readFileSync(join(MODEL_DIR, `${name}.json`), 'utf8'))
@@ -63,7 +58,7 @@ export default function handler(req, res) {
   const seed = body.seed !== undefined ? Number(body.seed) : Math.floor(Math.random() * 2 ** 31)
   const cautious = toBool(body.cautious, true)
   const onlySupported = toBool(body.onlySupported, true)
-  const envReq = body.req ?? DEFAULT_REQ
+  const envReq = { ...DEFAULT_REQ, ...(body.req ?? {}) }
   const objective = body.objective ?? 'co2'
 
   try {

@@ -36,3 +36,18 @@ export function rankMaterials(materials, req, strengthMPa, objective) {
   rows.sort((a, b) => (a.index == null) - (b.index == null) || dir * (a.index - b.index))
   return { rows, excluded, considered: materials.length }
 }
+
+// The reference materials list strengths of different kinds (compressive, tensile yield, tensile ultimate, flexural). They are not the same
+// quantity, so the ranked rows are split by kind and each kind is ranked on its own. Compressive comes first: it is the kind the concrete
+// target is. Rows keep the order rankMaterials gave them within each group.
+const KIND_ORDER = ['compressive', 'tensile yield', 'tensile ultimate', 'flexural']
+export function groupByStrengthKind(rows) {
+  const groups = new Map()
+  for (const r of rows) {
+    const kind = String(r.m.strength_kind || 'not stated').toLowerCase()
+    if (!groups.has(kind)) groups.set(kind, [])
+    groups.get(kind).push(r)
+  }
+  const rank = (k) => (KIND_ORDER.includes(k) ? KIND_ORDER.indexOf(k) : KIND_ORDER.length)
+  return [...groups].sort((a, b) => rank(a[0]) - rank(b[0]) || (a[0] < b[0] ? -1 : 1)).map(([kind, rs]) => ({ kind, rows: rs }))
+}

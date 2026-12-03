@@ -18,9 +18,10 @@ export function checkTarget(text) {
   return { mpa }
 }
 
-// The inputs a run used, copied at the moment it was made.
-export const inputsOf = ({ asked, age, cautious, onlySupported, allowSlag, allowFlyAsh, req, objective, field }) =>
-  ({ asked, age, cautious, onlySupported, allowSlag, allowFlyAsh, req: JSON.parse(JSON.stringify(req)), objective, field })
+// The inputs a run used, copied at the moment it was made. The filters for the table of existing materials are not among them: that
+// table is not generated, so they act at once and never make a design list old.
+export const inputsOf = ({ asked, age, cautious, onlySupported, allowSlag, allowFlyAsh, req }) =>
+  ({ asked, age, cautious, onlySupported, allowSlag, allowFlyAsh, req: JSON.parse(JSON.stringify(req)) })
 
 // Names of the inputs whose current value differs from the run's. `now` has the form's values as typed (`target` is the text).
 export function changedInputs(run, now) {
@@ -34,9 +35,7 @@ export function changedInputs(run, now) {
   if (now.allowFlyAsh !== run.allowFlyAsh) out.push('Fly ash available')
   if (now.cautious !== run.cautious) out.push('Cautious estimate')
   if (now.onlySupported !== run.onlySupported) out.push('Only mixes backed by nearby lab results')
-  if (JSON.stringify(now.req) !== JSON.stringify(run.req)) out.push('What it has to survive')
-  if (now.objective !== run.objective) out.push('Rank other materials by')
-  if (now.field !== run.field) out.push('What are you building')
+  if (JSON.stringify(now.req) !== JSON.stringify(run.req)) out.push('Constraints on the generated mix')
   return out
 }
 

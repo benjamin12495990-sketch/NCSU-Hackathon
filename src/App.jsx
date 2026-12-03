@@ -2,9 +2,9 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { loadModel } from './lib/loadModel.js'
 import { design } from './lib/design.js'
 import { concreteLimits } from './lib/exposure.js'
-import { rankMaterials } from './lib/rank.js'
 import { downloadExperimentPlan } from './lib/experimentPlan.js'
-import Requirements, { DEFAULT_REQ } from './components/Requirements.jsx'
+import Requirements from './components/Requirements.jsx'
+import { DEFAULT_MIX, DEFAULT_REF, presetState } from './lib/requirements.js'
 import Shortlist from './components/Shortlist.jsx'
 import Planned from './components/Planned.jsx'
 import NeuralNet from './components/NeuralNet.jsx'
@@ -81,9 +81,15 @@ export default function App() {
   const [serverLoading, setServerLoading] = useState(false)
   const [view, setView] = useState('row0') // which mix the 3D stage shows
   const [evidenceFor, setEvidenceFor] = useState(0) // which generated mix the evidence panel describes
-  const [req, setReq] = useState(DEFAULT_REQ) // environment switches and sliders
+  const [req, setReq] = useState(DEFAULT_MIX) // constraints on the generated mix: applied when Design mixes is pressed
+  const [filters, setFilters] = useState(DEFAULT_REF) // filters on the table of existing materials: they act at once
   const [field, setField] = useState('general')
-  const [objective, setObjective] = useState('co2')
+  const pickField = (id) => {
+    const next = presetState(id)
+    setField(id)
+    setReq(next.mix)
+    setFilters(next.ref)
+  }
   const [domainId, setDomainId] = useState('concrete') // which family of materials is shown
   const [targetTouched, setTargetTouched] = useState(false) // the strength field has been left or submitted, so a problem with it is shown
   const [runCount, setRunCount] = useState(0) // counts finished runs: each one moves the viewer to the summary under the form
@@ -110,7 +116,7 @@ export default function App() {
     setError('')
     requestAnimationFrame(() => document.getElementById('target')?.focus())
   }
-  const inputs = (mpa) => inputsOf({ asked: mpa, age, cautious, onlySupported, allowSlag, allowFlyAsh, req, objective, field })
+  const inputs = (mpa) => inputsOf({ asked: mpa, age, cautious, onlySupported, allowSlag, allowFlyAsh, req })
 
   const run = (targetText = target) => {
     setTarget(targetText)
@@ -124,8 +130,7 @@ export default function App() {
       const needed = Math.max(mpa, limits.minStrengthMPa)
       setResult({
         ...design({ targetMPa: needed, ageDays: age, allowSlag, allowFlyAsh, cautious, onlySupported, maxWaterBinder: limits.maxWaterBinder }, data),
-        cautious, onlySupported, allowSlag, allowFlyAsh, asked: mpa, limits, req, objective, inputs: inputs(mpa), source: 'client', createdAt: new Date().toISOString(),
-        shortlist: rankMaterials(data.materialFile.materials, req, mpa, objective),
+        cautious, onlySupported, allowSlag, allowFlyAsh, asked: mpa, limits, req, inputs: inputs(mpa), source: 'client', createdAt: new Date().toISOString(),
       })
       setEvidenceFor(0)
       setError('')
@@ -151,7 +156,7 @@ export default function App() {
       const res = await fetch('/api/design', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetMPa: mpa, ageDays: age, allowSlag, allowFlyAsh, cautious, onlySupported, req, objective }),
+        body: JSON.stringify({ targetMPa: mpa, ageDays: age, allowSlag, allowFlyAsh, cautious, onlySupported, req }),
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`)
@@ -174,7 +179,7 @@ export default function App() {
   const bar = result?.cautious ? 'cautious strength estimate' : 'expected strength'
   // A list keeps the settings it was made with. Whatever the form has changed since is named, for every input and for a strength that is no
   // longer a number too, and the list and its downloads are labelled with the run they belong to.
-  const changes = changedInputs(result?.inputs, { target, age, cautious, onlySupported, allowSlag, allowFlyAsh, req, objective, field })
+  const changes = changedInputs(result?.inputs, { target, age, cautious, onlySupported, allowSlag, allowFlyAsh, req })
   const stale = !!result && changes.length > 0
   const tag = result ? runLabel(result) : ''
   const problem = checkTarget(target).problem
@@ -287,7 +292,7 @@ export default function App() {
             </button>
           ))}
         </div>
-        <Requirements req={req} setReq={setReq} field={field} setField={setField} objective={objective} setObjective={setObjective} />
+        <Requirements req={req} setReq={setReq} field={field} onPreset={pickField} />
         <div className="options">
           <label><input type="checkbox" checked={allowSlag} onChange={(e) => setAllowSlag(e.target.checked)} /> Blast furnace slag available</label>
           <label><input type="checkbox" checked={allowFlyAsh} onChange={(e) => setAllowFlyAsh(e.target.checked)} /> Fly ash available</label>
@@ -502,7 +507,7 @@ export default function App() {
               {result.top[evidenceFor] && <Evidence c={result.top[evidenceFor]} rank={evidenceFor + 1} result={result} data={data} />}
             </section>
           )}
-          <Shortlist data={data} result={{ ...result, shortlist: rankMaterials(data.materialFile.materials, result.req, result.asked, result.objective) }} />
+          <Shortlist data={data} result={result} mixReq={result.req} filters={filters} setFilters={setFilters} />
         </>
       )}
 

@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { OBJECTIVES, humidityNeed, wearNeed } from '../lib/rank.js'
+import { useMemo, useState } from 'react'
+import { OBJECTIVES, groupByStrengthKind, humidityNeed, rankMaterials, wearNeed } from '../lib/rank.js'
+import ReferenceFilters from './ReferenceFilters.jsx'
 
 const fmt = (v, digits = 0) => (v == null ? '–' : Number(v).toLocaleString(undefined, { maximumFractionDigits: digits }))
 
@@ -17,12 +18,17 @@ function Val({ m, field, digits, unit = '' }) {
 
 // Everything beyond the concrete design: which exposure limits were applied,
 // the ranked shortlist of other engineering materials, and frontier materials.
-export default function Shortlist({ result, data }) {
-  const { rows, excluded, considered } = result.shortlist
-  const [showAll, setShowAll] = useState(false) // the list opens on its ten best rows
-  const shown = showAll ? rows : rows.slice(0, 10)
-  const objective = OBJECTIVES[result.objective]
-  const { req, limits } = result
+export default function Shortlist({ result, data, mixReq, filters, setFilters }) {
+  // The ranking follows the filters beside it at once; the concrete limits above it belong to the run that made the list.
+  const { rows, excluded, considered } = useMemo(
+    () => rankMaterials(data.materialFile.materials, filters, result.asked, filters.objective),
+    [data, filters, result.asked],
+  )
+  const [showAll, setShowAll] = useState(false) // each kind of strength opens on its five best rows
+  const groups = groupByStrengthKind(rows)
+  const objective = OBJECTIVES[filters.objective]
+  const { limits } = result
+  const req = filters
   const left = considered - rows.length
   const reasons = [
     excluded.strength && `${excluded.strength} weaker than ${result.asked} MPa`,
@@ -30,7 +36,7 @@ export default function Shortlist({ result, data }) {
     excluded.humidity && `${excluded.humidity} with a humidity rating under ${humidityNeed(req)}`,
     excluded.wear && `${excluded.wear} with a wear rating under ${wearNeed(req)}`,
   ].filter(Boolean)
-  const tags = ['strength', 'low_carbon', req.humidity.on && 'humidity', req.wear.on && 'wear', (req.serviceTemp.on || req.freeze.on) && 'temperature'].filter(Boolean)
+  const tags = ['strength', 'low_carbon', req.humidity.on && 'humidity', req.wear.on && 'wear', (req.serviceTemp.on || mixReq.freeze.on) && 'temperature'].filter(Boolean)
   const frontier = [...data.frontierFile.frontier]
     .map((f) => ({ ...f, match: f.helps_with.filter((t) => tags.includes(t)).length }))
     .sort((a, b) => b.match - a.match)
@@ -74,48 +80,64 @@ export default function Shortlist({ result, data }) {
       <section>
         <h2>Existing materials for comparison (not generated)</h2>
         <p className="note">
-          These are existing materials, not generated ones: generating a new material needs a model trained
-          on real test data, which this project has for concrete only.{' '}
-          {rows.length} of {considered} reference materials pass, ranked by “{objective.label}”.
-          {left > 0 && ` Left out: ${reasons.join(', ')}.`} Strength kinds differ between materials (yield,
-          ultimate, compressive, flexural), so compare within a kind.
+          These are existing materials, listed for comparison with the concrete. This page generates concrete mixes only (alloys and solid
+          electrolytes have their own generators). {rows.length} of {considered} reference materials pass the filters, ranked by “{objective.label}”.
+          {left > 0 && ` Left out: ${reasons.join(', ')}.`}
         </p>
-        {rows.length > 0 && (
-          <div className="tablewrap">
-            <table className="compact">
-              <thead>
-                <tr>
-                  <th>#</th><th>Material</th><th className="num">Strength (MPa)</th><th className="num">Density (kg/m³)</th>
-                  <th className="num">Highest service temperature (°C)</th>
-                  <th className="num">Humidity rating, out of 5 (AI judgment)</th>
-                  <th className="num">Wear rating, out of 5 (AI judgment)</th>
-                  <th className="num">CO<sub>2</sub>e per kg</th>
-                  <th className="num">{objective.unit}</th><th>Source</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map(({ m, index }, i) => (
-                  <tr key={m.name}>
-                    <td>{i + 1}</td>
-                    <td className="wraps"><strong>{m.name}</strong><span className="label">{m.family}</span></td>
-                    <td className="num"><Val m={m} field="strength_MPa" /><span className="label">{m.strength_kind}</span></td>
-                    <td className="num"><Val m={m} field="density_kg_m3" /></td>
-                    <td className="num"><Val m={m} field="max_service_temp_C" /></td>
-                    <td className="num" title={m.humidity_reason}>{m.humidity_resistance_1to5}</td>
-                    <td className="num" title={m.wear_reason}>{m.wear_resistance_1to5}</td>
-                    <td className="num"><Val m={m} field="embodied_CO2_kg_per_kg" digits={2} /></td>
-                    <td className="num strong">{index == null ? 'no CO₂ figure' : fmt(index, index < 10 ? 2 : 0)}</td>
-                    <td>{m.sources[0]?.url ? <a href={m.sources[0].url}>Paper</a> : '–'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {rows.length > 10 && (
+        <ReferenceFilters filters={filters} setFilters={setFilters} />
+        <p className="note small">
+          Strength is not one quantity: the materials report compressive, tensile (yield or ultimate) or flexural strength. Each kind is ranked
+          on its own below, and a number in one group is not comparable with a number in another.
+        </p>
+        {groups.length === 0 && <p className="note">No reference material passes these filters. Switch one off or lower a requirement.</p>}
+        {groups.map(({ kind, rows: rs }) => {
+          const shown = showAll ? rs : rs.slice(0, 5)
+          const compressive = kind === 'compressive'
+          return (
+            <div key={kind} className="kindgroup">
+              <h3>{kind[0].toUpperCase() + kind.slice(1)} strength <small>({rs.length} {rs.length === 1 ? 'material' : 'materials'})</small></h3>
+              <p className="note small">
+                {compressive
+                  ? `The same kind of strength as your ${result.asked} MPa target.`
+                  : `A different kind of strength from the concrete target, which is compressive: these materials are screened against the same ${result.asked} MPa number and ranked among themselves.`}
+              </p>
+              <div className="tablewrap">
+                <table className="compact">
+                  <thead>
+                    <tr>
+                      <th>#</th><th>Material</th><th className="num">Strength (MPa)</th><th className="num">Density (kg/m³)</th>
+                      <th className="num">Highest service temperature (°C)</th>
+                      <th className="num">Humidity rating, out of 5 (AI judgment)</th>
+                      <th className="num">Wear rating, out of 5 (AI judgment)</th>
+                      <th className="num">CO<sub>2</sub>e per kg</th>
+                      <th className="num">{objective.unit}</th><th>Source</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map(({ m, index }, i) => (
+                      <tr key={m.name}>
+                        <td>{i + 1}</td>
+                        <td className="wraps"><strong>{m.name}</strong><span className="label">{m.family}</span></td>
+                        <td className="num"><Val m={m} field="strength_MPa" /></td>
+                        <td className="num"><Val m={m} field="density_kg_m3" /></td>
+                        <td className="num"><Val m={m} field="max_service_temp_C" /></td>
+                        <td className="num" title={m.humidity_reason}>{m.humidity_resistance_1to5}</td>
+                        <td className="num" title={m.wear_reason}>{m.wear_resistance_1to5}</td>
+                        <td className="num"><Val m={m} field="embodied_CO2_kg_per_kg" digits={2} /></td>
+                        <td className="num strong">{index == null ? 'no CO₂ figure' : fmt(index, index < 10 ? 2 : 0)}</td>
+                        <td>{m.sources[0]?.url ? <a href={m.sources[0].url}>Paper</a> : '–'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )
+        })}
+        {groups.some((g) => g.rows.length > 5) && (
           <p className="more">
             <button type="button" className="chip" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-              {showAll ? 'Show the first 10 only' : `Show all ${rows.length} materials`}
+              {showAll ? 'Show the first 5 of each kind only' : `Show all ${rows.length} materials`}
             </button>
           </p>
         )}
