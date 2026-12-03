@@ -537,10 +537,42 @@ def load_cleaning_tension():
     return _load_cleaning('AW_ST_CMC', 'air-water surface tension at the CMC, mN/m; SURFPRO', 'cleaning_tension')
 
 
-def load_corrosion(min_count=10):
+COPY_FIELDS = ('material', 'environment', 'conc_value', 'conc_unit', 'conc_qualifier', 'temp_C_value', 'temp_C_low', 'temp_C_high',
+               'duration_h_low', 'duration_h_high', 'rate_mm_y')
+
+
+def corrosion_copy_groups(use):
+    """Group id per row of `use` ([(csv row, rate)]): connected components of CORR-DATA references that share a copied record (DEC-035).
+    Two rows are the same record when material, environment, concentration (value, unit, qualifier), temperature (value, low, high),
+    duration (low, high) and rate all match as written; every reference holding such a row is linked, so a handbook that repeats
+    another source's rows is never split from it by the folds. Ids follow the first appearance of each component."""
+    refs = [r['reference_number'].strip() for r, _ in use]
+    parent = {g: g for g in refs}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    seen = {}
+    for (r, _), ref in zip(use, refs):
+        key = tuple(r[f].strip() for f in COPY_FIELDS)
+        if key in seen:
+            parent[find(ref)] = find(seen[key])
+        else:
+            seen[key] = ref
+    comp = [find(g) for g in refs]
+    relabel = {g: j for j, g in enumerate(dict.fromkeys(comp))}
+    return np.array([relabel[g] for g in comp])
+
+
+def load_corrosion(min_count=10, group_by='copies'):
     """NIST CORR-DATA: log10 corrosion rate (mm/yr) for plain point-value rates, the rows and inputs of
     domains/corrosives/work/baseline_corrdata.py. Categories seen fewer than min_count times are pooled as "infrequent"
-    (counted over all rows; no target values are used)."""
+    (counted over all rows; no target values are used).
+    group_by: 'copies' (default since DEC-035) keeps the references that share an identical record together; 'reference' is the grouping
+    before it (one CORR-DATA reference per group)."""
+    assert group_by in ('copies', 'reference'), group_by
     pcsv = REPO / 'domains/corrosives/work/cleaned/corrdata_normalized.csv'
     rows = list(csv.DictReader(io.StringIO(read_bytes(pcsv).decode('utf-8'))))
 
@@ -585,7 +617,7 @@ def load_corrosion(min_count=10):
     y = np.log10(np.array([rate for _, rate in use]))
     refs = [r['reference_number'].strip() for r, _ in use]
     relabel = {g: j for j, g in enumerate(dict.fromkeys(refs))}
-    groups = np.array([relabel[g] for g in refs])
+    groups = np.array([relabel[g] for g in refs]) if group_by == 'reference' else corrosion_copy_groups(use)
     ds = Dataset('corrosion', names, X, y, groups, 'log10 corrosion rate, log10(mm/yr); NIST CORR-DATA point values')
     ds.labels = [{'material': r['material'].strip(), 'material_class': r['material_class'].strip(), 'material_family': r['material_family'].strip(),
                   'environment': r['environment'].strip(), 'conc_vol_pct': None if np.isnan(c) else float(c), 'temp_C': None if np.isnan(t) else float(t),
@@ -593,7 +625,22 @@ def load_corrosion(min_count=10):
                   'conc_qualifier': r['conc_qualifier'].strip(), 'temp_qualifier': r['temp_qualifier'].strip()}
                  for (r, _), c, t, h in zip(use, conc, temp, hours)]
     _src(ds.sources, pcsv)
-    ds.folds, ds.folds_source = group_kfold(groups, 5), 'GroupKFold(5) on Reference # (rule of domains/corrosives/work/baseline_corrdata.py)'
+    by_ref = np.array([relabel[g] for g in refs])
+    folds = group_kfold(by_ref, 5)           # one group per reference: the rule of domains/corrosives/work/baseline_corrdata.py
+    if group_by == 'copies':
+        # Every row keeps the fold its reference had before DEC-035, except the rows of a merged group, which all take the fold holding
+        # most of that group's rows, so a group never spans two folds and nothing else moves.
+        for g in np.unique(groups):
+            idx = np.flatnonzero(groups == g)
+            if len(set(folds[idx].tolist())) > 1:
+                folds[idx] = np.bincount(folds[idx]).argmax()
+    ds.folds = folds
+    ds.folds_source = ('GroupKFold(5) on Reference # (rule of domains/corrosives/work/baseline_corrdata.py)' if group_by == 'reference' else
+                       'GroupKFold(5) on Reference # (rule of domains/corrosives/work/baseline_corrdata.py); references that share an identical record '
+                       'form one group and take the fold holding most of its rows, every other row keeps its fold (DEC-035)')
+    if group_by == 'copies':
+        ds.notes.append('references that repeat one another\'s rows are grouped together (DEC-035): only the rows of the merged groups changed fold, '
+                        'so the cross-validated error stays close to earlier nights\' but is slightly higher where the copies were')
     ds.notes.append('historical observations, not safety advice; bounds, ranges, zero rates and letter ratings are excluded; exploratory')
     return ds
 

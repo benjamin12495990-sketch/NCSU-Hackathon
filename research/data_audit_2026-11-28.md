@@ -66,7 +66,7 @@ One change per night, each with a decision row written before its effect is meas
    is still to do.**
 4. **Alloys**: group by clusters of formulas within 0.01 to 0.02 and drop hardness measured above 30 C. Check the suspect reference
    against its paper before removing it.
-5. **Corrosion**: group by connected components of references that share a copied row.
+5. **Corrosion**: group by connected components of references that share a copied row. **Done 2026-12-03 (DEC-035): 207 references became 191 groups; tree error +0.009 to +0.022 log10 units.**
 6. **Concrete**: report REWARD and MONITOR error separately for seen and unseen mixes, weight re-entered rows by 1/multiplicity when
    scoring, and flag TRAIN row 34. Under the sealed-data protocol, each of these needs the person's go-ahead.
 7. **Everywhere**: the mean over several shuffled fold partitions beside the fixed one.

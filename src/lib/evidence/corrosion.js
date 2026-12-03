@@ -100,7 +100,7 @@ export function provenance(model, prep) {
   const k = m ? Number(m[1]) : null
   const folds = k === null
     ? `Cross-validated (${cv.folds ?? 'folds not recorded'}).`
-    : `${capital(NUMBER_WORDS[k] ?? String(k))}-fold cross-validation${/Reference/.test(cv.folds) ? ' that keeps all rates from one CORR-DATA reference in one fold' : ''}.`
+    : `${capital(NUMBER_WORDS[k] ?? String(k))}-fold cross-validation${/Reference/.test(cv.folds) ? ` that keeps all rates from one CORR-DATA reference in one fold${/identical record/.test(cv.folds) ? ', and references that repeat one another\'s rows together' : ''}` : ''}.`
   const out = [
     ['Model', `${capital(model.kind ?? 'gradient-boosted trees')}${Number.isFinite(p.n_estimators) ? `, ${p.n_estimators} trees of depth ${p.max_depth}` : ''}, ` +
       'on material, environment, concentration, temperature and test length. ' +

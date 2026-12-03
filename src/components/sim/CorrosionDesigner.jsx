@@ -906,7 +906,7 @@ export default function CorrosionDesigner({ tasks = [], index }) {
         <h2>How far to trust this designer</h2>
         <ul className="cd-points">
           <li>
-            Cross-validated on {count(prep.nRecords)} measured rates, grouped so that the rates from one reference are never split between
+            Cross-validated on {count(prep.nRecords)} measured rates, grouped so that the rates from one reference, and from references that repeat one another's rows, are never split between
             training and testing: the prediction misses the measured rate by <strong>{fmt(cv.mae)} log units on average</strong> (a factor of
             about {fmt(10 ** cv.mae, 2)}).
             {Number.isFinite(cv.mean_baseline_mae) && ` Predicting the average of the data for every row misses by ${fmt(cv.mean_baseline_mae)} on average (a factor of about ${fmt(10 ** cv.mean_baseline_mae, 2)}).`}
