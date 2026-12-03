@@ -27,7 +27,8 @@
     "lab:evolve2": "nice -n 10 node lab/evolve2.mjs",
     "lab:random": "nice -n 10 node lab/evolve2.mjs --random",
     "lab:baselines2": "nice -n 10 node lab/baselines2.mjs",
-    "lab:dry-run": "nice -n 10 node lab/open_vault.mjs --dry-run"
+    "lab:dry-run": "nice -n 10 node lab/open_vault.mjs --dry-run",
+    "test": "node --test src/lib/concreteForm.test.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

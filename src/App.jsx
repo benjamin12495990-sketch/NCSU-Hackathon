@@ -12,6 +12,7 @@ import Formula from './components/Formula.jsx'
 import Evidence from './components/Evidence.jsx'
 import RunSummary from './components/RunSummary.jsx'
 import { runAnnouncement } from './lib/runSummaryText.js'
+import { changedInputs, checkTarget, inputsOf, runLabel } from './lib/concreteForm.js'
 import DomainMenu from './components/DomainMenu.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import { DOMAINS } from './lib/domains.js'
@@ -84,6 +85,7 @@ export default function App() {
   const [field, setField] = useState('general')
   const [objective, setObjective] = useState('co2')
   const [domainId, setDomainId] = useState('concrete') // which family of materials is shown
+  const [targetTouched, setTargetTouched] = useState(false) // the strength field has been left or submitted, so a problem with it is shown
   const [runCount, setRunCount] = useState(0) // counts finished runs: each one moves the viewer to the summary under the form
   const [announce, setAnnounce] = useState('') // what a screen reader is told when a run finishes
   const summaryRef = useRef(null)
@@ -101,34 +103,28 @@ export default function App() {
     summaryRef.current.focus({ preventScroll: true })
   }, [runCount]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const parseTarget = (targetText) => {
-    // Accept plain decimals only ("35", "35.5", "35,5", "35 MPa"); reject forms
-    // such as 0x23 or 3e1 that JavaScript would quietly turn into a number.
-    const text = String(targetText).trim().replace(/\s*mpa$/i, '').replace(',', '.')
-    const mpa = /^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN
-    if (!Number.isFinite(mpa)) {
-      setError('Type the strength you need in MPa as a number, for example 35.')
-      return null
-    }
-    if (mpa < 5 || mpa > 80) {
-      setError('Choose a strength between 5 and 80 MPa. The lab results behind the model run from about 2 to 83 MPa.')
-      return null
-    }
-    return mpa
+  // An unusable strength is explained beside its field, which takes focus; the old results are cleared, not left beside a new brief.
+  const refuse = () => {
+    setTargetTouched(true)
+    setResult(null)
+    setError('')
+    requestAnimationFrame(() => document.getElementById('target')?.focus())
   }
+  const inputs = (mpa) => inputsOf({ asked: mpa, age, cautious, onlySupported, allowSlag, allowFlyAsh, req, objective, field })
 
   const run = (targetText = target) => {
     setTarget(targetText)
     setView('row0')
-    const mpa = parseTarget(targetText)
-    if (mpa == null) return setResult(null)
+    const checked = checkTarget(targetText)
+    if (checked.problem) return refuse()
+    const mpa = checked.mpa
     try {
       // The environment can cap the water/binder ratio and raise the strength the concrete needs.
       const limits = concreteLimits(req, data.exposure)
       const needed = Math.max(mpa, limits.minStrengthMPa)
       setResult({
         ...design({ targetMPa: needed, ageDays: age, allowSlag, allowFlyAsh, cautious, onlySupported, maxWaterBinder: limits.maxWaterBinder }, data),
-        cautious, onlySupported, allowSlag, allowFlyAsh, asked: mpa, limits, req, objective, source: 'client', createdAt: new Date().toISOString(),
+        cautious, onlySupported, allowSlag, allowFlyAsh, asked: mpa, limits, req, objective, inputs: inputs(mpa), source: 'client', createdAt: new Date().toISOString(),
         shortlist: rankMaterials(data.materialFile.materials, req, mpa, objective),
       })
       setEvidenceFor(0)
@@ -147,8 +143,9 @@ export default function App() {
   const runServer = async (targetText = target) => {
     setTarget(targetText)
     setView('row0')
-    const mpa = parseTarget(targetText)
-    if (mpa == null) return setResult(null)
+    const checked = checkTarget(targetText)
+    if (checked.problem) return refuse()
+    const mpa = checked.mpa
     setServerLoading(true)
     try {
       const res = await fetch('/api/design', {
@@ -158,7 +155,7 @@ export default function App() {
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`)
-      setResult({ ...json, allowSlag, allowFlyAsh, source: 'server', createdAt: new Date().toISOString() })
+      setResult({ ...json, allowSlag, allowFlyAsh, inputs: inputs(mpa), source: 'server', createdAt: new Date().toISOString() })
       setEvidenceFor(0)
       setError('')
       setRunCount((n) => n + 1)
@@ -175,11 +172,14 @@ export default function App() {
   // Both files of one list carry the time the list was made, so a lab sheet can be matched to its plan.
   const savePlan = (kind) => downloadExperimentPlan(result, { ingredients: data.spec.ingredients, metrics: data.metrics, fingerprints: data.fingerprints, createdAt: result.createdAt }, kind)
   const bar = result?.cautious ? 'cautious strength estimate' : 'expected strength'
-  // A list keeps the settings it was made with. If the form has moved on since, say so: the list and its downloads still describe the old settings.
-  const typed = Number(String(target).trim().replace(/\s*mpa$/i, '').replace(',', '.'))
-  const formChanged = !!result && ((Number.isFinite(typed) && typed !== result.asked) || age !== result.ageDays || cautious !== result.cautious ||
-    onlySupported !== result.onlySupported || allowSlag !== result.allowSlag || allowFlyAsh !== result.allowFlyAsh ||
-    JSON.stringify(req) !== JSON.stringify(result.req))
+  // A list keeps the settings it was made with. Whatever the form has changed since is named, for every input and for a strength that is no
+  // longer a number too, and the list and its downloads are labelled with the run they belong to.
+  const changes = changedInputs(result?.inputs, { target, age, cautious, onlySupported, allowSlag, allowFlyAsh, req, objective, field })
+  const stale = !!result && changes.length > 0
+  const tag = result ? runLabel(result) : ''
+  const problem = checkTarget(target).problem
+  // Shown beside the field once it has been left or submitted, and at once for something that is not a number (but not while it is empty).
+  const targetProblem = problem && (targetTouched || (problem.kind === 'format' && String(target).trim() !== '')) ? problem : null
   const showEvidence = (i) => {
     setEvidenceFor(i)
     requestAnimationFrame(() => document.getElementById('evidence')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
@@ -249,8 +249,10 @@ export default function App() {
         <div className="fields">
           <div>
             <label htmlFor="target">Strength needed (MPa)</label>
-            <input id="target" value={target} onChange={(e) => setTarget(e.target.value)}
-              inputMode="decimal" autoComplete="off" placeholder="e.g. 35" />
+            <input id="target" value={target} onChange={(e) => setTarget(e.target.value)} onBlur={() => setTargetTouched(true)}
+              inputMode="decimal" autoComplete="off" placeholder="e.g. 35"
+              aria-invalid={targetProblem ? 'true' : undefined} aria-describedby={targetProblem ? 'target-problem' : undefined} />
+            {targetProblem && <p className="fieldproblem" id="target-problem" aria-live="polite">{targetProblem.message}</p>}
           </div>
           <div>
             <label htmlFor="age">Reached by (days of curing)</label>
@@ -272,6 +274,11 @@ export default function App() {
             </button>
           </div>
         </div>
+        {result && (
+          <p className={stale ? 'runtag stale' : 'runtag'} id="run-tag">
+            {tag}.{stale ? ` Out of date: you changed ${changes.join(', ')}. Press Design mixes to make a new list.` : ''}
+          </p>
+        )}
         <div className="examples">
           <span>Try:</span>
           {PRESETS.map((p) => (
@@ -296,7 +303,7 @@ export default function App() {
       {loadError && <p className="error" role="alert">The model files did not load: {loadError}</p>}
       {error && <p className="error" role="alert">{error}</p>}
 
-      <RunSummary result={result} summaryRef={summaryRef} announce={announce} />
+      <RunSummary result={result} summaryRef={summaryRef} announce={announce} label={tag} changes={changes} />
 
       {result && (
         <>
@@ -329,12 +336,6 @@ export default function App() {
               reach the target, {result.onlySupported ? 'only mixes backed by nearby lab results' : 'unbacked mixes allowed'}, slag{' '}
               {result.allowSlag ? 'allowed' : 'not allowed'}, fly ash {result.allowFlyAsh ? 'allowed' : 'not allowed'}.
             </p>
-            {formChanged && (
-              <p className="warn">
-                The form has changed since this list was made. The list below and both downloads still describe the settings above.
-                Press Design mixes to make a new list.
-              </p>
-            )}
             {(result.targetMPa > result.asked || result.limits.maxWaterBinder != null) && (
               <p className="note">
                 Your environment changes the concrete brief:
@@ -388,6 +389,7 @@ export default function App() {
               <div className="sectionhead">
                 <h2>Generated mixes, ranked</h2>
                 <div className="sectionhead-actions">
+                  <span className={stale ? 'runtag stale' : 'runtag'}>{tag}{stale ? ' (the form has changed since)' : ''}</span>
                   <button type="button" className="quiet" onClick={() => savePlan('csv')}>Lab sheet (CSV)</button>
                   <button type="button" className="quiet" onClick={() => savePlan('json')}>Experiment plan (JSON)</button>
                 </div>
@@ -500,7 +502,7 @@ export default function App() {
               {result.top[evidenceFor] && <Evidence c={result.top[evidenceFor]} rank={evidenceFor + 1} result={result} data={data} />}
             </section>
           )}
-          <Shortlist data={data} result={{ ...result, objective, shortlist: rankMaterials(data.materialFile.materials, result.req, result.asked, objective) }} />
+          <Shortlist data={data} result={{ ...result, shortlist: rankMaterials(data.materialFile.materials, result.req, result.asked, result.objective) }} />
         </>
       )}
 

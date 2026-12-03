@@ -4,7 +4,7 @@
 import './runsummary.css'
 import { kg, pct } from '../lib/runSummaryText.js'
 
-export default function RunSummary({ result, summaryRef, announce, children }) {
+export default function RunSummary({ result, summaryRef, announce, label, changes = [], children }) {
   if (!result) return null
   const best = result.top?.[0]
   const bar = result.cautious ? 'cautious estimate' : 'expected strength'
@@ -14,6 +14,11 @@ export default function RunSummary({ result, summaryRef, announce, children }) {
     <section className="runsummary" id="run-summary" ref={summaryRef} tabIndex={-1} aria-labelledby="run-summary-title">
       <p className="sr" role="status" aria-live="polite">{announce}</p>
       <h2 id="run-summary-title">Result for {result.targetMPa} MPa at {result.ageDays} days</h2>
+      {changes.length > 0 && (
+        <p className="warn" role="status">
+          Out of date: you changed {changes.join(', ')} since this was made. {label}. Press Design mixes to make a new list.
+        </p>
+      )}
       {best ? (
         <>
           <dl className="runstats">

@@ -11,3 +11,8 @@
 .runsummary .label { font-size: 0.82rem; }
 #candidates { scroll-margin-top: 68px; }
 @media (max-width: 600px) { .runstats dd { font-size: 1.35rem; } .runsummary { padding: 14px; } }
+.fieldproblem { margin: 6px 0 0; padding: 6px 8px; border-radius: 3px; background: var(--err-bg); color: var(--err-ink); font-size: 0.88rem; }
+input[aria-invalid='true'] { border-color: var(--err-ink); }
+.runtag { margin: 8px 0 0; color: var(--muted); font-size: 0.88rem; }
+.runtag.stale { padding: 6px 8px; border-radius: 3px; background: var(--warn-bg); color: var(--warn-ink); }
+.sectionhead-actions .runtag { margin: 0 8px 0 0; align-self: center; }
