@@ -193,11 +193,12 @@ def load_alloys(extra=True):
         ds.y = np.concatenate([ds.y, np.array([float(r['hv']) for r in rows])])
         ds.groups = np.concatenate([ds.groups, ga])
         folds = _append_groups_to_folds(folds, ga, 3)
-        ds.labels += [{'group': r['g'], 'id': r['id'], 'source': f"Salvador et al. 2022 (dax-ti), {r['condition']}"} for r in rows]
+        ds.labels += [{'group': r['g'], 'id': r['id'], 'source': 'Salvador et al. 2022 (dax-ti)', 'condition': r['condition']} for r in rows]
         _src(ds.sources, pextra)
         ds.notes.append(f'{len(rows)} added dax-ti titanium-alloy rows (DEC-031): cross-validated error over all rows is not comparable '
                         'with runs before the merge; the error on the original rows alone is')
-    ds.subsets = {'original': np.arange(len(ds.y)) < n}
+    if extra:
+        ds.subsets = {'original': np.arange(len(ds.y)) < n}
     ds.folds = folds
     ds.folds_source = ('domains/materials/work/cv_folds.json (3 grouped folds used by the family agent) for the original rows; each '
                        'added composition goes, largest first, to the smallest fold' if extra else
@@ -239,7 +240,8 @@ def load_insulators(extra=False):
         ds.folds_source += '; each added reduced formula goes, largest first, to the smallest fold'
         ds.notes.append(f'{len(rows)} added Materials Project rows (DEC-032): cross-validated error over all rows is not comparable with runs '
                         'before the merge; the error on the original rows alone is')
-    ds.subsets = {'original': np.arange(len(ds.y)) < n}
+    if extra:
+        ds.subsets = {'original': np.arange(len(ds.y)) < n}   # only when rows were added: the report's subset line says "before data was added"
     ds.folds = folds
     ds.notes.append('targets are DFT-calculated, not measured')
     return ds
@@ -283,14 +285,19 @@ def load_polymers(extra=True):
             new_folds[idx] = f
             sizes[f] += len(idx)
         folds = np.concatenate([folds, new_folds])
-        ds.labels += [{'group': str(r['g']), 'id': r['id'], 'source': label_source or f"{r['source']} ({r['paper_set']})"} for r in rows]
+        def _src_of(r):   # read in a sentence on the site: "... is the value <source> records"
+            if label_source:
+                return label_source
+            return 'OpenPoly (a mean over literature reports)' if r['source'] == 'OpenPoly' else f"PolyMetriX ({r['paper_set']} set)"
+        ds.labels += [{'group': str(r['g']), 'id': r['id'], 'source': _src_of(r)} for r in rows]
         _src(ds.sources, pextra)
         added.append(f'{len(rows)} {name} rows ({dec})')
     if added:
         ds.target = 'glass-transition temperature Tg, K'
         ds.notes.append(f'added training rows: {", ".join(added)}. Cross-validated error over all rows is not comparable with runs '
                         'before a merge; the error on the original rows alone is')
-    ds.subsets = {'original': np.arange(len(ds.y)) < n}
+    if names:
+        ds.subsets = {'original': np.arange(len(ds.y)) < n}
     ds.folds = folds
     ds.folds_source = ('GroupKFold(3) on copolymer-system groups for the original rows, unchanged by the merges; each added system '
                        'goes, largest first, to the smallest fold' if names else 'GroupKFold(3) on copolymer-system groups')
@@ -480,7 +487,8 @@ def load_electrolytes(k=5, extra=True, censored='at_limit'):
         ds.notes.append(f'{int(cens.sum())} OBELiX rows recorded as 1e-15 S/cm ("below 1e-10" in the source) are left out of training (DEC-033)')
     if added:
         ds.notes.append(f'{len(added)} added rows (DEC-025): cross-validated error over all rows is not comparable with runs before the merge; '
-                        'the error on the OBELiX rows alone is')
+                        'the error on the OBELiX rows alone is' + (' only for nights before DEC-033; since then, the OBELiX measured rows'
+                                                                    if censored != 'as_recorded' else ''))
     return ds
 
 

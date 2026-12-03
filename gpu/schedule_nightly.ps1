@@ -23,6 +23,9 @@ $log = Join-Path $repo 'gpu\runs\pipeline\nightly_console.log'
 New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
 # -WindowStyle Hidden: no console window appears, so there is none to close. Closing the window of a running task ends the run
 # with Task Scheduler result 3221225786 (0xC000013A, "terminated as if by Ctrl+C"), the result the 2026-11-27 and 2026-11-28 runs ended with.
+# A closed window is not the only cause: the hidden 2026-12-02 run ended the same way at 01:49 with no restart or sleep (LES-023).
+# The laptop also does not reliably wake from Modern Standby for this task: on training nights keep it awake on mains power
+# (powercfg /change standby-timeout-ac 0).
 # Each night commits its own results (gpu/pipeline/publish.py, DEC-027); -PushResults also pushes them to GitHub.
 $push = ''; if ($PushResults) { $push = ' --push-results' }
 $cmd = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"& '$repo\gpu\run_overnight.ps1' -Nightly$push *>> '$log'`""

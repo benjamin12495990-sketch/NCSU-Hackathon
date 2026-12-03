@@ -15,7 +15,9 @@ import zipfile
 from pathlib import Path
 
 # How the report describes a named row subset (gpu/data.py Dataset.subsets); anything else is a set of rows from before a merge.
-SUBSET_NOTES = {'OBELiX measured': 'the OBELiX rows with a measured value, without the rows recorded as 1e-15 S/cm, which the source gives only as '
+SUBSET_NOTES = {'OBELiX': 'the OBELiX rows with their folds; since DEC-033 the 29 recorded as 1e-15 S/cm are trained and scored at -10, so this line '
+                          'does not compare with nights before 3 Dec 2026: the measured line below does',
+                'OBELiX measured': 'the OBELiX rows with a measured value, without the rows recorded as 1e-15 S/cm, which the source gives only as '
                                    'below 1e-10 (DEC-033); the same rows in every run, so this is the comparable error'}
 
 from gpu.pipeline.analyze import analyze_all

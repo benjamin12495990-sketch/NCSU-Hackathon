@@ -113,6 +113,9 @@ function prepare(model) {
     g.parts = best ? best.parts.map(([e, n]) => [e, atoms(n)]) : g.order.map((e) => [e, atoms(g.f[e] * 100)])
     g.ys = g.rows.map((r) => r.y).sort((a, b) => a - b)
     g.medY = median(g.ys)
+    // Records the source gives only as a bound ("below 1e-10 S/cm", DEC-033): the model trains on the bound, which is not a measurement.
+    g.limits = g.rows.filter((r) => r.censored).length
+    g.bound = g.limits > 0 && g.limits === g.rows.length
     const oofs = g.rows.map((r) => r.oof).filter(Number.isFinite).sort((a, b) => a - b)
     g.medOof = oofs.length ? median(oofs) : null
     g.oofVaries = oofs.length > 1 && oofs[oofs.length - 1] - oofs[0] > 1e-9
@@ -380,6 +383,14 @@ const seedsText = (n, asked) => (n >= asked ? `the ${n} most conductive measured
 const howText = (how) => (how.kind === 'swap' ? `${how.from} swapped for ${how.to}` : `${pct(how.share)} of the atoms moved from ${how.from} to ${how.to}`)
 
 function Measured({ u }) {
+  if (u.bound) {
+    return (
+      <>
+        below <Sigma log={u.medY} unit={false} />
+        <span className="label">a bound, not a measurement</span>
+      </>
+    )
+  }
   return (
     <>
       <Sigma log={u.medY} unit={false} />
@@ -497,21 +508,25 @@ function Detail({ item, model, prep, hw, target }) {
     return (
       <>
         <div className="ed-detail">
-          <span className="label">Measured composition{u.ys.length > 1 ? `, ${u.ys.length} measurements` : ''}</span>
+          <span className="label">{u.bound ? 'Composition recorded only as a bound' : `Measured composition${u.ys.length > 1 ? `, ${u.ys.length} measurements` : ''}`}</span>
           <h2><Chem parts={u.parts} /></h2>
-          <p className="ed-how"><span className="flag ok">measured</span> {u.chem} · record {u.ids.join(', ')}</p>
+          <p className="ed-how">
+            {u.bound ? <span className="flag low">below the detection limit</span> : <span className="flag ok">measured</span>} {u.chem} · record {u.ids.join(', ')}
+          </p>
           <div className="stats">
             <div>
-              <span className="label">Measured{u.ys.length > 1 ? ' (median)' : ''}</span>
-              <span className="big"><Sigma log={u.medY} /></span>
-              {u.ys.length > 1 && <span className="label">range <Sigma log={u.ys[0]} /> to <Sigma log={u.ys[u.ys.length - 1]} /></span>}
+              <span className="label">{u.bound ? 'Recorded as' : `Measured${u.ys.length > 1 ? ' (median)' : ''}`}</span>
+              <span className="big">{u.bound ? <>below <Sigma log={u.medY} /></> : <Sigma log={u.medY} />}</span>
+              {!u.bound && u.ys.length > 1 && <span className="label">range <Sigma log={u.ys[0]} /> to <Sigma log={u.ys[u.ys.length - 1]} /></span>}
+              {!u.bound && u.limits > 0 && <span className="label">{u.limits} of these {u.ys.length} only a bound, counted at it</span>}
             </div>
             <div>
               <span className="label">Model, out of fold{u.oofVaries ? ' (median)' : ''}</span>
               <span className="big">{u.medOof === null ? '–' : <Sigma log={u.medOof} />}</span>
               {u.medOof !== null && (
                 <span className="label">
-                  {Math.abs(u.medOof - u.medY) < 0.005 ? 'on the measured value' : `${fmt(Math.abs(u.medOof - u.medY), 3)} log units too ${u.medOof < u.medY ? 'low' : 'high'}`}
+                  {u.bound ? (u.medOof <= u.medY ? 'at or below the bound' : 'above the bound')
+                    : Math.abs(u.medOof - u.medY) < 0.005 ? 'on the measured value' : `${fmt(Math.abs(u.medOof - u.medY), 3)} log units too ${u.medOof < u.medY ? 'low' : 'high'}`}
                 </span>
               )}
             </div>
@@ -546,7 +561,7 @@ function Detail({ item, model, prep, hw, target }) {
                       <tr key={`${r.id} ${i}`}>
                         <td className="ed-wide">{r.id}</td>
                         <td className="ed-name"><Spelling text={String(r.composition)} /><span className="label ed-phone">record {r.id}</span></td>
-                        <td className="num"><Sigma log={r.y} unit={false} /></td>
+                        <td className="num">{r.censored ? <>below <Sigma log={r.y} unit={false} /></> : <Sigma log={r.y} unit={false} />}</td>
                         <td className="num">
                           {Number.isFinite(r.oof) ? <Sigma log={r.oof} unit={false} /> : '–'}
                           {u.split.has(r) && <span className="label">not a clean test</span>}

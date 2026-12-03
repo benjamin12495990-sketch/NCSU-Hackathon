@@ -39,8 +39,8 @@ export const missingFor = (site) => MISSING[site] ?? null
 export const SOURCES = {
   crystals: { short: 'JARVIS-DFT', text: 'JARVIS-DFT dft_3d (2025-09-24), Choudhary et al., figshare, doi:10.6084/m9.figshare.6815699; CC BY 4.0. Calculations with density functional theory, not measurements.' },
   chemistry: { short: 'AqSolDB', text: 'AqSolDB: Sorkun, Khetan and Er, Scientific Data 6, 143 (2019); CC0. Measured aqueous solubilities.' },
-  materials: { short: 'the MPEA alloy dataset', text: 'Borg et al., "Expanded dataset of mechanical properties and observed phases of multi-principal element alloys", Scientific Data 7, 430 (2020); Apache License 2.0.' },
-  polymers: { short: 'the polymer dataset of Bhati et al.', text: 'Bhati, Afzal, Chew, Browning and Halls (Schrödinger), Zenodo (2026), doi:10.5281/zenodo.19242815, experimental_dataset.csv; CC BY 4.0.' },
+  materials: { short: 'the MPEA alloy dataset', text: 'Borg et al., "Expanded dataset of mechanical properties and observed phases of multi-principal element alloys", Scientific Data 7, 430 (2020); Apache License 2.0. Added training rows (pipeline models only): dax-ti titanium alloys, Salvador et al., Zenodo (2022), doi:10.5281/zenodo.6089749; CC BY 4.0.' },
+  polymers: { short: 'the polymer dataset of Bhati et al.', text: 'Bhati, Afzal, Chew, Browning and Halls (Schrödinger), Zenodo (2026), doi:10.5281/zenodo.19242815, experimental_dataset.csv; CC BY 4.0. Added training rows (pipeline models only): Brierley-Croft et al. 2025, doi:10.5518/1596 (Leeds/Victrex PAEK); CC BY 4.0. PolyMetriX curated Tg, Kunchapu and Jablonka, doi:10.5281/zenodo.15210035, rows not from PoLyInfo; CC BY 4.0. OpenPoly benchmark, Wang et al. (2025), github.com/WangGroupFDU/Openpoly_benchmark; MIT.' },
   insulators: { short: 'the Petousis et al. dielectric set', text: 'Petousis et al., doi:10.18126/racd-go9m (Foundry-ML dielectric_constant_v1-1); CC BY 4.0. DFT-calculated, not measured.' },
   cleaning: { short: 'SURFPRO', text: 'SURFPRO, Zenodo record 15861809; CC BY 4.0.' },
   electrolytes: { short: 'OBELiX and McHaffie et al.', text: 'OBELiX: Therrien et al., doi:10.1039/D5DD00441A; CC BY 4.0. Added rows: McHaffie, Laskowski, Iton, Bienz and See, Caltech Data (2025), doi:10.22002/23mvv-6gk43; CC0 1.0.' },
@@ -48,6 +48,20 @@ export const SOURCES = {
   concrete: { short: 'the UCI concrete dataset', text: 'I-Cheng Yeh, Concrete Compressive Strength, UCI Machine Learning Repository (1998), doi:10.24432/C5PK67; CC BY 4.0.' },
 }
 export const sourceFor = (site) => SOURCES[site] ?? null
+// The source of one row: its own label's source when the export carries one (rows added from other datasets say where they came
+// from), else the family's main source.
+export const rowSource = (site, lab) => (typeof lab?.source === 'string' && lab.source.trim() ? lab.source.trim() : sourceFor(site)?.short)
+// A row the source gives only as a bound (lab.censored, DEC-033: OBELiX's "below 1e-10 S/cm", written there as 1e-15). The models
+// train and are scored at the bound, so the row's value is the bound, not a measurement.
+export function boundTexts({ lab, row, task, words, source }) {
+  const m = modelKey(task?.recommended) ?? 'blend'
+  const p = row?.[m]
+  return [
+    `Not a measured value: ${source ?? 'the source'} gives only a bound, ${String(lab.censored)}. The models train and are scored at that bound, ${words.value(row?.y)}.`,
+    isNum(p) ? `${cap(NOUN[m])} predicts ${words.value(p)}, ${p <= row.y ? 'at or below' : 'above'} the bound; the true value lies somewhere below it.`
+      : `${cap(NOUN[m])} has no prediction for this row in the export.`,
+  ]
+}
 
 // How a value of each task is written in a sentence: a word before it (`prefix`), a unit after it, the unit of its errors (`err`)
 // and, for a log10 target, the plain value behind it. Used only while the export's unit text still says the same (`when`), so a
@@ -239,10 +253,11 @@ export function pickedEvidence({ row, task, data, rows = [], truthWord, run }) {
   const words = valueWords(task, data?.unit)
   const crystal = task?.kind === 'crystal'
   const lab = row?.label ?? {}
-  const source = site === 'electrolytes' && lab.source ? lab.source : sourceFor(site)?.short
+  const source = rowSource(site, lab)
   const plain = words.plain(row?.y)
+  const bound = Boolean(lab.censored)
   const statements = [
-    truthWord === 'DFT-calculated'
+    bound ? boundTexts({ lab, row, task, words, source })[0] : truthWord === 'DFT-calculated'
       ? `DFT-calculated, not measured: ${words.value(row?.y)}${plain ? ` (${plain})` : ''} is a calculation${source ? ` in ${source}` : ''}, not a laboratory value.`
       : `Measured, not predicted: ${words.value(row?.y)}${plain ? ` (${plain})` : ''} is the value${source ? ` ${source} records` : ' in the data'}${reliabilityText(lab)}.`,
     heldOutText(task, data, crystal ? row?.system || '' : ''),
@@ -250,7 +265,7 @@ export function pickedEvidence({ row, task, data, rows = [], truthWord, run }) {
   if (rehearsal) {
     statements.push('Rehearsal: the code ran on a tiny test run, so the predictions for this row mean nothing.')
   } else {
-    statements.push(recommendedText({ task, row, iv: data?.interval90 ?? task?.interval90, words, truthWord }))
+    statements.push(bound ? boundTexts({ lab, row, task, words, source })[1] : recommendedText({ task, row, iv: data?.interval90 ?? task?.interval90, words, truthWord }))
     // Rows held out with this one: same chemical system (crystals) or same group (cross-validated tables).
     const key = crystal ? 'system' : 'group'
     const own = crystal ? row?.system : row?.group

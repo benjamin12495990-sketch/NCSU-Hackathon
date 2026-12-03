@@ -17,6 +17,7 @@ DEFAULT_SHA256 = '14978e28a9ac0b80067f13fd3276a52d0f9a7aa184bc61597351eb3f6a4b64
 
 def test_the_default_dataset_is_unchanged():
     assert load_insulators().data_sha256 == DEFAULT_SHA256 == load_insulators(extra=False).data_sha256
+    assert load_insulators().subsets == {}   # nothing added, so no "original rows" line in the report
 
 
 def test_with_the_records_original_rows_keep_their_groups_and_folds():

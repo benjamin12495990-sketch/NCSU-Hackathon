@@ -1,4 +1,4 @@
-import { checkedText, heldOutText, missingFor, modelText, recommendedText, reliabilityText, sourceFor, trainedText, valueWords, valuesText } from './results.js'
+import { boundTexts, checkedText, heldOutText, missingFor, modelText, recommendedText, reliabilityText, rowSource, sourceFor, trainedText, valueWords, valuesText } from './results.js'
 
 // "What backs this" for the row selected in the property finder (PropertyFinder.jsx). The finder serves the water-solubility page
 // (chemistry) and the pipeline sections of the alloy, polymer and insulator pages, so the words follow the task's family (index.json
@@ -23,11 +23,12 @@ export function rowEvidence({ item, task, data, prep, rehearsal = false }) {
   const unit = data?.unit ?? task?.unit ?? ''
   const truthWord = /DFT/i.test(unit) ? 'DFT-calculated' : 'measured'
   const words = valueWords(task, unit)
-  const source = sourceFor(site)?.short
-  const plain = words.plain(r.y)
   const lab = r.raw?.label ?? {}
+  const source = rowSource(site, lab)
+  const plain = words.plain(r.y)
+  const bound = Boolean(lab.censored)
   const statements = [
-    truthWord === 'DFT-calculated'
+    bound ? boundTexts({ lab, row: r, task, words, source })[0] : truthWord === 'DFT-calculated'
       ? `DFT-calculated, not measured: ${words.value(r.y)}${plain ? ` (${plain})` : ''} is a calculation${source ? ` in ${source}` : ''}, not a laboratory value.`
       : `Measured, not predicted: ${words.value(r.y)}${plain ? ` (${plain})` : ''} is the value ${source ?? 'the data'} records${reliabilityText(lab)}.`,
     heldOutText(task, data),
@@ -35,7 +36,7 @@ export function rowEvidence({ item, task, data, prep, rehearsal = false }) {
   if (rehearsal) {
     statements.push('Rehearsal: the code ran on a tiny test run, so the predictions for this row mean nothing.')
   } else {
-    statements.push(recommendedText({ task, row: r, iv: data?.interval90 ?? task?.interval90, words, truthWord }))
+    statements.push(bound ? boundTexts({ lab, row: r, task, words, source })[1] : recommendedText({ task, row: r, iv: data?.interval90 ?? task?.interval90, words, truthWord }))
     // The other rows of its group on the site: held out with it, so none of them trained the models that predicted it.
     if (r.group !== null && r.group !== undefined && task?.mode === 'cv') {
       const mates = (prep?.groups?.get(String(r.group)) ?? []).filter((m) => m !== r)
