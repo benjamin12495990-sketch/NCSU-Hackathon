@@ -9,6 +9,21 @@ Read first: `taste.md` (visual rules: flat, light, one accent `var(--accent)`, 1
 colours only through CSS variables so dark mode works), `docs/AGENTS.md` (ground rules and the wording table), and `src/App.jsx`
 (the concrete designer: the interaction to match).
 
+## Addresses, and what a refresh keeps
+
+Every tool has its own address, a hash route, so it works on any static host: `#/concrete`, `#/alloys`, `#/electrolytes`, `#/polymers`,
+`#/insulators`, `#/corrosion`, `#/surfactants`, `#/crystals`, `#/solubility`, `#/nightly` (the slugs are in `src/lib/domains.js`, with each
+tool's purpose: Generate candidates, Predict for your conditions, Screen existing records, Train and screen, or Benchmarks). Choosing a tool
+from the menu pushes a history entry, so the browser's Back and Forward move between tools (`src/lib/route.js`).
+
+- **Concrete** keeps its inputs in the address (`#/concrete?t=35&d=7&s=1&a=1&c=1&b=1&h=1:2&r=1`; `r=1` means a design had been made, so opening
+  the link makes it again; the design is deterministic). Editing an input replaces the current entry, so Back is not filled with keystrokes.
+  The form's rules and this encoding are in `src/lib/concreteForm.js`, with `npm test`.
+- **Every other tool** keeps what its form controls held in `sessionStorage` (`src/lib/controlMemory.js`): it records each control as the
+  visitor changes it and puts the values back when the controls appear after a refresh. Controls are found by their visible label and type,
+  not by React's generated ids. It restores inputs and whatever the page computes live from them; a page that needs a button press
+  (training a network, generating candidates) is not run for you.
+
 ## Wording rules (docs/AGENTS.md)
 
 - A prediction is labelled a prediction; a measured value is labelled measured; DFT values are "DFT-calculated", never "measured".

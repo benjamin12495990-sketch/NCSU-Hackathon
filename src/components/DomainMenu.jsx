@@ -51,7 +51,7 @@ export default function DomainMenu({ domains, activeId, onSelect, children }) {
         </button>
         <p className="brand">
           Formulation Designer
-          <span className="crumb">{active.label}</span>
+          <span className="crumb">{active.label}{active.purpose ? <span className="purpose"> · {active.purpose}</span> : null}</span>
         </p>
         <div className="topbar-end">{children}</div>
       </header>
@@ -60,12 +60,13 @@ export default function DomainMenu({ domains, activeId, onSelect, children }) {
           <div className="scrim" aria-hidden="true" onClick={() => setOpen(false)} />
           <nav id="simulation-menu" ref={drawer} className="drawer" aria-label="Simulations" onBlur={onBlur}>
             <p className="drawer-title">Simulations</p>
+            <p className="drawer-sub">Generate candidates proposes new ones. Screen existing records filters measured or calculated data. Benchmarks reports how accurate each model is.</p>
             <ul>
               {domains.map((d) => (
                 <li key={d.id}>
                   <button type="button" aria-current={d.id === activeId ? 'true' : undefined} onClick={() => choose(d.id)}>
                     <span>{d.label}</span>
-                    <span className={d.live ? 'status live' : 'status'}>{d.overview ? 'Overview' : d.live ? 'Live' : d.pipeline ? 'Trained offline' : 'Planned'}</span>
+                    <span className={d.live ? 'status live' : 'status'} title={d.purposeText}>{d.purpose ?? (d.live ? 'Available' : d.pipeline ? 'Trained offline' : 'Planned')}</span>
                   </button>
                 </li>
               ))}

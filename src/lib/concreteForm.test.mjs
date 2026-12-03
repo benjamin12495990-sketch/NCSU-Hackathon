@@ -40,3 +40,25 @@ test('the label names the run, and the environment when it raised the brief', ()
   assert.equal(runLabel({ asked: 25, targetMPa: 25, ageDays: 28 }), 'Results are for 25 MPa at 28 days')
   assert.match(runLabel({ asked: 25, targetMPa: 28, ageDays: 28 }), /designed for 28 MPa, raised by your environment/)
 })
+
+import { AGES, formToParams, paramsToForm } from './concreteForm.js'
+const off = { humidity: { on: false, level: 1 }, freeze: { on: false, level: 1 }, wear: { on: false, level: 1 } }
+
+test('the form survives a round trip through the address bar', () => {
+  const f = { target: '35.5', age: 7, allowSlag: false, allowFlyAsh: true, cautious: false, onlySupported: true, ran: true,
+    req: { humidity: { on: true, level: 3 }, freeze: { on: false, level: 1 }, wear: { on: true, level: 2 } } }
+  const back = paramsToForm(new URLSearchParams(formToParams(f).toString()), off)
+  assert.deepEqual(back, f)
+})
+
+test('a link with nothing or nonsense in it gives the default form', () => {
+  const d = paramsToForm(new URLSearchParams(''), off)
+  assert.deepEqual(d, { target: '25', age: 28, allowSlag: true, allowFlyAsh: true, cautious: true, onlySupported: true, req: off, ran: false })
+  const junk = paramsToForm(new URLSearchParams('d=5&s=x&h=1:9&w=2:2&r=2&t=' + 'z'.repeat(50)), off)
+  assert.equal(junk.age, 28)
+  assert.equal(junk.allowSlag, true)   // anything but "1" or "0" is ignored
+  assert.deepEqual(junk.req, off)
+  assert.equal(junk.ran, false)
+  assert.equal(junk.target.length, 12)
+  assert.ok(AGES.includes(junk.age))
+})

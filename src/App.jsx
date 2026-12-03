@@ -12,10 +12,13 @@ import Formula from './components/Formula.jsx'
 import Evidence from './components/Evidence.jsx'
 import RunSummary from './components/RunSummary.jsx'
 import { runAnnouncement } from './lib/runSummaryText.js'
-import { changedInputs, checkTarget, inputsOf, runLabel } from './lib/concreteForm.js'
+import { AGES, changedInputs, checkTarget, formToParams, inputsOf, paramsToForm, runLabel } from './lib/concreteForm.js'
 import DomainMenu from './components/DomainMenu.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import { DOMAINS } from './lib/domains.js'
+import { initialDomain, parseRoute, writeRoute } from './lib/route.js'
+import { rememberControls } from './lib/controlMemory.js'
+import { useSessionState } from './lib/useSessionState.js'
 
 // Three.js is big, so the 3D stage is downloaded only when a result is shown.
 const MixStage = lazy(() => import('./components/MixStage.jsx'))
@@ -32,7 +35,6 @@ const PRESETS = [
   { label: 'General use', mpa: 25 },
   { label: 'Structural', mpa: 35 },
 ]
-const AGES = [3, 7, 14, 28, 56, 90]
 const REPO = 'https://github.com/benjamin12495990-sketch/NCSU-Hackathon'
 const kg = (v) => Math.round(v).toLocaleString()
 const pct = (v) => {
@@ -68,29 +70,35 @@ function TestChart({ points }) {
 // The single page: loads the model once, then designs mixes in the browser
 // each time the user submits a target.
 export default function App() {
+  // The concrete form starts from the address bar ("#/concrete?t=35&d=7..."), so a refreshed or shared link brings the inputs back; a link
+  // that says a design had been made ("r=1") makes it again once the model has loaded (the design is deterministic).
+  const [start] = useState(() => {
+    const r = parseRoute()
+    return paramsToForm(r.id === 'concrete' || r.id === null ? r.params : new URLSearchParams(), DEFAULT_MIX)
+  })
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState('')
-  const [target, setTarget] = useState('25')
-  const [age, setAge] = useState(28)
-  const [allowSlag, setAllowSlag] = useState(true)
-  const [allowFlyAsh, setAllowFlyAsh] = useState(true)
-  const [cautious, setCautious] = useState(true)
-  const [onlySupported, setOnlySupported] = useState(true)
+  const [target, setTarget] = useState(start.target)
+  const [age, setAge] = useState(start.age)
+  const [allowSlag, setAllowSlag] = useState(start.allowSlag)
+  const [allowFlyAsh, setAllowFlyAsh] = useState(start.allowFlyAsh)
+  const [cautious, setCautious] = useState(start.cautious)
+  const [onlySupported, setOnlySupported] = useState(start.onlySupported)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [serverLoading, setServerLoading] = useState(false)
   const [view, setView] = useState('row0') // which mix the 3D stage shows
   const [evidenceFor, setEvidenceFor] = useState(0) // which generated mix the evidence panel describes
-  const [req, setReq] = useState(DEFAULT_MIX) // constraints on the generated mix: applied when Design mixes is pressed
-  const [filters, setFilters] = useState(DEFAULT_REF) // filters on the table of existing materials: they act at once
-  const [field, setField] = useState('general')
+  const [req, setReq] = useState(start.req) // constraints on the generated mix: applied when Design mixes is pressed
+  const [filters, setFilters] = useSessionState('concrete-filters', DEFAULT_REF) // filters on the table of existing materials: they act at once
+  const [field, setField] = useSessionState('concrete-field', { id: 'general' })
   const pickField = (id) => {
     const next = presetState(id)
-    setField(id)
+    setField({ id })
     setReq(next.mix)
     setFilters(next.ref)
   }
-  const [domainId, setDomainId] = useState('concrete') // which family of materials is shown
+  const [domainId, setDomainId] = useState(initialDomain) // which tool is shown: it is in the address bar ("#/solubility")
   const [targetTouched, setTargetTouched] = useState(false) // the strength field has been left or submitted, so a problem with it is shown
   const [runCount, setRunCount] = useState(0) // counts finished runs: each one moves the viewer to the summary under the form
   const [announce, setAnnounce] = useState('') // what a screen reader is told when a run finishes
@@ -99,6 +107,43 @@ export default function App() {
   useEffect(() => {
     loadModel().then(setData, (e) => setLoadError(e.message))
   }, [])
+
+  // ---- Routing: one address per tool ----
+  const navigate = (id) => {
+    if (id === domainId) return
+    writeRoute(id, null)            // a new history entry, so the browser's Back button returns to the tool we came from
+    setDomainId(id)
+  }
+  const formRef = useRef(null)
+  const autoRan = useRef(false)
+  useEffect(() => {
+    // Back and Forward (and a pasted link in this tab) change the address without reloading: show the tool it names.
+    const onAddress = () => {
+      const r = parseRoute()
+      setDomainId(r.id ?? initialDomain())
+      const f = formRef.current
+      if (r.id === 'concrete' && f && r.params.toString() && r.params.toString() !== formToParams(f).toString()) {
+        const next = paramsToForm(r.params, DEFAULT_MIX)   // a different concrete link was opened: take its inputs, and its design if it had one
+        setTarget(next.target); setAge(next.age); setAllowSlag(next.allowSlag); setAllowFlyAsh(next.allowFlyAsh)
+        setCautious(next.cautious); setOnlySupported(next.onlySupported); setReq(next.req)
+        if (next.ran) autoRan.current = false
+        setPendingRun(next.ran)
+      }
+    }
+    window.addEventListener('popstate', onAddress)
+    window.addEventListener('hashchange', onAddress)
+    return () => { window.removeEventListener('popstate', onAddress); window.removeEventListener('hashchange', onAddress) }
+  }, [])
+  const [pendingRun, setPendingRun] = useState(start.ran)
+  useEffect(() => {
+    document.title = `${DOMAINS.find((d) => d.id === domainId)?.label ?? 'Formulation Designer'} · Formulation Designer`
+  }, [domainId])
+  // The other tools keep what their controls held across a refresh (the concrete page keeps its inputs in the address instead).
+  const mainRef = useRef(null)
+  useEffect(() => {
+    if (domainId === 'concrete' || !mainRef.current) return undefined
+    return rememberControls(DOMAINS.find((d) => d.id === domainId).slug, mainRef.current)
+  }, [domainId])
 
   // A finished run moves the viewer to its summary: scrolled into view, focused (so keyboard users continue from it), and announced.
   useEffect(() => {
@@ -172,6 +217,19 @@ export default function App() {
     }
   }
 
+  formRef.current = { target, age, allowSlag, allowFlyAsh, cautious, onlySupported, req, ran: !!result || (pendingRun && !autoRan.current) }
+  useEffect(() => {
+    if (!data || !pendingRun || autoRan.current) return
+    autoRan.current = true
+    setPendingRun(false)
+    run(target)
+  }, [data, pendingRun]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The address follows the form, replacing the current history entry so Back is not filled with every keystroke.
+  useEffect(() => {
+    if (domainId !== 'concrete') return
+    writeRoute('concrete', formToParams(formRef.current), { replace: true })
+  }, [domainId, target, age, allowSlag, allowFlyAsh, cautious, onlySupported, req, result])
+
   const m = data?.metrics
   const best = result?.top[0]
   // Both files of one list carry the time the list was made, so a lab sheet can be matched to its plan.
@@ -222,16 +280,16 @@ export default function App() {
   const FamilyView = domain?.live ? PAGES[domainId] : null // a trained family's page, else Planned
   return (
     <>
-    <DomainMenu domains={DOMAINS} activeId={domainId} onSelect={setDomainId}>
+    <DomainMenu domains={DOMAINS} activeId={domainId} onSelect={navigate}>
       <ThemeToggle />
     </DomainMenu>
-    <main>
+    <main ref={mainRef}>
       {domainId !== 'concrete' ? (
         FamilyView ? (
           <Suspense fallback={<section className="card"><p className="note">Loading…</p></section>}>
-            <FamilyView key={domainId} family={domainId} domain={domain} domains={DOMAINS} onOpen={setDomainId} onBack={() => setDomainId('concrete')} />
+            <FamilyView key={domainId} family={domainId} domain={domain} domains={DOMAINS} onOpen={navigate} onBack={() => navigate('concrete')} />
           </Suspense>
-        ) : <Planned key={domainId} domain={domain} onBack={() => setDomainId('concrete')} />
+        ) : <Planned key={domainId} domain={domain} onBack={() => navigate('concrete')} />
       ) : (
       <>
       <section className="intro">
@@ -240,8 +298,8 @@ export default function App() {
           Say how strong the concrete must be. The app proposes new mixes predicted to reach that
           strength and ranks them by embodied CO<sub>2</sub>. For civil and materials engineering
           researchers choosing which trial mixes to cast, when every lab test means waiting 28 days
-          for the concrete to cure. Only concrete mixes are generated; every other material on the page is
-          an existing one, shown for comparison.
+          for the concrete to cure. This page generates concrete mixes. Alloys and solid electrolytes have
+          their own generators in the menu; the other materials on this page are existing ones, shown for comparison.
         </p>
       </section>
 
@@ -292,7 +350,7 @@ export default function App() {
             </button>
           ))}
         </div>
-        <Requirements req={req} setReq={setReq} field={field} onPreset={pickField} />
+        <Requirements req={req} setReq={setReq} field={field.id} onPreset={pickField} />
         <div className="options">
           <label><input type="checkbox" checked={allowSlag} onChange={(e) => setAllowSlag(e.target.checked)} /> Blast furnace slag available</label>
           <label><input type="checkbox" checked={allowFlyAsh} onChange={(e) => setAllowFlyAsh(e.target.checked)} /> Fly ash available</label>

@@ -31,3 +31,5 @@
   .drawer { animation: none; }
   .bars i { transition: none; }
 }
+.crumb .purpose { color: var(--muted); font-weight: 400; }
+.drawer-sub { margin: 0 0 8px; padding: 0 12px; font-size: 0.8rem; color: var(--muted); }
