@@ -10,6 +10,7 @@ import Planned from './components/Planned.jsx'
 import NeuralNet from './components/NeuralNet.jsx'
 import Formula from './components/Formula.jsx'
 import Evidence from './components/Evidence.jsx'
+import CandidateCards from './components/CandidateCards.jsx'
 import RunSummary from './components/RunSummary.jsx'
 import { runAnnouncement } from './lib/runSummaryText.js'
 import { AGES, changedInputs, checkTarget, formToParams, inputsOf, paramsToForm, runLabel } from './lib/concreteForm.js'
@@ -235,6 +236,8 @@ export default function App() {
   // Both files of one list carry the time the list was made, so a lab sheet can be matched to its plan.
   const savePlan = (kind) => downloadExperimentPlan(result, { ingredients: data.spec.ingredients, metrics: data.metrics, fingerprints: data.fingerprints, createdAt: result.createdAt }, kind)
   const bar = result?.cautious ? 'cautious strength estimate' : 'expected strength'
+  const reachCount = result ? result.top.filter((c) => (result.cautious ? c.low : c.strength) >= result.targetMPa).length : 0
+  const unbacked = result ? result.top.filter((c) => !c.supported).length : 0
   // A list keeps the settings it was made with. Whatever the form has changed since is named, for every input and for a strength that is no
   // longer a number too, and the list and its downloads are labelled with the run they belong to.
   const changes = changedInputs(result?.inputs, { target, age, cautious, onlySupported, allowSlag, allowFlyAsh, req })
@@ -369,7 +372,7 @@ export default function App() {
       <RunSummary result={result} summaryRef={summaryRef} announce={announce} label={tag} changes={changes} />
 
       {result && (
-        <>
+        <div className="flow">
           <section className={stage ? 'result' : 'result solo'}>
             {stage && (
               <div className="stagewrap">
@@ -448,7 +451,7 @@ export default function App() {
           </section>
 
           {best && (
-            <section id="candidates">
+            <section id="candidates" className="cand-section">
               <div className="sectionhead">
                 <h2>Generated mixes, ranked</h2>
                 <div className="sectionhead-actions">
@@ -457,6 +460,13 @@ export default function App() {
                   <button type="button" className="quiet" onClick={() => savePlan('json')}>Experiment plan (JSON)</button>
                 </div>
               </div>
+              <ul className="findings" aria-label="What was found">
+                <li className={reachCount > 0 ? '' : 'bad'}>
+                  {reachCount} of the {result.top.length} candidates shown {reachCount === 1 ? 'has a' : 'have a'} {bar} that reaches {result.targetMPa} MPa at {result.ageDays} days.
+                </li>
+                {unbacked > 0 && <li className="bad">{unbacked} of them {unbacked === 1 ? 'is' : 'are'} not backed by nearby lab results: read {unbacked === 1 ? 'it' : 'them'} as experiments worth running.</li>}
+              </ul>
+              <div className="cand-notes">
               <p className="note small">
                 Both files hold this list as proposed experiments: each recipe, what the model predicts for it, the strengths
                 measured for the nearest tested mixes, and empty fields for what your lab finds. The CSV separates columns
@@ -472,7 +482,10 @@ export default function App() {
                 {result.stats.hiddenUnsupported > 0 && ` ${result.stats.hiddenUnsupported} lower-CO₂ mixes are hidden because nearby lab results do not back them.`}{' '}
                 Lowest CO<sub>2</sub> first. Amounts are kg per m³ of concrete. Press 3D on a row to see that mix, or Evidence to see what backs it.
               </p>
-              <div className="tablewrap">
+              </div>
+              <CandidateCards result={result} data={data} evidenceFor={evidenceFor} stageItem={stage?.item}
+                onEvidence={showEvidence} onStage={(i) => show(`row${i}`)} />
+              <div className="tablewrap cand-table">
                 <table className="ranked">
                   <thead>
                     <tr>
@@ -566,7 +579,7 @@ export default function App() {
             </section>
           )}
           <Shortlist data={data} result={result} mixReq={result.req} filters={filters} setFilters={setFilters} />
-        </>
+        </div>
       )}
 
       {/* Training the network is a way to look inside the model, not a step of the design: it follows the results. */}

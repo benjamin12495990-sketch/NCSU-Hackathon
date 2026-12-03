@@ -221,3 +221,9 @@ button.quiet:active:not(:disabled) { transform: scale(0.98); }
 /* A problem with one field, shown beside it (the concrete strength and the corrosion fields). */
 .fieldproblem { display: block; margin: 6px 0 0; padding: 6px 8px; border-radius: 3px; background: var(--err-bg); color: var(--err-ink); font-size: 0.88rem; }
 input[aria-invalid='true'] { border-color: var(--err-ink); }
+
+/* What was found, above the list. */
+.findings { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 6px; }
+.findings li { padding: 8px 10px; border-radius: 4px; background: var(--card); border: 1px solid var(--line); }
+.findings li.bad { background: var(--warn-bg); border-color: transparent; color: var(--warn-ink); font-weight: 600; }
+

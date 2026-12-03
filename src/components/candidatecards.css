@@ -1,0 +1,54 @@
+/* The ranked candidates: the wide table on a laptop, cards on a phone. */
+.cand-cards { display: none; list-style: none; margin: 0; padding: 0; }
+.cand-card { padding: 12px 12px 12px 10px; border: 1px solid var(--line); border-left: 3px solid transparent; border-radius: 4px; background: var(--card); margin-bottom: 10px; overflow-wrap: anywhere; }
+.cand-card.on { border-left-color: var(--accent); background: var(--accent-soft); }
+.cand-head { margin-bottom: 6px; }
+.cand-rank { font-weight: 700; color: var(--accent); }
+.cand-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; margin: 0 0 8px; }
+.cand-nums > div { min-width: 0; }
+.cand-nums dt { font-size: 0.74rem; color: var(--muted); }
+.cand-nums dd { margin: 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.cand-nums dd small { font-size: 0.72rem; font-weight: 400; color: var(--muted); }
+.cand-nums .flag { margin-top: 2px; font-size: 0.7rem; white-space: normal; }
+.cand-nums .label { font-size: 0.72rem; }
+.cand-evid { margin: 0 0 8px; font-size: 0.86rem; }
+.cand-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cand-actions .chip { min-height: 40px; padding: 6px 14px; }
+.cand-recipe { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.cand-recipe dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; margin: 0 0 6px; }
+.cand-recipe dt { font-size: 0.74rem; color: var(--muted); }
+.cand-recipe dd { margin: 0; font-variant-numeric: tabular-nums; }
+.cand-recipe dd small { font-size: 0.72rem; color: var(--muted); }
+
+@media (max-width: 760px) {
+  .cand-cards { display: block; }
+  .cand-table { display: none; }
+}
+
+/* A table whose rows become cards on a phone: each cell names itself. */
+@media (max-width: 760px) {
+  table.stackable thead { display: none; }
+  table.stackable, table.stackable tbody { display: block; }
+  table.stackable tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  table.stackable td { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border: 0; white-space: normal; text-align: right; }
+  table.stackable td::before { content: attr(data-l); color: var(--muted); font-size: 0.78rem; text-align: left; }
+  table.stackable tr.ref { background: var(--accent-soft); }
+}
+
+/* On a phone the candidates come before the 3D stage, so the decision and its evidence are the first thing under the summary. */
+@media (max-width: 760px) {
+  .flow { display: flex; flex-direction: column; }
+  .flow > * { order: 3; min-width: 0; }
+  .flow > #candidates { order: 1; }
+  .flow > .result { order: 2; }
+  .chem { white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* ...and inside that section the explanations come after the cards, not before them. */
+@media (max-width: 760px) {
+  .cand-section { display: flex; flex-direction: column; }
+  .cand-section > * { order: 4; min-width: 0; }
+  .cand-section > .sectionhead { order: 1; }
+  .cand-section > .findings { order: 2; }
+  .cand-section > .cand-cards { order: 3; }
+}

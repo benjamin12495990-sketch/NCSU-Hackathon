@@ -14,3 +14,5 @@
 .runtag { margin: 8px 0 0; color: var(--muted); font-size: 0.88rem; }
 .runtag.stale { padding: 6px 8px; border-radius: 3px; background: var(--warn-bg); color: var(--warn-ink); }
 .sectionhead-actions .runtag { margin: 0 8px 0 0; align-self: center; }
+@media (max-width: 400px) { .runstats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; } .runstats dd { font-size: 1.2rem; } }
+.linklike { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }

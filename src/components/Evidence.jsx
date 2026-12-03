@@ -18,7 +18,7 @@ export default function Evidence({ c, rank, result, data }) {
 
       <h3>The three nearest tested mixes</h3>
       <div className="tablewrap">
-        <table className="compact">
+        <table className="compact stackable">
           <thead>
             <tr>
               <th className="num">Distance</th>
@@ -31,21 +31,21 @@ export default function Evidence({ c, rank, result, data }) {
           </thead>
           <tbody>
             <tr className="ref">
-              <td className="num">–</td>
-              <td>This candidate</td>
-              {c.mix.map((v, k) => <td key={k} className="num">{v}</td>)}
-              <td className="num">{result.ageDays}</td>
-              <td className="num">not tested</td>
-              <td>–</td>
+              <td className="num" data-l="Distance">–</td>
+              <td data-l="Mix">This candidate</td>
+              {c.mix.map((v, k) => <td key={k} className="num" data-l={names[k]}>{v}</td>)}
+              <td className="num" data-l="Tested at (days)">{result.ageDays}</td>
+              <td className="num" data-l="Measured (MPa)">not tested</td>
+              <td data-l={`Reached ${result.targetMPa} MPa?`}>–</td>
             </tr>
             {ev.neighbours.map((n, i) => (
               <tr key={i}>
-                <td className="num">{n.distance.toFixed(2)}</td>
-                <td>{n.close ? 'yes' : 'no'}</td>
-                {n.mix.map((v, k) => <td key={k} className="num">{v}</td>)}
-                <td className="num">{n.age}</td>
-                <td className="num">{n.strength.toFixed(1)}</td>
-                <td>{n.reached ? 'yes' : 'no'}</td>
+                <td className="num" data-l="Distance">{n.distance.toFixed(2)}</td>
+                <td data-l="Close?">{n.close ? 'yes' : 'no'}</td>
+                {n.mix.map((v, k) => <td key={k} className="num" data-l={names[k]}>{v}</td>)}
+                <td className="num" data-l="Tested at (days)">{n.age}</td>
+                <td className="num" data-l="Measured (MPa)">{n.strength.toFixed(1)}</td>
+                <td data-l={`Reached ${result.targetMPa} MPa?`}>{n.reached ? 'yes' : 'no'}</td>
               </tr>
             ))}
           </tbody>

@@ -47,7 +47,9 @@ export default function RunSummary({ result, summaryRef, announce, label, change
             </div>
           </dl>
           <p className="note small">
-            <a href="#candidates">{result.top.length} new {result.top.length === 1 ? 'candidate' : 'candidates'}</a> below, lowest CO<sub>2</sub> first. {result.stats.meetTarget.toLocaleString()} of the mixes
+            <button type="button" className="linklike" onClick={() => document.getElementById('candidates')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+              {result.top.length} new {result.top.length === 1 ? 'candidate' : 'candidates'}
+            </button> below, lowest CO<sub>2</sub> first. {result.stats.meetTarget.toLocaleString()} of the mixes
             made reach the target on the {bar}; none has been tested.
           </p>
         </>

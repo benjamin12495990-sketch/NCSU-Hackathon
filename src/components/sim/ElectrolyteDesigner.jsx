@@ -877,6 +877,17 @@ export default function ElectrolyteDesigner({ tasks = [] }) {
 
           <section className="card fam-section">
             <h2>New compositions, ranked by the cautious lower estimate</h2>
+            {gen.cands.length > 0 && (
+              <ul className="findings" aria-label="What was found">
+                <li className={view.nCautious > 0 ? '' : 'bad'}>
+                  {view.nCautious === 0
+                    ? `None of the ${gen.cands.length.toLocaleString()} new compositions has a cautious lower estimate that reaches your target.`
+                    : `${view.nCautious.toLocaleString()} of the ${gen.cands.length.toLocaleString()} new compositions ${verb(view.nCautious, 'has', 'have')} a cautious lower estimate that reaches your target.`}
+                  {' '}{view.nExpected.toLocaleString()} {verb(view.nExpected, 'reaches', 'reach')} it on the expected value alone
+                  {view.nCautious === 0 ? ': read the list as directions to explore, not as compositions expected to work.' : '.'}
+                </li>
+              </ul>
+            )}
             <p className="note">
               {gen.cands.length.toLocaleString()} new {verb(gen.cands.length, 'composition was', 'compositions were')} made in your browser from {seedsText(gen.seeds.length, gen.ask.seedCount)}
               {' '}matching your choices, by trying every nudge: {gen.stats.moves.toLocaleString()} by a move and {gen.stats.swaps.toLocaleString()} by a swap.
