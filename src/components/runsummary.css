@@ -1,0 +1,13 @@
+.runsummary { margin-top: 18px; padding: 16px 18px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px; background: var(--card); scroll-margin-top: 68px; }
+.runsummary:focus { outline: none; }
+.runsummary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.runsummary h2 { margin: 0 0 10px; font-size: 1.25rem; }
+.runstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8em, 1fr)); gap: 12px 18px; margin: 0 0 8px; }
+.runstats > div { min-width: 0; }
+.runstats dt { margin: 0; color: var(--muted); font-size: 0.85rem; }
+.runstats dd { margin: 2px 0 2px; font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.runstats dd small { font-size: 0.85rem; font-weight: 400; color: var(--muted); }
+.runsummary .note { margin: 6px 0 0; }
+.runsummary .label { font-size: 0.82rem; }
+#candidates { scroll-margin-top: 68px; }
+@media (max-width: 600px) { .runstats dd { font-size: 1.35rem; } .runsummary { padding: 14px; } }

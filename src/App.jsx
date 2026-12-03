@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { loadModel } from './lib/loadModel.js'
 import { design } from './lib/design.js'
 import { concreteLimits } from './lib/exposure.js'
@@ -10,6 +10,8 @@ import Planned from './components/Planned.jsx'
 import NeuralNet from './components/NeuralNet.jsx'
 import Formula from './components/Formula.jsx'
 import Evidence from './components/Evidence.jsx'
+import RunSummary from './components/RunSummary.jsx'
+import { runAnnouncement } from './lib/runSummaryText.js'
 import DomainMenu from './components/DomainMenu.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import { DOMAINS } from './lib/domains.js'
@@ -82,10 +84,22 @@ export default function App() {
   const [field, setField] = useState('general')
   const [objective, setObjective] = useState('co2')
   const [domainId, setDomainId] = useState('concrete') // which family of materials is shown
+  const [runCount, setRunCount] = useState(0) // counts finished runs: each one moves the viewer to the summary under the form
+  const [announce, setAnnounce] = useState('') // what a screen reader is told when a run finishes
+  const summaryRef = useRef(null)
 
   useEffect(() => {
     loadModel().then(setData, (e) => setLoadError(e.message))
   }, [])
+
+  // A finished run moves the viewer to its summary: scrolled into view, focused (so keyboard users continue from it), and announced.
+  useEffect(() => {
+    if (!runCount || !summaryRef.current) return
+    setAnnounce(runAnnouncement(result))
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    summaryRef.current.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+    summaryRef.current.focus({ preventScroll: true })
+  }, [runCount]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const parseTarget = (targetText) => {
     // Accept plain decimals only ("35", "35.5", "35,5", "35 MPa"); reject forms
@@ -119,6 +133,7 @@ export default function App() {
       })
       setEvidenceFor(0)
       setError('')
+      setRunCount((n) => n + 1)
     } catch (e) {
       setResult(null)
       setError(`Something went wrong while designing mixes: ${e.message}`)
@@ -146,6 +161,7 @@ export default function App() {
       setResult({ ...json, allowSlag, allowFlyAsh, source: 'server', createdAt: new Date().toISOString() })
       setEvidenceFor(0)
       setError('')
+      setRunCount((n) => n + 1)
     } catch (e) {
       setResult(null)
       setError(`Something went wrong pinging the server for mixes: ${e.message}`)
@@ -280,7 +296,7 @@ export default function App() {
       {loadError && <p className="error" role="alert">The model files did not load: {loadError}</p>}
       {error && <p className="error" role="alert">{error}</p>}
 
-      <NeuralNet data={data} result={result} />
+      <RunSummary result={result} summaryRef={summaryRef} announce={announce} />
 
       {result && (
         <>
@@ -368,7 +384,7 @@ export default function App() {
           </section>
 
           {best && (
-            <section>
+            <section id="candidates">
               <div className="sectionhead">
                 <h2>Generated mixes, ranked</h2>
                 <div className="sectionhead-actions">
@@ -487,6 +503,9 @@ export default function App() {
           <Shortlist data={data} result={{ ...result, objective, shortlist: rankMaterials(data.materialFile.materials, result.req, result.asked, objective) }} />
         </>
       )}
+
+      {/* Training the network is a way to look inside the model, not a step of the design: it follows the results. */}
+      <NeuralNet data={data} result={result} />
 
       <section className="caveat">
         <h2>How this can be wrong</h2>
