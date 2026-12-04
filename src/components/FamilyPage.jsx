@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFamilyTrainer, familyMetrics } from '../lib/nnFamily.js'
 import AlloyGenerator from './AlloyGenerator.jsx'
+import InsulatorGenerator from './InsulatorGenerator.jsx'
 import FamilyPipeline from './sim/FamilyPipeline.jsx'
 import EvidenceNotes from './sim/EvidenceNotes.jsx'
 import { FAMILY_MISSING, familyProvenance, heldoutRowKind, heldoutRowStatements, insulatorStatements } from '../lib/evidence/family.js'
@@ -173,8 +174,8 @@ function HeldoutRanking({ fam, heldout, predictions, provenance }) {
       <h2>Rank compounds the network never trained on</h2>
       <span className="flag low">EXISTING compounds, held out from training (not new materials)</span>
       <p className="note">
-        This model cannot invent new compounds tonight. Instead it ranks the {heldout.length} real compounds that were
-        held out of training, by the lower edge of its 90% range ({`prediction ÷ ${(10 ** q).toFixed(2)}`}). Choose
+        These are not new compounds (for those, use Design new compounds at the top of the page). This ranks the {heldout.length} real
+        compounds that were held out of training, by the lower edge of its 90% range ({`prediction ÷ ${(10 ** q).toFixed(2)}`}). Choose
         the threshold first; the calculated values are shown only after you press Reveal.
       </p>
       <div className="reqs fam-reqs">
@@ -381,9 +382,10 @@ export default function FamilyPage({ family, onBack }) {
         </dl>
       </section>
 
-      {/* The alloy page designs first (like the concrete page): the generator comes straight after the header; pressing it trains the
-          network below if needed, so the training curve fills while it runs. */}
+      {/* The alloy and insulator pages design first (like the concrete page): the generator comes straight after the header; pressing it
+          trains the network below if needed, so the training curve fills while it runs. */}
       {family === 'materials' && <AlloyGenerator fam={fam} nnData={nnData} net={net} band={band} status={status} whenTrained={whenTrained} folds={FOLDS} liveMae={live?.mae} info={info} />}
+      {family === 'insulators' && <InsulatorGenerator fam={fam} nnData={nnData} net={net} status={status} whenTrained={whenTrained} liveMae={live?.mae} />}
 
       <section className="nn" id={`train-${family}`}>
         <h2>Train the network yourself</h2>

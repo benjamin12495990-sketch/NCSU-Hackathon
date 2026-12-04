@@ -174,6 +174,30 @@ Leaving the page while it trains cancels the pending generate.
 **Do not say** that any candidate was made, tested or measured, or that it is harder or better than
 a tested alloy.
 
+### Optional beat: design new insulator compounds (about 40 s)
+
+**Do:** with **Presentation** on, open **Insulators (dielectric constant)**; **Design new compounds** is the first
+section. Leave the goal at High dielectric constant, target 10, parent band gap 3 eV, toxic elements left out.
+Press **Design new compounds** (it trains the network first, about 6 s). The card shows the candidate formula
+with the swapped-in element underlined, the estimate and its 90% range, the parent compound it came from
+(calculated), and compounds of the same crystal type from the data.
+
+> It takes compounds that were calculated, swaps one element for a chemical cousin that carries the same
+> charge, keeps the crystal, and estimates the new value from the parent's value and the change the
+> network predicts.
+
+**Point at "How far to trust it".** Materials Project had already calculated about 250 of the compounds this
+designer proposes (never used for training). On those, the estimate was about as good as copying the
+parent's value (both a median factor of about 1.19), and the network got the direction of the change
+right only a little more often than the rule "a heavier element raises it".
+
+> So here the network adds little beyond the parent compound, and the page says so. What the designer
+> adds is new formulas that keep a known crystal, with an honest range taken from that check.
+
+**Do not say** that a candidate is new to science (it may be known elsewhere, in another structure), stable,
+or an insulator (its band gap is not predicted), or that any value was measured: every value is a DFT
+calculation or an estimate of one.
+
 ## Questions you will get
 
 **Can I pour one of these?** No. They are predictions. Nearest tested neighbours agree, but the

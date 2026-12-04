@@ -1,0 +1,16 @@
+/* InsulatorGenerator.jsx. It reuses .runsummary/.runstats (runsummary.css), .story and .alloy-formula (alloyresult.css) and the form
+   rows of index.css; only the differences are here. */
+.ig-formula .ig-el { display: inline-block; white-space: nowrap; margin-right: 0.08em; }
+.alloy-formula.ig-formula > span.ig-swap { border-bottom-color: var(--accent); } /* beats the transparent border of .alloy-formula > span */
+.ig-why { margin-top: 12px; }
+.ig-why p { margin: 0 0 8px; font-size: 0.92rem; line-height: 1.45; }
+.ig-rel { margin: 0 0 10px; padding-left: 1.2em; font-size: 0.9rem; }
+.ig-rel li { margin: 2px 0; }
+.ig-rel .label { margin-left: 4px; }
+.ig-rel-head { font-weight: 600; }
+.ig-caveat, .ig-next { padding: 8px 10px; border-left: 3px solid var(--line); background: var(--bg); border-radius: 0 4px 4px 0; }
+.ig-check { margin: 16px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; }
+.ig-check h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.ig-check p { margin: 0 0 8px; font-size: 0.92rem; line-height: 1.45; }
+.ig-verdict { font-weight: 600; }
+[data-mode='present'] .ig-check p, [data-mode='present'] .ig-why p { font-size: 1.05rem; }
