@@ -270,3 +270,16 @@ Reload the page. If a number still differs, check: strength 25, age 28 days, **W
 building?** on General, and all four checkboxes ticked ("Cautious" and "Only mixes backed by
 nearby lab results" in particular). The browser path is seeded, so the same inputs give the same
 numbers every time.
+
+### Optional beat: design copolymers (about 30 s)
+
+**Do:** open **Polymers (glass transition)**; **Design copolymers** is the first section. Leave the target at near 330 K and
+the pairs at Copolymer monomers. Press **Design copolymers**. The card shows the pair and ratio with drawings of both
+repeat units, the prediction and its range, a chart of the network's curve across every ratio with the measured rows of the
+pair, and the nearest measured copolymers.
+
+> These are ratios nobody measured, mostly new ratios of pairs someone did measure: all the measured copolymers in this
+> data pair just 14 monomers. On held-out copolymers the network is about as good as the plain Fox equation (7.0 against
+> 7.5 K), and the page says so; the measured rows of the same pair are the real evidence.
+
+**Do not say** that the two monomers will copolymerise, or that any candidate was made or measured.

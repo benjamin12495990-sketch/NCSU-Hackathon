@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFamilyTrainer, familyMetrics } from '../lib/nnFamily.js'
 import AlloyGenerator from './AlloyGenerator.jsx'
 import InsulatorGenerator from './InsulatorGenerator.jsx'
+import PolymerGenerator from './PolymerGenerator.jsx'
 import FamilyPipeline from './sim/FamilyPipeline.jsx'
 import EvidenceNotes from './sim/EvidenceNotes.jsx'
 import { FAMILY_MISSING, familyProvenance, heldoutRowKind, heldoutRowStatements, insulatorStatements } from '../lib/evidence/family.js'
@@ -382,10 +383,11 @@ export default function FamilyPage({ family, onBack }) {
         </dl>
       </section>
 
-      {/* The alloy and insulator pages design first (like the concrete page): the generator comes straight after the header; pressing it
+      {/* The alloy, insulator and polymer pages design first (like the concrete page): the generator comes straight after the header; pressing it
           trains the network below if needed, so the training curve fills while it runs. */}
       {family === 'materials' && <AlloyGenerator fam={fam} nnData={nnData} net={net} band={band} status={status} whenTrained={whenTrained} folds={FOLDS} liveMae={live?.mae} info={info} />}
       {family === 'insulators' && <InsulatorGenerator fam={fam} nnData={nnData} net={net} status={status} whenTrained={whenTrained} liveMae={live?.mae} />}
+      {family === 'polymers' && <PolymerGenerator fam={fam} nnData={nnData} net={net} band={band} status={status} whenTrained={whenTrained} folds={FOLDS} />}
 
       <section className="nn" id={`train-${family}`}>
         <h2>Train the network yourself</h2>
