@@ -1,0 +1,54 @@
+/* PolymerGenerator.jsx and PolymerResult.jsx: the copolymer designer on the polymer page. The card reuses .runsummary, .runstats
+   (runsummary.css) and .story, .alloy-formula, .compbar (alloyresult.css); only the differences are here. Only existing colour
+   variables are used (the drawings and the chart take the current text colour), so both themes work. */
+.poly-gen .poly-target { display: grid; grid-template-columns: minmax(7em, auto) minmax(0, 1fr); gap: 10px; align-items: center; }
+.poly-gen .poly-target select { width: auto; min-width: 0; }
+.poly-caveat { margin: 16px 0 0; padding: 12px 16px; }
+.poly-caveat h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.poly-caveat li { margin-bottom: 4px; font-size: 0.92rem; }
+.lab-rules h3 { margin: 16px 0 6px; font-size: 0.95rem; }
+.poly-rules { margin: 0; padding-left: 22px; font-size: 0.9rem; line-height: 1.45; max-width: 100ch; }
+.poly-rules li { margin-bottom: 6px; }
+.poly-flagtext { color: var(--warn-ink); }
+
+.poly-result h4 { margin: 16px 0 6px; font-size: 1rem; }
+.poly-flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.poly-flags .flag { white-space: normal; font-weight: 600; }
+.poly-interval { margin: 4px 0 12px; max-width: 100ch; }
+.poly-pair { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 18px; align-items: start; margin: 8px 0 6px; }
+.poly-mols { display: flex; flex-wrap: wrap; gap: 12px; align-content: start; }
+.poly-mols > .fine { flex-basis: 100%; }
+.poly-mol { flex: 1 1 140px; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink);
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+.poly-mol svg { display: block; width: 100%; height: auto; max-width: calc(var(--draw-w) * 1.25); max-height: 190px; }
+.poly-mol svg text { font-family: sans-serif; }
+.poly-mol figcaption { margin-top: 6px; font-size: 0.88rem; text-align: center; }
+.poly-mol figcaption .label { font-size: 0.8rem; }
+.poly-chart { margin: 0; min-width: 0; }
+.poly-chart svg { display: block; width: 100%; height: auto; }
+.poly-chart svg text { font-size: 11px; fill: var(--muted); }
+.poly-chart .grid { stroke: var(--line); }
+.poly-chart figcaption { margin-top: 4px; font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
+.poly-band { fill: var(--accent-soft); stroke: none; }
+.poly-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; }
+.poly-fox { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.poly-target-line { stroke: var(--warn-ink); stroke-width: 1.3; stroke-dasharray: 2 4; }
+.poly-chart svg .poly-target-text { fill: var(--warn-ink); }
+.poly-chart svg .poly-out { fill: var(--muted); font-size: 13px; }
+.poly-homo { fill: var(--card); stroke: var(--ink); stroke-width: 1.5; }
+.poly-meas { fill: var(--ink); stroke: var(--card); stroke-width: 1; }
+.poly-meas.held { fill: var(--card); stroke: var(--ink); stroke-width: 1.5; }
+.poly-cand { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.poly-cand-dot { fill: var(--accent); }
+.poly-evline, .poly-next { margin: 0 0 8px; font-size: 0.92rem; line-height: 1.5; max-width: 100ch; }
+.poly-evidence td { white-space: normal; }
+.poly-evidence caption { caption-side: top; padding: 6px 8px; text-align: left; font-size: 0.82rem; color: var(--muted); }
+.poly-homolist { margin: 10px 0 6px; padding-left: 20px; font-size: 0.9rem; }
+.poly-homolist li { margin-bottom: 4px; overflow-wrap: anywhere; }
+.poly-formula { overflow-wrap: anywhere; }
+@media (max-width: 860px) { .poly-pair { grid-template-columns: minmax(0, 1fr); } }
+/* On a phone the chart is about half its drawn width, so its text is drawn larger to stay readable. */
+@media (max-width: 600px) { .poly-chart svg text { font-size: 19px; } .poly-chart svg .poly-out { font-size: 20px; } }
+
+/* Presentation mode (src/lib/mode.js): the same content, the drawings larger. */
+[data-mode='present'] .poly-mol svg { max-width: calc(var(--draw-w) * 1.8); max-height: 240px; }
