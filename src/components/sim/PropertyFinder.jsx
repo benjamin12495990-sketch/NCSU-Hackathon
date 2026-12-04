@@ -814,7 +814,7 @@ function Finder({ task, data, prep, rehearsal }) {
       )}
 
       {grid && A && (
-        <section className="card fam-section pf" aria-label={`${title}: the same target with every model and setting`}>
+        <section className="card fam-section pf lab-detail" aria-label={`${title}: the same target with every model and setting`}>
           <h2>The same target with every model and setting</h2>
           <p className="note">
             How many rows each of the three models would pick for {dirWord(A.dir)} {targetText(A)}, judged at the cautious edge and on the prediction

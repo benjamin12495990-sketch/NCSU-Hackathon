@@ -233,3 +233,10 @@ input[aria-invalid='true'] { border-color: var(--err-ink); }
 [data-mode='present'] .lab-detail { display: none; }
 .modefold { margin: 10px 0; }
 .modefold > summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+/* Presentation mode, page-wide: a banner says it is on, the text and the 3D views are larger, and the pipeline's model-test tables
+   (.pr) and the data-detail list in a family page's header are hidden with the other .lab-detail blocks. Caveat sections stay. */
+.present-banner { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px; background: var(--card); font-size: 0.92rem; }
+[data-mode='present'] main { font-size: 1.07rem; }
+[data-mode='present'] .pr, [data-mode='present'] .fam-head .plan { display: none; }
+[data-mode='present'] .canvas { height: 520px; }
+@media (max-width: 860px) { [data-mode='present'] .canvas { height: 360px; } }

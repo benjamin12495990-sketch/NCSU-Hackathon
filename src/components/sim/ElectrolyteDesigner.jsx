@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadPipeline, predictTrees, fmt } from '../../lib/pipeline.js'
 import { MISSING, newEvidence, measuredEvidence, provenance } from '../../lib/evidence/electrolytes.js'
 import EvidenceNotes from './EvidenceNotes.jsx'
+import ElectrolyteStructure from './ElectrolyteStructure.jsx'
 import './ElectrolyteDesigner.css'
 
 // Solid-electrolyte designer (see README.md in this folder). The visitor names the room-temperature ionic conductivity a lithium
@@ -157,6 +158,8 @@ function prepare(model) {
   for (const c of checks) checkWorst = Math.max(checkWorst, Math.abs(predictTrees(model, vectorOf(elIndex, elements.length, c.fractions ?? {})) - c.pred))
   return {
     elements, elIndex, elSet: new Set(elements), uniq, byKey: new Map(uniq.map((g) => [g.key, g])), allY, nScored, nInside, hwFromMisses,
+    // For the 3D view's stand-in when a composition has no structure file (ElectrolyteStructure.jsx).
+    structurePool: uniq.map((g) => ({ f: g.f, ids: g.ids, name: g.spellings[0] })),
     leaky, respelled, leakyRows: leaky.reduce((n, g) => n + g.split.size, 0),
     minY: allY[0], maxY: allY[allY.length - 1], chemCounts, nChecks: checks.length, checkWorst,
   }
@@ -548,6 +551,7 @@ function Detail({ item, model, prep, hw, target }) {
               {legend('Band and accent line: the out-of-fold prediction with its 90% range. Taller plain line: the measured value.', true)}
             </>
           )}
+          <ElectrolyteStructure ids={u.ids} f={u.f} pool={prep.structurePool} />
           {u.rows.length > 1 && (
             <>
               <h3>Its {u.rows.length} measurements</h3>
@@ -606,6 +610,7 @@ function Detail({ item, model, prep, hw, target }) {
         </div>
         <RangeStrip prep={prep} center={c.pred} hw={hw} target={target} near={c.near.slice(0, 3)} />
         {legend('Band: the 90% range of the prediction. Accent line: the expected value.', false)}
+        <ElectrolyteStructure ids={s.ids} how={c.how} candidateKey={c.key} formula={c.parts.map(([e, n]) => `${e}${n}`).join('')} f={s.f} pool={prep.structurePool} />
         <h3>Atoms per formula (same total as the starting formula)</h3>
         <div className="sim-scroll">
           <table className="sim-table">
@@ -795,7 +800,7 @@ export default function ElectrolyteDesigner({ tasks = [] }) {
             </div>
           </div>
           <div className="ed-actions">
-            <button type="submit">Propose compositions</button>
+            <button type="submit">Design new compositions</button>
           </div>
           <div className="examples">
             <span>Try:</span>
@@ -829,7 +834,7 @@ export default function ElectrolyteDesigner({ tasks = [] }) {
                 Chemistry: {(CHEM.find((c) => c.id === gen.ask.chem)?.label ?? gen.ask.chem).toLowerCase()}. Left out: {gen.ask.avoid.join(', ') || 'none'}.
                 {' '}Starting from {seedsText(gen.seeds.length, gen.ask.seedCount)} matching these choices.
               </p>
-              {formChanged && <p className="flag low ed-stale">The form above has changed since. Press Propose compositions to update these results.</p>}
+              {formChanged && <p className="flag low ed-stale">The form above has changed since. Press Design new compositions to update these results.</p>}
               <div className="picks">
                 <button type="button" className="pick" disabled={!bestNew} aria-pressed={!!bestNew && isSel('new', bestNew.key)}
                   onClick={() => bestNew && show({ kind: 'new', key: bestNew.key })}>
@@ -1012,7 +1017,7 @@ export default function ElectrolyteDesigner({ tasks = [] }) {
             </dl>
           </section>
 
-          <section className="card fam-section">
+          <section className="card fam-section lab-detail">
             <h2>The measured starting compositions</h2>
             <p className="note">
               Measured values from the data, beside the model&apos;s out-of-fold prediction for each (made by trees that never trained on that

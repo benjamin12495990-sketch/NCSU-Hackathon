@@ -239,7 +239,7 @@ function HeldoutRow({ fam, nnData, predictions, provenance, missing }) {
   const show = displayFor(fam)
   const T = nnData.test
   return (
-    <section className="card fam-section">
+    <section className="card fam-section lab-detail">
       <h2>Look at one held-out row</h2>
       <p className="note">
         The network you trained never saw these {T.y.length} rows ({fam.data.splitRule}). Pick one to see its value in the data beside
@@ -387,7 +387,7 @@ export default function FamilyPage({ family, onBack }) {
 
       <section className="nn" id={`train-${family}`}>
         <h2>Train the network yourself</h2>
-        <p className="note">
+        <p className="note lab-detail">
           Press the button and a small neural network starts from random numbers and learns from the {fam.data.train} training
           rows, here in your browser (seed {opts.seed}, layers {[nnData.features.length, ...opts.hidden, 1].join(', ')}, {opts.epochs} passes).
           Nothing pre-trained is downloaded. The curve is its error on the {fam.data.test} held-out rows, which it never trains on.
@@ -416,7 +416,7 @@ export default function FamilyPage({ family, onBack }) {
         {info && <p className="note small">Trained in {info.seconds.toFixed(1)} s in this browser, {info.weights.toLocaleString()} weights.</p>}
       </section>
 
-      <section className="card fam-section">
+      <section className="card fam-section lab-detail">
         <h2>How good is it?</h2>
         <div className="tablewrap">
           <table>
@@ -450,7 +450,7 @@ export default function FamilyPage({ family, onBack }) {
         )}
       </section>
 
-      <section className="card fam-section">
+      <section className="card fam-section lab-detail">
         <h2>90% interval</h2>
         <p className="big">{show.width(fam.interval.q)}</p>
         <p className="note">
@@ -463,7 +463,7 @@ export default function FamilyPage({ family, onBack }) {
       </section>
 
       {fam.sweep && (
-        <section className="card fam-section">
+        <section className="card fam-section lab-detail">
           <h2>Sweep test: {fam.sweep.title}</h2>
           <XYChart xLabel={fam.sweep.xLabel} yLabel={`Predicted ${fam.unit}`} band={band ? band.q : 0}
             lines={[
@@ -481,7 +481,7 @@ export default function FamilyPage({ family, onBack }) {
       )}
 
       {fam.compositionSweep && (
-        <section className="card fam-section">
+        <section className="card fam-section lab-detail">
           <h2>Sweep test: composition</h2>
           <p className="note">
             From the results file: across {fam.compositionSweep.systems} held-out copolymer systems, moving the composition from one
@@ -494,7 +494,7 @@ export default function FamilyPage({ family, onBack }) {
       )}
 
       {fam.bandGap && (
-        <section className="card fam-section">
+        <section className="card fam-section lab-detail">
           <h2>Trend check: band gap</h2>
           <p className="note">
             Predictions fall as calculated band gap rises (Spearman {fam.bandGap.networkSpearman.toFixed(2)}; the calculated values

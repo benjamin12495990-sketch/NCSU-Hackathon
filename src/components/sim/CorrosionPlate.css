@@ -1,0 +1,14 @@
+/* CorrosionPlate.jsx. The canvas, legend and caption reuse .canvas, .legend, .dot and .fine from src/index.css. */
+.cp { margin: 14px 0 4px; --cp-metal: #8f99a6; --cp-risk: #d55e00; }
+:root[data-theme='dark'] .cp { --cp-metal: #a9b3bf; --cp-risk: #e69f00; }
+.cp h3 { margin: 0 0 8px; }
+.cp-inputs { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 8px; }
+.cp-inputs label { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.cp-inputs input { width: 5.5em; }
+.cp-canvas { height: 300px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
+.cp-mount { position: absolute; inset: 0; }
+.cp-msg { position: relative; margin: 0; padding: 0 18px; text-align: center; }
+.cp-legend .cp-metal { background: var(--cp-metal); }
+.cp-legend .cp-risk { background: var(--cp-risk); }
+.cp-legend .cp-line { background: transparent; border: 1px solid var(--muted); }
+[data-mode='present'] .cp-canvas { height: 440px; }

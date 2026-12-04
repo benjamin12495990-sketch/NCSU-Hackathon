@@ -3,6 +3,7 @@ import { loadPipeline, fmt } from '../../lib/pipeline.js'
 import { validModel, prepare, predictAll, rank, judge, orderRecords, MEASURED_SLACK } from './corrosionInputs.js'
 import { MISSING, corrosionEvidence, provenance } from '../../lib/evidence/corrosion.js'
 import EvidenceNotes from './EvidenceNotes.jsx'
+import CorrosionPlate from './CorrosionPlate.jsx'
 import './CorrosionDesigner.css'
 
 // Corrosion designer (see README.md in this folder). The visitor names what the part will be exposed to (the environment, and
@@ -328,6 +329,7 @@ function Detail({ item, total, model, prep, env, ask, hw, limit, limitText, extr
             <span className="label">90% range from {rate(row.pred - hw)} mm/yr</span>
           </div>
         </div>
+        <CorrosionPlate predLog={row.pred} hw={hw} name={rowName(row, mat)} extrapolated={!!extra} />
         <p className="cd-flags"><LimitFlag j={j} extra={extra} /> <MeasuredFlag j={j} extra={extra} /></p>
         <Strip env={env} row={row} hw={hw} limit={limit} limitText={limitText} />
         <p className="fine">

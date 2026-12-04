@@ -17,6 +17,7 @@ import { AGES, changedInputs, checkTarget, formToParams, inputsOf, paramsToForm,
 import DomainMenu from './components/DomainMenu.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import ModeToggle from './components/ModeToggle.jsx'
+import { useMode } from './lib/mode.js'
 import { DOMAINS } from './lib/domains.js'
 import { initialDomain, parseRoute, writeRoute } from './lib/route.js'
 import { rememberControls } from './lib/controlMemory.js'
@@ -142,6 +143,7 @@ export default function App() {
   }, [domainId])
   // The other tools keep what their controls held across a refresh (the concrete page keeps its inputs in the address instead).
   const mainRef = useRef(null)
+  const mode = useMode()
   useEffect(() => {
     if (domainId === 'concrete' || !mainRef.current) return undefined
     return rememberControls(DOMAINS.find((d) => d.id === domainId).slug, mainRef.current)
@@ -289,6 +291,12 @@ export default function App() {
       <ThemeToggle />
     </DomainMenu>
     <main ref={mainRef}>
+      {mode === 'present' && (
+        <p className="present-banner" role="status">
+          <strong>Presentation view.</strong> The same predictions, ranges and warnings as the lab view; method notes, model-test tables and
+          data details are folded away. Switch Presentation off to see them.
+        </p>
+      )}
       {domainId !== 'concrete' ? (
         FamilyView ? (
           <Suspense fallback={<section className="card"><p className="note">Loading…</p></section>}>
@@ -642,7 +650,7 @@ export default function App() {
       </section>
 
       {data && (
-        <section>
+        <section className="lab-detail">
           <h2>Where the CO<sub>2</sub> numbers come from</h2>
           <p className="note">{data.factorFile.note}</p>
           <div className="tablewrap">
@@ -673,7 +681,7 @@ export default function App() {
       )}
 
       {data && (
-        <section>
+        <section className="lab-detail">
           <h2>Where the chemical formula comes from</h2>
           <p className="note">{data.oxides.note}</p>
           <div className="tablewrap">
