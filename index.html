@@ -12,6 +12,10 @@
       try { theme = localStorage.getItem('theme') } catch (e) {}
       if (theme !== 'dark' && theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
       document.documentElement.dataset.theme = theme
+      // Lab or presentation mode, the same way (src/lib/mode.js). Lab unless presentation was chosen before.
+      var mode = null
+      try { mode = localStorage.getItem('mode') } catch (e) {}
+      document.documentElement.dataset.mode = mode === 'present' ? 'present' : 'lab'
     </script>
   </head>
   <body>

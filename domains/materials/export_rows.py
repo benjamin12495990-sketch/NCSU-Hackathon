@@ -12,6 +12,7 @@ import csv, importlib.util, json, math, os, sys
 from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+MICRO = 'PROPERTY: Microstructure'
 spec = importlib.util.spec_from_file_location('prepare', os.path.join(HERE, 'prepare.py'))
 prep = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(prep)
@@ -31,11 +32,14 @@ def main(csv_path, nn_path, result_path, out_path):
             continue
         frac = prep.parse(r[prep.FORMULA])
         proc = (r[prep.PROC] or '').strip().upper() or 'UNKNOWN'
-        kept.append((frac, proc, hv, ' '.join(r[prep.FORMULA].split())))
+        # The microstructure the paper reported (MPEA "PROPERTY: Microstructure", e.g. FCC, BCC, FCC+BCC, BCC+Laves; '' when not
+        # reported). Shown beside generated candidates as measured evidence; it is not a model input.
+        micro = ' '.join((r.get(MICRO) or '').split())
+        kept.append((frac, proc, hv, ' '.join(r[prep.FORMULA].split()), micro))
 
     el_rows = Counter(el for frac, *_ in kept for el in frac)
     elements = sorted(el for el, c in el_rows.items() if c >= 5)
-    procs = sorted({p for _, p, _, _ in kept})
+    procs = sorted({k[1] for k in kept})
     desc_names = list(prep.descriptors(kept[0][0]).keys())
     features = ['x_' + el for el in elements] + ['x_other'] + ['proc_' + p for p in procs] + desc_names
 
@@ -45,7 +49,7 @@ def main(csv_path, nn_path, result_path, out_path):
 
     # Put the rows in nn_data.json order by matching (group, hv) in turn, without re-splitting.
     pool = {}
-    for i, (frac, proc, hv, raw) in enumerate(kept):
+    for i, (frac, proc, hv, raw, _micro) in enumerate(kept):
         pool.setdefault((prep.norm_formula(frac), hv), []).append(i)
     order = []
     for split in ('train', 'test'):
@@ -61,7 +65,8 @@ def main(csv_path, nn_path, result_path, out_path):
     out = {
         'about': 'Alloy generator inputs, written by domains/materials/export_rows.py from the MPEA dataset '
                  '(Borg et al., Scientific Data 7, 430 (2020)) with the parse/descriptor code of prepare.py. '
-                 'Rows are in nn_data.json order: train rows, then test rows.',
+                 'Rows are in nn_data.json order: train rows, then test rows. micro is the microstructure the paper reported '
+                 '(not a model input; empty when not reported).',
         'features': features,
         'elements': elements,
         'procs': procs,
@@ -76,7 +81,7 @@ def main(csv_path, nn_path, result_path, out_path):
         'q90_rule': res['d_interval90']['rule'] + ', five-network ensemble, from result.json',
         'rows': [
             {'f': kept[i][3], 'frac': dict(kept[i][0]),
-             'proc': kept[i][1], 'hv': kept[i][2], 'g': prep.norm_formula(kept[i][0]), 'split': split}
+             'proc': kept[i][1], 'hv': kept[i][2], 'g': prep.norm_formula(kept[i][0]), 'split': split, 'micro': kept[i][4]}
             for i, split in order
         ],
     }

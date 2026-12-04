@@ -8,3 +8,6 @@
 .themetoggle[aria-checked='true'] .track i { transform: translateX(16px); background: var(--accent); }
 @media (max-width: 520px) { .themelabel { display: none; } }
 @media (prefers-reduced-motion: reduce) { .themetoggle .track, .themetoggle .track i { transition: none; } }
+/* The presentation switch reuses the classes above. On a phone both labels would not fit, so it shows a short one there. */
+.modeshort { display: none; }
+@media (max-width: 520px) { .modeshort { display: inline; font-size: 0.82rem; } .themetoggle { gap: 6px; padding: 0 6px; } }

@@ -243,7 +243,9 @@ function createStage(THREE, OrbitControls, mount, { still, onGrab }) {
 const degrees = (v) => String(Number(v.toFixed(1)))
 const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0] ?? '')
 
-export default function CrystalViewer({ cell, name }) {
+// Optional, for pictures that are not a stored unit cell (the alloy page's block of atoms): `what` names the picture for screen readers,
+// `unit` is what the atom count refers to, `source` replaces the provenance sentence, and showLattice=false hides the cell-edge line.
+export default function CrystalViewer({ cell, name, what: whatProp, unit = 'one cell', source, showLattice = true }) {
   const rootRef = useRef(null)
   const mountRef = useRef(null)
   const stageRef = useRef(null)
@@ -312,7 +314,7 @@ export default function CrystalViewer({ cell, name }) {
       stage.zoomBy(1 / 0.85)
     }
   }
-  const what = name ? `the unit cell of ${name}` : 'the unit cell'
+  const what = whatProp ?? (name ? `the unit cell of ${name}` : 'the unit cell')
   const label = model
     ? `3D model of ${what}: ${model.atoms} ${model.atoms === 1 ? 'atom' : 'atoms'} (${list(model.elements.map((e) => `${e.n} ${e.el}`))}). Drag or use the arrow keys to rotate.`
     : `3D model of ${what}: not available.`
@@ -334,19 +336,19 @@ export default function CrystalViewer({ cell, name }) {
             <button type="button" className="chip cv-zoom" disabled={!live} aria-label="Zoom in" onClick={() => stageRef.current?.zoomBy(0.8)}>+</button>
             <button type="button" className="chip cv-zoom" disabled={!live} aria-label="Zoom out" onClick={() => stageRef.current?.zoomBy(1.25)}>−</button>
           </div>
-          <ul className="legend cv-legend" aria-label="Elements and their number of atoms in one cell">
+          <ul className="legend cv-legend" aria-label={`Elements and their number of atoms in ${unit}`}>
             {model.elements.map((e) => (
               <li key={e.el}><span className="dot" style={{ background: `var(--cv-el-${e.slot + 1})` }} />{e.el} <b>{e.n}</b></li>
             ))}
-            <li className="cv-count">{model.atoms} {model.atoms === 1 ? 'atom' : 'atoms'} in one cell</li>
+            <li className="cv-count">{model.atoms} {model.atoms === 1 ? 'atom' : 'atoms'} in {unit}</li>
           </ul>
-          {summary && (
+          {summary && showLattice && (
             <p className="fine cv-lattice">
               Cell edges a {fmt(summary.a)} Å, b {fmt(summary.b)} Å, c {fmt(summary.c)} Å; angles α {degrees(summary.alpha)}°, β {degrees(summary.beta)}°, γ {degrees(summary.gamma)}°.
             </p>
           )}
           <p className="fine">
-            Atom positions and the cell are to scale, as stored for this crystal in JARVIS-DFT. Sphere sizes are not atomic radii, no bonds are
+            {source ?? 'Atom positions and the cell are to scale, as stored for this crystal in JARVIS-DFT.'} Sphere sizes are not atomic radii, no bonds are
             drawn, and the colours are handed out per crystal from a colour-blind-safe palette, so read them with the legend.
             {model.drawn > model.atoms && ` Atoms on a face, edge or corner of the cell are drawn again on the opposite side (${model.drawn} spheres for ${model.atoms} atoms).`}
             {model.elements.length > 8 && ' This cell has more than eight elements, so some colours repeat.'}

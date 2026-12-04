@@ -381,6 +381,10 @@ export default function FamilyPage({ family, onBack }) {
         </dl>
       </section>
 
+      {/* The alloy page designs first (like the concrete page): the generator comes straight after the header; pressing it trains the
+          network below if needed, so the training curve fills while it runs. */}
+      {family === 'materials' && <AlloyGenerator fam={fam} nnData={nnData} net={net} band={band} status={status} whenTrained={whenTrained} folds={FOLDS} liveMae={live?.mae} info={info} />}
+
       <section className="nn" id={`train-${family}`}>
         <h2>Train the network yourself</h2>
         <p className="note">
@@ -513,7 +517,6 @@ export default function FamilyPage({ family, onBack }) {
         ? <HeldoutRow fam={fam} nnData={nnData} predictions={preds} provenance={provenance} missing={FAMILY_MISSING.polymers} />
         : <section className="card fam-section"><h2>Look at one held-out row</h2><p className="note">Train the network first; the check uses the network you train.</p></section>)}
 
-      {family === 'materials' && <AlloyGenerator fam={fam} nnData={nnData} net={net} band={band} status={status} whenTrained={whenTrained} folds={FOLDS} liveMae={live?.mae} info={info} />}
 
       <section className="caveat">
         <h2>How this can be wrong</h2>

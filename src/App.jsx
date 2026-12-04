@@ -16,6 +16,7 @@ import { runAnnouncement } from './lib/runSummaryText.js'
 import { AGES, changedInputs, checkTarget, formToParams, inputsOf, paramsToForm, runLabel } from './lib/concreteForm.js'
 import DomainMenu from './components/DomainMenu.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
+import ModeToggle from './components/ModeToggle.jsx'
 import { DOMAINS } from './lib/domains.js'
 import { initialDomain, parseRoute, writeRoute } from './lib/route.js'
 import { rememberControls } from './lib/controlMemory.js'
@@ -284,6 +285,7 @@ export default function App() {
   return (
     <>
     <DomainMenu domains={DOMAINS} activeId={domainId} onSelect={navigate}>
+      <ModeToggle />
       <ThemeToggle />
     </DomainMenu>
     <main ref={mainRef}>

@@ -1,0 +1,27 @@
+/* AlloyResult.jsx: the result card of a generated alloy. It reuses .runsummary and .runstats (runsummary.css) and the 3D viewer's
+   classes; only the differences are here. */
+.alloy-result { margin: 18px 0; }
+.alloy-result h3 { margin: 0 0 12px; font-size: 1.2rem; }
+.alloy-result h4 { margin: 0 0 6px; font-size: 1rem; }
+.story { display: grid; grid-template-columns: repeat(auto-fit, minmax(12em, 1fr)); gap: 8px 14px; margin: 0 0 14px; padding: 0; list-style: none; counter-reset: step; }
+.story li { position: relative; padding: 6px 8px 6px 34px; border: 1px solid var(--line); border-radius: 4px; font-size: 0.88rem; line-height: 1.35; counter-increment: step; }
+.story li::before { content: counter(step); position: absolute; left: 8px; top: 6px; width: 18px; height: 18px; border-radius: 3px; background: var(--accent); color: var(--card); font-size: 0.78rem; font-weight: 700; text-align: center; line-height: 18px; }
+.story li b { display: block; font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+.alloy-formula { margin: 4px 0 8px; font-size: 1.7rem; font-weight: 700; line-height: 1.35; }
+.alloy-formula > span:not(.label) { display: inline-block; white-space: nowrap; margin-right: 0.14em; padding-bottom: 1px; border-bottom: 4px solid transparent; } /* the colour key: the same colour as the bar and the 3D atoms */
+.alloy-formula sub { font-size: 0.55em; font-weight: 600; }
+.alloy-formula .label { font-size: 0.85rem; font-weight: 400; }
+.compbar { display: flex; gap: 2px; height: 14px; margin: 0 0 14px; }
+.compbar span { min-width: 2px; border-radius: 2px; }
+.alloy-structure { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; margin-top: 14px; align-items: start; }
+.alloy-structure-text p { margin: 0 0 8px; font-size: 0.92rem; line-height: 1.45; }
+@media (max-width: 860px) { .alloy-structure { grid-template-columns: minmax(0, 1fr); } .alloy-formula { font-size: 1.35rem; } }
+
+/* Presentation mode (src/lib/mode.js): the same content, larger, picture first. */
+[data-mode='present'] .alloy-formula { font-size: 2.3rem; }
+[data-mode='present'] .alloy-structure { grid-template-columns: minmax(0, 1fr); }
+[data-mode='present'] .alloy-structure .alloy-block { order: -1; }
+[data-mode='present'] .alloy-result .cv-canvas { height: 520px; }
+@media (max-width: 860px) { [data-mode='present'] .alloy-formula { font-size: 1.6rem; } [data-mode='present'] .alloy-result .cv-canvas { height: 360px; } }
+.alloy-block { min-width: 0; }
+.alloy-block > .fine { margin: 8px 0 0; }

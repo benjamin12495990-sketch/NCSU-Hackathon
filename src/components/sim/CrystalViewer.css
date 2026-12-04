@@ -1,7 +1,8 @@
 /* CrystalViewer.jsx: the 3D unit cell. The canvas, legend and caption reuse the concrete stage's classes from src/index.css
    (.canvas, .legend, .dot, .fine); only the differences are here. Colours through variables (taste.md): the page's own from
    index.css, and the viewer's below, which CrystalViewer.jsx reads for the spheres and the legend dots. */
-.cv {
+/* .cv-palette: elements outside the viewer that must match its colours (the alloy page's composition bar). */
+.cv, .cv-palette {
   min-width: 0;
   /* The eight element colours: the Okabe-Ito palette, made to stay distinguishable with the common forms of colour blindness. Its
      black is swapped for a mid grey so the eighth colour shows on the light and on the dark card. One set serves both themes (each

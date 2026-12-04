@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { generateAsync, NEIGHBOURS, SUPPORT_NEEDED, NOT_NEW, TOO_FAR } from '../lib/alloyGen.js'
 import { alloyCandidateStatements, familyProvenance, FAMILY_MISSING } from '../lib/evidence/family.js'
 import EvidenceNotes from './sim/EvidenceNotes.jsx'
+import AlloyResult from './AlloyResult.jsx'
+import { useMode } from '../lib/mode.js'
 
 // "Generate untested alloys" on the alloy page. It proposes compositions inside tested element
 // sets (src/lib/alloyGen.js), predicts them with the network trained on this page, and shows the
@@ -30,6 +32,11 @@ function Row({ name, on, onToggle, min, max, step, value, onValue, text, offText
       <span className="reqvalue">{on ? text : offText}</span>
     </div>
   )
+}
+
+// In presentation mode a long table is folded under a summary line (same rows, one press away); in lab mode it is shown as it is.
+function ModeFold({ present, label, children }) {
+  return present ? <details className="modefold"><summary>{label}</summary>{children}</details> : children
 }
 
 // Why nothing was kept, in plain words, from the generator's own counts.
@@ -75,6 +82,8 @@ export default function AlloyGenerator({ fam, nnData, net, band, status, whenTra
   const [sel, setSel] = useState(null) // composition of the candidate under "What backs this"; null shows the top one
   const alive = useRef(true)
   const evRef = useRef(null)
+  const resultRef = useRef(null)
+  const present = useMode() === 'present'
 
   useEffect(() => {
     alive.current = true
@@ -155,7 +164,7 @@ export default function AlloyGenerator({ fam, nnData, net, band, status, whenTra
   // Pressing Details shows that candidate's evidence under the table, and brings it into view (below the sticky top bar) when it is not.
   const select = (composition) => {
     setSel(composition)
-    const el = evRef.current
+    const el = resultRef.current ?? evRef.current
     if (!el) return
     const top = el.getBoundingClientRect().top
     if (top < 60 || top > window.innerHeight * 0.6) window.scrollTo({ top: top + window.scrollY - 68, behavior: reducedMotion() ? 'auto' : 'smooth' })
@@ -165,7 +174,7 @@ export default function AlloyGenerator({ fam, nnData, net, band, status, whenTra
     <section className="card fam-section fam-gen" id="generate-alloys">
       <h2>Generate untested alloys</h2>
       <span className="flag low">Predictions only: nothing here has been made or measured</span>
-      <p className="note">
+      <p className="note lab-detail">
         The generator mixes new proportions of element sets that labs have tested, keeps each element inside the range those
         tested alloys used, and asks the network you trained here to predict the hardness. It drops anything within {NOT_NEW.toFixed(2)} of
         a tested alloy (not new), anything further than {TOO_FAR.toFixed(2)} from every tested alloy (too far from the data), and anything the
@@ -209,9 +218,14 @@ export default function AlloyGenerator({ fam, nnData, net, band, status, whenTra
         </span>
       </div>
 
+      {shown && list.length > 0 && (
+        <AlloyResult key={selC.composition} c={selC} rank={selAt + 1} settings={shown.settings} stats={stats} q={shown.q} data={data}
+          trainN={nnData.train.y.length} testErr={fam.test.network} liveMae={liveMae} resultRef={resultRef} />
+      )}
+
       {shown && (
         <>
-          <p className="note">
+          <p className="note lab-detail">
             Request: {shown.settings.targetHV == null ? 'as hard as possible' : `lower edge at least ${shown.settings.targetHV} HV`}, route {shown.settings.proc},{' '}
             {shown.settings.routeMustBeTested ? 'only element sets tested by this route' : 'any tested element set'}
             {shown.settings.onlySupported ? ', only candidates whose nearest tested alloys reached the target' : ''}.{' '}
@@ -228,7 +242,7 @@ export default function AlloyGenerator({ fam, nnData, net, band, status, whenTra
             <p className="note"><strong>Nothing to show.</strong> {nothingKept(stats, shown.settings.targetHV, offCount)}</p>
           ) : (
             <>
-              <p className="note">
+              <p className="note lab-detail">
                 These are predictions. The five-network ensemble trained in Node with the same code missed by about {familiar} HV on
                 held-out alloys from familiar systems and about {unseen} HV on alloy systems it never saw (trees {unseenTrees})
                 {liveMae != null ? `; the one network trained on this page missed by ${Math.round(liveMae)} HV on the held-out alloys` : ''}.
@@ -239,6 +253,7 @@ export default function AlloyGenerator({ fam, nnData, net, band, status, whenTra
                 on the page: it was made and measured, the candidates were not. Repeat measurements of one composition count as one
                 neighbour, shown as their mean.
               </p>
+              <ModeFold present={present} label={`All ${list.length} candidates shown, with their nearest tested alloys (table)`}>
               <div className="tablewrap">
                 <table className="compact">
                   <thead>
@@ -286,6 +301,7 @@ export default function AlloyGenerator({ fam, nnData, net, band, status, whenTra
                   </tbody>
                 </table>
               </div>
+              </ModeFold>
               <div ref={evRef}>
                 {evidence && <EvidenceNotes {...evidence} />}
               </div>

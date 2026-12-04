@@ -168,8 +168,11 @@ Safe sentence (from the independent re-check): "We tested our small from-scratch
 
 ### Generating untested alloys
 
-The alloy page has a **Generate untested alloys** section (`src/components/AlloyGenerator.jsx`, the
-rules in `src/lib/alloyGen.js`). It uses the network trained on the page; pressing Generate before
+The alloy page opens with a **Generate untested alloys** section (`src/components/AlloyGenerator.jsx`, the
+rules in `src/lib/alloyGen.js`). Its result card (`src/components/AlloyResult.jsx`) shows the selected candidate's
+composition and a 3D block of its atoms (`src/lib/alloyLattice.js`): the atom shares follow the composition, the lattice
+comes from the VEC rule (Guo et al., J. Appl. Phys. 109, 103505 (2011)), checked live against the microstructures the MPEA
+papers reported (`alloys.json` rows[].micro), and the cell size is estimated from the mean metallic radius. It uses the network trained on the page; pressing Generate before
 training runs the page's own train flow first, then generates with the live 90% interval (or the
 results-file interval if the live one has not been measured, and the page says which). The rules:
 

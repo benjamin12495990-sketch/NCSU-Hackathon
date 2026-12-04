@@ -227,3 +227,9 @@ input[aria-invalid='true'] { border-color: var(--err-ink); }
 .findings li { padding: 8px 10px; border-radius: 4px; background: var(--card); border: 1px solid var(--line); }
 .findings li.bad { background: var(--warn-bg); border-color: transparent; color: var(--warn-ink); font-weight: 600; }
 
+
+/* Presentation mode (src/lib/mode.js): method paragraphs marked .lab-detail are hidden and long tables fold under a summary line.
+   The numbers, flags and caveats are the same in both modes. */
+[data-mode='present'] .lab-detail { display: none; }
+.modefold { margin: 10px 0; }
+.modefold > summary { cursor: pointer; padding: 8px 0; font-weight: 600; }

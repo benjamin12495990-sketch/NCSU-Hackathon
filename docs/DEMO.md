@@ -145,9 +145,16 @@ mixes**. Scroll to the result.
 
 ### Optional beat: generate untested alloys (only if there is time, about 45 s)
 
-**Do:** open the menu, choose **Alloys (hardness)**, scroll to **Generate untested alloys**. Leave the
+**Do:** switch on **Presentation** in the top bar (same numbers, less method text, bigger 3D). Open the
+menu and choose **Alloys (hardness)**; **Generate untested alloys** is the first section. Leave the
 target at 400 HV and the route at CAST. Press **Generate untested alloys**. It trains the network
-first (about 2.5 s), then generates.
+first (about 2.5 s), then generates. The result card shows the four steps (what you asked, what it
+learned from, what it proposed, the evidence), the composition, and a 3D block of the alloy's atoms.
+
+**Say about the 3D block:** the atom shares are the candidate's composition; the lattice (FCC or BCC)
+comes from an empirical rule (Guo et al. 2011), not from our network, and the card says how often that
+rule matched the structures papers reported for the tested alloys. It is a random solid solution, so
+ordering and other phases (Laves, B2) are not drawn.
 
 **Point at row 1** (Al8.6 Co17.6 Cr17.2 Fe14.4 Ni23.0 Ti19.2): distance 0.156 to the nearest tested
 alloy (CAST, 857 HV), predicted 752 HV, gap −105 HV.
