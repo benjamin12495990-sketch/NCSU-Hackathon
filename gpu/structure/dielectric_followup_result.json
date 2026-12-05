@@ -1,0 +1,292 @@
+{
+ "about": "The dielectric follow-up under the rule in gpu/README.md section 4. Errors in log10 of the dielectric constant against Materials Project's value for each check. A negative difference favours the first model. Written by scripts/dielectric_followup_score.mjs.",
+ "pipeline_check_only": false,
+ "verdict": "not distinguishable",
+ "primary": {
+  "comparison": "crystal_estimate minus page_estimate (mean absolute error)",
+  "rows": 227,
+  "difference": 0.005404737503053557,
+  "ci95": [
+   -0.012568059823249697,
+   0.02382362731052875
+  ],
+  "verdict": "not distinguishable"
+ },
+ "checks": 227,
+ "formulas": 222,
+ "above_30": 32,
+ "training": {
+  "structures_json_sha256": "09e69402e4a2a89d84c80ff667fd87fdab5848e6874b0092f12f52195bf318ba",
+  "device": "cuda",
+  "epochs": 150,
+  "weight_decay_sweep": [
+   {
+    "weight_decay": 0,
+    "run": "20261205T204742Z_fu_wd0_s11",
+    "val_mae": 0.1333107466867711,
+    "best_epoch": 112,
+    "train_seconds": 183
+   },
+   {
+    "weight_decay": 0.01,
+    "run": "20261205T205100Z_fu_wd0.01_s11",
+    "val_mae": 0.13607128676735025,
+    "best_epoch": 112,
+    "train_seconds": 292
+   },
+   {
+    "weight_decay": 0.05,
+    "run": "20261205T205607Z_fu_wd0.05_s11",
+    "val_mae": 0.1346586374562528,
+    "best_epoch": 96,
+    "train_seconds": 328
+   },
+   {
+    "weight_decay": 0.2,
+    "run": "20261205T210158Z_fu_wd0.2_s11",
+    "val_mae": 0.1363251680066868,
+    "best_epoch": 125,
+    "train_seconds": 151
+   }
+  ],
+  "chosen_weight_decay": 0,
+  "seeds": [
+   {
+    "seed": 11,
+    "run": "20261205T204742Z_fu_wd0_s11",
+    "val_mae": 0.1333107466867711,
+    "best_epoch": 112,
+    "train_seconds": 183
+   },
+   {
+    "seed": 12,
+    "run": "20261205T210438Z_fu_wd0_s12",
+    "val_mae": 0.13865808620617973,
+    "best_epoch": 81,
+    "train_seconds": 185
+   },
+   {
+    "seed": 13,
+    "run": "20261205T210754Z_fu_wd0_s13",
+    "val_mae": 0.13670271780576562,
+    "best_epoch": 45,
+    "train_seconds": 193
+   },
+   {
+    "seed": 14,
+    "run": "20261205T211118Z_fu_wd0_s14",
+    "val_mae": 0.14013411184872956,
+    "best_epoch": 95,
+    "train_seconds": 191
+   },
+   {
+    "seed": 15,
+    "run": "20261205T211440Z_fu_wd0_s15",
+    "val_mae": 0.14016480253273828,
+    "best_epoch": 24,
+    "train_seconds": 162
+   }
+  ]
+ },
+ "scores": {
+  "page_estimate": {
+   "rows": 227,
+   "mae": 0.15960084269769803,
+   "median_error": 0.0782940942028919,
+   "median_pred_over_true": 0.9580131316474088
+  },
+  "page_ensemble_estimate": {
+   "rows": 227,
+   "mae": 0.15917443586980998,
+   "median_error": 0.0808811849065525,
+   "median_pred_over_true": 0.9586753463448818
+  },
+  "crystal_estimate": {
+   "rows": 227,
+   "mae": 0.1650055802007513,
+   "median_error": 0.0835846713717322,
+   "median_pred_over_true": 0.9822439667585284
+  },
+  "copy_parent": {
+   "rows": 227,
+   "mae": 0.15612082546328304,
+   "median_error": 0.07265070900739379,
+   "median_pred_over_true": 0.937425131858448
+  },
+  "page_direct": {
+   "rows": 227,
+   "mae": 0.17350075925319428,
+   "median_error": 0.10003383855055425,
+   "median_pred_over_true": 0.9697353803056302
+  },
+  "crystal_direct": {
+   "rows": 227,
+   "mae": 0.1748432139332513,
+   "median_error": 0.0877777086887197,
+   "median_pred_over_true": 0.9774823965907834
+  },
+  "crystal_estimate_seed11": {
+   "rows": 227,
+   "mae": 0.19492964086947492,
+   "median_error": 0.11642340717557942,
+   "median_pred_over_true": 0.9664008770987587
+  },
+  "crystal_estimate_seed12": {
+   "rows": 227,
+   "mae": 0.1822474345238477,
+   "median_error": 0.10507715712864574,
+   "median_pred_over_true": 0.9626132316962395
+  },
+  "crystal_estimate_seed13": {
+   "rows": 227,
+   "mae": 0.18055781875031832,
+   "median_error": 0.10556857520012963,
+   "median_pred_over_true": 0.9649467618218717
+  },
+  "crystal_estimate_seed14": {
+   "rows": 227,
+   "mae": 0.17900022404810476,
+   "median_error": 0.09772766521564846,
+   "median_pred_over_true": 0.9992116928065458
+  },
+  "crystal_estimate_seed15": {
+   "rows": 227,
+   "mae": 0.16933032255594063,
+   "median_error": 0.09424422013068723,
+   "median_pred_over_true": 0.9673819181855796
+  }
+ },
+ "reported_not_decided": {
+  "crystal_estimate_vs_copy_parent": {
+   "rows": 227,
+   "difference": 0.008884754737468501,
+   "ci95": [
+    -0.010220221177013373,
+    0.02792497087776049
+   ],
+   "verdict": "not distinguishable"
+  },
+  "page_estimate_vs_copy_parent": {
+   "rows": 227,
+   "difference": 0.0034800172344149516,
+   "ci95": [
+    -0.008249311146145513,
+    0.0148176320532034
+   ],
+   "verdict": "not distinguishable"
+  },
+  "crystal_direct_vs_page_direct": {
+   "rows": 227,
+   "difference": 0.001342454680056808,
+   "ci95": [
+    -0.01667340836137368,
+    0.020358236481887563
+   ],
+   "verdict": "not distinguishable"
+  },
+  "crystal_estimate_vs_page_ensemble_estimate": {
+   "rows": 227,
+   "difference": 0.005831144330941509,
+   "ci95": [
+    -0.012340414254068432,
+    0.02432554930421475
+   ],
+   "verdict": "not distinguishable"
+  },
+  "high_tail": {
+   "rows": 32,
+   "crystal_estimate_vs_page_estimate": {
+    "rows": 32,
+    "difference": -0.0183446879449951,
+    "ci95": [
+     -0.08872023875019393,
+     0.04098931456801471
+    ],
+    "verdict": "not distinguishable"
+   },
+   "scores": {
+    "page_estimate": {
+     "rows": 32,
+     "mae": 0.46628241129028625,
+     "median_error": 0.33819605447894274,
+     "median_pred_over_true": 0.4590152419681338
+    },
+    "page_ensemble_estimate": {
+     "rows": 32,
+     "mae": 0.46612273048668407,
+     "median_error": 0.33048725190912986,
+     "median_pred_over_true": 0.46890499283363646
+    },
+    "crystal_estimate": {
+     "rows": 32,
+     "mae": 0.44793772334529114,
+     "median_error": 0.30120728298475785,
+     "median_pred_over_true": 0.5398716485702855
+    },
+    "copy_parent": {
+     "rows": 32,
+     "mae": 0.4812558198291166,
+     "median_error": 0.40378129517758676,
+     "median_pred_over_true": 0.39505980444747946
+    },
+    "page_direct": {
+     "rows": 32,
+     "mae": 0.5378224597616349,
+     "median_error": 0.4424517361729833,
+     "median_pred_over_true": 0.36104243879289816
+    },
+    "crystal_direct": {
+     "rows": 32,
+     "mae": 0.4478187136283808,
+     "median_error": 0.2937659180252219,
+     "median_pred_over_true": 0.5271460369307897
+    },
+    "crystal_estimate_seed11": {
+     "rows": 32,
+     "mae": 0.45612597035608365,
+     "median_error": 0.32668822121807006,
+     "median_pred_over_true": 0.4948208314614515
+    },
+    "crystal_estimate_seed12": {
+     "rows": 32,
+     "mae": 0.46688929217763303,
+     "median_error": 0.30074781264665684,
+     "median_pred_over_true": 0.5333806523809856
+    },
+    "crystal_estimate_seed13": {
+     "rows": 32,
+     "mae": 0.490236919028659,
+     "median_error": 0.3533728206786211,
+     "median_pred_over_true": 0.47129446324205154
+    },
+    "crystal_estimate_seed14": {
+     "rows": 32,
+     "mae": 0.42434585757062043,
+     "median_error": 0.250978649514943,
+     "median_pred_over_true": 0.5614510993262181
+    },
+    "crystal_estimate_seed15": {
+     "rows": 32,
+     "mae": 0.48934539208288413,
+     "median_error": 0.3723570160702149,
+     "median_pred_over_true": 0.47355508031346494
+    }
+   }
+  },
+  "direction_of_change": {
+   "moved_more_than_0_1": 89,
+   "page_estimate": 60,
+   "crystal_estimate": 63
+  },
+  "built_structure_cost": {
+   "rows": 227,
+   "note": "crystal network, direct value: error on the designer-built structure minus error on the check's own structures",
+   "difference": 0.028078153260445788,
+   "ci95": [
+    0.014435007230859652,
+    0.042574093008724744
+   ],
+   "verdict": "worse"
+  }
+ }
+}
