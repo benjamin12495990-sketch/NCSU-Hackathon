@@ -5,8 +5,10 @@
 // Usage: node scripts/export_insulator_structures.mjs [--cache <dir>]
 //   --cache <dir>  keep the API's raw replies there and reuse them on the next run (so a re-run gives the same files offline).
 //
-// Source: api.materialsproject.org, /materials/summary/, fetched with curl. The network proxy of this project's sessions adds the API
-// key; nothing here holds one. The compounds' ids are old style (mp-441) and the API answers with the current ids (mp-aaaaaaqz), so a
+// Source: api.materialsproject.org, /materials/summary/, fetched with curl (the terms forbid scraping the website). The API key comes
+// from the MP_API_KEY environment variable and is passed to curl on standard input, as domains/insulators/export_known.mjs does, so it
+// never appears in a command line or a file; where a proxy adds the key itself, leave MP_API_KEY unset.
+// The compounds' ids are old style (mp-441) and the API answers with the current ids (mp-aaaaaaqz), so a
 // batch reply is matched to the ids asked for through newStyleId(); any id that does not match is asked for on its own, and a sample of
 // single queries checks the rule first. Every structure is checked before it is kept, and the reason is recorded when it is not:
 //   - the record's licence is BY-C (CC BY 4.0); anything else (the GNoME data is non-commercial) is left out;
@@ -39,7 +41,9 @@ function get(ids, name) {
   const file = cacheDir && `${cacheDir}/${name}.json`
   if (file && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
   const url = `${API}?material_ids=${ids.join(',')}&_fields=${FIELDS}&_limit=1000`
-  const text = execFileSync('curl', ['-sS', '--fail', '--retry', '3', '--max-time', '120', url], { encoding: 'utf8', maxBuffer: 1 << 28 })
+  const key = process.env.MP_API_KEY
+  const args = ['-sS', '--fail', '--retry', '3', '--max-time', '120', '-H', 'accept: application/json', ...(key ? ['-H', '@-'] : []), url]
+  const text = execFileSync('curl', args, { input: key ? `X-API-KEY: ${key}\n` : '', encoding: 'utf8', maxBuffer: 1 << 28 })
   const reply = JSON.parse(text)
   if (!Array.isArray(reply.data)) throw new Error(`unexpected reply for ${name}`)
   if (file) writeFileSync(file, text)

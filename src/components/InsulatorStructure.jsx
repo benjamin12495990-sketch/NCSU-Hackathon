@@ -59,7 +59,9 @@ export default function InsulatorStructure({ c, volErr }) {
       </p>
       <CrystalViewer cell={cell} name={c.formula}
         what={`a guessed unit cell of ${c.formula}: the calculated structure of ${p.formula} with ${c.to} in place of ${c.from}, scaled to the guessed volume`}
-        source={`Positions and cell shape: Materials Project ${s.id} (${p.formula}, formerly ${p.id}; CC BY 4.0), with ${c.to} written in for ${c.from} and the cell scaled.`} />
+        source={<>Positions and cell shape: Materials Project {s.id} ({p.formula}, formerly {p.id}; Jain et al. 2013), used under{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Changed here: {c.to} written in
+          for {c.from}, the cell scaled, coordinates rounded.</>} />
       <p className="fine lab-detail ig-structure-more">
         Materials Project&apos;s current structure of {p.formula} ({s.id}{s.sg ? `, space group ${s.sg}` : ''}, read {data.read}) has a cell volume of{' '}
         {built.storedVolume.toFixed(1)} Å³; the dielectric data, from an earlier calculation, gives {p.volume.toFixed(1)} Å³. The cell is
