@@ -261,7 +261,7 @@ trained on the Materials Project dielectric records with their own structures, d
 ```
 python -m gpu.structure.fetch_mp_dielectric                                       # 7,332 structures, each from its own dielectric calculation; MP_API_KEY optional
 python -m gpu.structure.train_dielectric --epochs 150 --threads 4 --device cpu    # about 1 hour on 4 CPU cores; --device cuda on the laptop
-node scripts/dielectric_page_net.mjs gpu/runs/structure/<the run folder>          # the page's own network on the same records
+node scripts/dielectric_page_net.mjs gpu/runs/structure/<the run folder>          # the page's own network on the same records (several folders: seeds)
 ```
 
 The split is by reduced formula (`gpu/structure/dielectric_holdout.json`, written by `scripts/dielectric_holdout.mjs`):
@@ -276,6 +276,10 @@ Values above 1000 (12 records, unstable lattices) are left out.
 - Use a paired bootstrap over reduced formulas (2,000 resamples, seed 42).
 - The crystal network is better only if the 95% interval of (crystal network minus page network) lies entirely below zero. It is worse if the interval lies entirely above zero. Otherwise the two are not distinguishable.
 - Trees trained here on the page's 42 inputs with the same records show whether any gain comes from the structure or just from more data.
+- Seeds (added later the same morning, still before any full run had finished): seeds 11, 12 and 13 are trained one after another.
+  The verdict uses the average of their predictions (`cgcnn_mean`). Each seed is reported too.
+  If seed 13 does not finish, the verdict uses the seeds that did, and says so.
+  Command: `node scripts/dielectric_page_net.mjs <seed 11 run> <seed 12 run> <seed 13 run>`.
 - The high tail (true value above 30, 18 records) is reported but not decided on.
 - Whatever the outcome, the browser model does not change in the same commit. Using the network would be its own reviewed decision.
 
