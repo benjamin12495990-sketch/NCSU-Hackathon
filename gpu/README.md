@@ -252,6 +252,33 @@ python -m gpu.structure.compare_structure --runs gpu/runs/structure/<run1> gpu/r
 the 95% bootstrap range. "Not distinguishable" means the intervals include zero. Do not claim the network is better than
 trees unless the interval lies below zero against the cell-feature tree baseline too.
 
+### Crystal network on dielectric constants (one-off, 2026-12-05)
+
+The insulator page's network sees 42 averaged numbers per compound and ties with trees (0.121 log10). A large dielectric constant comes
+from soft lattice vibrations, which depend on the structure. So this asks whether the crystal network (`train_structure.py`, unchanged),
+trained on the Materials Project dielectric records with their own structures, does clearly better.
+
+```
+python -m gpu.structure.fetch_mp_dielectric                                       # 7,332 structures, each from its own dielectric calculation; MP_API_KEY optional
+python -m gpu.structure.train_dielectric --epochs 150 --threads 4 --device cpu    # about 1 hour on 4 CPU cores; --device cuda on the laptop
+node scripts/dielectric_page_net.mjs gpu/runs/structure/<the run folder>          # the page's own network on the same records
+```
+
+The split is by reduced formula (`gpu/structure/dielectric_holdout.json`, written by `scripts/dielectric_holdout.mjs`):
+- test: every record whose formula is one of the page's 213 held-out compounds;
+- backtest: every formula the insulator designer can propose, never trained on;
+- the rest: 90/10 train/validation.
+
+Values above 1000 (12 records, unstable lattices) are left out.
+
+**Rule, written before the full run's result.** (A 1-epoch pipeline check had been scored.)
+- Compare the crystal network with the page's single network (what the page uses) on the test records, using Materials Project's current values.
+- Use a paired bootstrap over reduced formulas (2,000 resamples, seed 42).
+- The crystal network is better only if the 95% interval of (crystal network minus page network) lies entirely below zero. It is worse if the interval lies entirely above zero. Otherwise the two are not distinguishable.
+- Trees trained here on the page's 42 inputs with the same records show whether any gain comes from the structure or just from more data.
+- The high tail (true value above 30, 18 records) is reported but not decided on.
+- Whatever the outcome, the browser model does not change in the same commit. Using the network would be its own reviewed decision.
+
 
 ## 5. Unattended pipeline (start it, leave, read the report)
 
