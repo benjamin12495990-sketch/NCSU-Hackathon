@@ -29,7 +29,6 @@ export default function PolymerChains({ monomers, names, shares }) {
   const missing = !data ? (error ? `The 3D segments did not load (${error}); the rest of this card is unaffected.` : 'Loading the 3D segments…')
     : got.failed ? `No 3D segment for ${name}: RDKit could not build one (${got.failed}).`
       : `No 3D segment for ${name}: the segment file was made from another monomer list.`
-  const ff = seg?.ff ?? 'MMFF94'
 
   return (
     <div className="pc">
@@ -43,20 +42,24 @@ export default function PolymerChains({ monomers, names, shares }) {
       </div>
       <MoleculeViewer mol={seg} missing={missing}
         what={`${units} repeat units of ${monomers[pick].full ?? name}, joined head to tail, ends capped with hydrogen`}>
-        <p className="fine pc-line">
-          {units} repeat units of {name}, head to tail, ends capped with hydrogen: one low-energy conformer of this piece alone in vacuum,
-          from a force field ({ff}). Real chains are far longer, coil and pack together; the network does not use this geometry.
-        </p>
-        <p className="fine lab-detail">
-          Built by RDKit from the repeat unit&apos;s SMILES in the data{m.full ? ` (${m.full})` : ''}: {data?.method.embed ?? 'ETKDGv3 conformers from a fixed seed'},
-          each optimised with {ff}{ff === 'UFF' ? ' (MMFF94 has no parameters for one of its atoms)' : ''}; shown is the one lowest in
-          energy{seg ? `, of the ${seg.n} that converged` : ''}. It shows the repeat unit&apos;s chemistry, not the material: in the
-          polymer each chain is far longer, coils, and moves among its neighbours, and Tg is a property of many chains together. The data give no
-          tacticity or double-bond geometry, so those are as the embedding placed them. Positions are in ångström; sphere and stick sizes
-          are chosen to show the bonds (spheres at 0.4 of each element&apos;s covalent radius); double bonds are two sticks, triple bonds
-          three, and an aromatic bond has a thinner stick inside its ring; colours follow the usual CPK convention. Drag to rotate; with
-          the picture focused, the arrow keys turn it.
-        </p>
+        {seg && (
+          <>
+            <p className="fine pc-line">
+              {units} repeat units of {name}, head to tail, ends capped with hydrogen: one low-energy conformer of this piece alone in
+              vacuum, from a force field ({seg.ff}). Real chains are far longer, coil and pack together; the network does not use this geometry.
+            </p>
+            <p className="fine lab-detail">
+              Built by RDKit from the repeat unit&apos;s SMILES in the data{m.full ? ` (${m.full})` : ''}: {data.method.embed}, each optimised
+              with {seg.ff}{seg.ff === 'UFF' ? ' (MMFF94 has no parameters for one of its atoms)' : ''}; shown is the one lowest in energy, of
+              the {seg.n} that converged. It shows the repeat unit&apos;s chemistry, not the material: in the polymer each chain is far
+              longer, coils, and moves among its neighbours, and Tg is a property of many chains together. The data give no tacticity or
+              double-bond geometry, so those are as the embedding placed them. Positions are in ångström; sphere and stick sizes are chosen
+              to show the bonds (spheres at 0.4 of each element&apos;s covalent radius); double bonds are two sticks, triple bonds three,
+              and an aromatic bond has a thinner stick inside its ring; colours follow the usual CPK convention. Drag to rotate; with the
+              picture focused, the arrow keys turn it.
+            </p>
+          </>
+        )}
       </MoleculeViewer>
     </div>
   )
