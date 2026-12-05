@@ -391,6 +391,34 @@ code under it. It needs Node (for the page's own network) and nothing new in `.v
 - If not, it stays out of the designer.
 - Either way the result becomes DEC-037.
 
+**Result (2026-12-05, laptop GPU, about 30 minutes for all 8 trainings): not distinguishable; the crystal network stays out of the
+designer (DEC-037).** The full numbers are in `gpu/structure/dielectric_followup_result.json`.
+
+Validation chose weight decay 0. Seeds 11 to 13 reproduced the CPU runs of DEC-036 exactly (the same validation errors and best epochs).
+
+The table covers the 227 checks in 222 formulas; errors are mean absolute error in log10 against Materials Project's values, and lower
+is better.
+
+| Estimate | All 227 | High tail (32), median predicted / true |
+| --- | --- | --- |
+| Copy the parent's value | 0.156 | 0.40 |
+| Page network, designer's estimate (what the page shows) | 0.160 | 0.46 |
+| Crystal network (5 seeds), designer's estimate | 0.165 | 0.54 |
+| Page network, direct value | 0.174 | 0.36 |
+| Crystal network, direct value on the built structure | 0.175 | 0.53 |
+| Crystal network, direct value on the check's own structures (derived: 0.175 − 0.028) | 0.147 | not computed |
+
+- **Primary:** crystal estimate minus page estimate is +0.0054, with a 95% interval of −0.0126 to +0.0238. Not distinguishable, and the
+  point estimate slightly favours the page. Neither estimate beats copying the parent's value.
+- **The built structure costs accuracy.** On the check's own structures the crystal network's direct value errs less by 0.028, with an
+  interval of +0.014 to +0.043. This is the only interval that excludes zero; it is reported, not decided on. The structure the
+  designer can build (parent geometry, element swapped, cell scaled) loses most of what the structure was supposed to add.
+- **High tail (32 checks):** the crystal estimate is 0.448 against the page's 0.466, interval −0.089 to +0.041. It points the same way
+  as in DEC-036 but is not distinguishable.
+- **Direction of change**, where the value moved more than 0.1: right in 63 of 89 checks for the crystal network and 60 of 89 for the
+  page.
+- **Seeds:** single seeds score 0.169 to 0.195 and the average 0.165. The crystal network stays high-variance.
+
 
 ## 5. Unattended pipeline (start it, leave, read the report)
 
