@@ -53,7 +53,7 @@ export default function InsulatorStructure({ c, volErr }) {
     <div className="ig-structure cv-palette">
       {head}
       <p className="ig-structure-cap">
-        <span className="dot" style={{ background: 'var(--cv-el-1)' }} aria-hidden="true" /> <b>{c.to}</b> on all {n} {c.from} {n === 1 ? 'site' : 'sites'} of{' '}
+        <span className="dot" style={{ background: 'var(--cv-el-1)' }} aria-hidden="true" /> <b>{c.to}</b> on {n === 1 ? 'the one' : n === 2 ? 'both' : `all ${n}`} {c.from} {n === 1 ? 'site' : 'sites'} of{' '}
         {p.formula}&apos;s calculated structure ({p.id}), not relaxed for {c.to}. Volume guessed{volKnown ? ` (median error ${Math.round(volErr * 100)}%)` : ''};
         whether {c.formula} keeps this structure, or is stable at all, is not checked.
       </p>
