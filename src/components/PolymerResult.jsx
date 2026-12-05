@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { features, outOfRange, isNew, grid, groupOfPair, foxCurve, TIERS, NOT_NEW, DIRECTIONS, kelvin, celsius, both, molPct, requestWords } from '../lib/polymerDesign.js'
+import PolymerChains from './PolymerChains.jsx'
 import './alloyresult.css'
 import './polymerresult.css'
 
@@ -190,6 +191,7 @@ export default function PolymerResult({ c, rank, settings, stats, q, qSource, ct
         </div>
         <PairChart c={c} direction={settings.direction} ctx={ctx} net={net} q={q} target={target} names={names} />
       </div>
+      <PolymerChains monomers={[ma, mb]} names={names} shares={shares} />
 
       <h4>Why: the measured evidence</h4>
       <p className="poly-evline">

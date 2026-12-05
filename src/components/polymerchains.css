@@ -1,0 +1,8 @@
+/* PolymerChains.jsx: the two monomers in 3D on the copolymer result card. The viewer brings its own styles (MoleculeViewer.css); these
+   are the heading, the two buttons and their colour key, which matches the card's formula and composition bar (.cv-palette). */
+.pc { margin: 14px 0 6px; min-width: 0; }
+.pc h4 { margin: 0 0 6px; }
+.pc-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 2px; align-items: center; }
+.pc-pick .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+.pc-swatch { display: inline-block; width: 12px; height: 4px; border-radius: 1px; }
+.pc .fine { margin: 4px 0 0; max-width: 110ch; }
