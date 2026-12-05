@@ -28,7 +28,7 @@
     "lab:random": "nice -n 10 node lab/evolve2.mjs --random",
     "lab:baselines2": "nice -n 10 node lab/baselines2.mjs",
     "lab:dry-run": "nice -n 10 node lab/open_vault.mjs --dry-run",
-    "test": "node --test src/lib/concreteForm.test.mjs src/lib/alloyLattice.test.mjs src/lib/electrolyteCell.test.mjs src/lib/corrosionPlate.test.mjs src/lib/insulatorDesign.test.mjs src/lib/polymerDesign.test.mjs src/lib/insulatorStructure.test.mjs"
+    "test": "node --test src/lib/concreteForm.test.mjs src/lib/alloyLattice.test.mjs src/lib/electrolyteCell.test.mjs src/lib/corrosionPlate.test.mjs src/lib/insulatorDesign.test.mjs src/lib/polymerDesign.test.mjs src/lib/insulatorStructure.test.mjs src/lib/moleculeModel.test.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

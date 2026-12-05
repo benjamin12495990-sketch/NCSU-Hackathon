@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTheme } from '../lib/theme.js'
-import { COLOURED, moleculeModel } from '../lib/moleculeModel.js'
+import { COLOURED, frameDistance, moleculeModel } from '../lib/moleculeModel.js'
 import './sim/CrystalViewer.css'
 import './MoleculeViewer.css'
 
@@ -72,7 +72,7 @@ function createStage(THREE, OrbitControls, mount, { still, onGrab }) {
   let palette = { elements: {}, other: '' }
   let balls = []
   let sticks = null
-  let reach = { around: 1, up: 1 }
+  let current = null // the model on the stage, for framing
   let zoom = 1
   let dirty = true
   let frame = 0
@@ -83,16 +83,9 @@ function createStage(THREE, OrbitControls, mount, { still, onGrab }) {
     if (value) mesh.material.color.set(value)
   }
 
-  // Camera distance at which the whole molecule stays on the canvas while it turns about the vertical axis: across, a circle of
-  // radius reach.around; up and down, reach.up, plus the near side of that circle seen from a little above.
-  const fitDistance = () => {
-    const v = (FOV * Math.PI) / 180
-    const h = 2 * Math.atan(Math.tan(v / 2) * camera.aspect)
-    const tilt = Math.atan2(VIEW[1], Math.hypot(VIEW[0], VIEW[2]))
-    const across = reach.around / Math.sin(h / 2)
-    const tall = reach.around + (reach.up + reach.around * Math.sin(tilt)) / Math.tan(v / 2)
-    return Math.max(across, tall) * 1.05
-  }
+  // Camera distance at which the whole molecule stays on the canvas while it turns about the vertical axis (moleculeModel.js).
+  const tilt = Math.atan2(VIEW[1], Math.hypot(VIEW[0], VIEW[2]))
+  const fitDistance = () => (current ? frameDistance(current, FOV, camera.aspect, tilt) * 1.03 : 10)
   const frameCamera = () => {
     const d = fitDistance()
     camera.near = d / 50
@@ -155,8 +148,8 @@ function createStage(THREE, OrbitControls, mount, { still, onGrab }) {
     // Shows another molecule (or nothing, for null): the old spheres and sticks are freed first.
     setModel(model) {
       clear()
+      current = model
       if (model) {
-        reach = model.reach
         group = new THREE.Group()
         for (const e of model.elements) {
           const mesh = new THREE.InstancedMesh(sphere, new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.05 }), e.positions.length)

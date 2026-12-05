@@ -201,7 +201,7 @@ def build_one(smi):
         raise ValueError(f'{ff} did not converge in {MAX_ITERS} steps for any of the {len(cids)} conformers')
     energy, cid = min(ok)
     conf = mol.GetConformer(cid)
-    rdMolTransforms.CanonicalizeConformer(conf)  # centroid to the origin, principal axes along x, y, z
+    rdMolTransforms.CanonicalizeConformer(conf, ignoreHs=False)  # centroid of all atoms to the origin, principal axes along x, y, z
     pos = conf.GetPositions()
     rec = {
         'e': [a.GetSymbol() for a in mol.GetAtoms()],

@@ -84,9 +84,7 @@ const aromatic = (o) => o === 1.5
 // What the viewer draws:
 //   elements  [{ el, colour (a CSS variable), radius, n, positions: [[x, y, z], ...] }], in COLOURED order
 //   sticks    [{ from: [x, y, z], to: [x, y, z], radius }]: one per single bond, two per double, three per triple, two per aromatic
-//   atoms, bonds, units (atoms per repeat unit, when known)
-//   reach     how far the picture extends from the vertical (y) axis it turns around, and above or below the middle (angstrom,
-//             including the spheres), so the camera can frame it while it turns
+//   atoms, bonds, units (atoms per repeat unit, when known), formula
 export function moleculeModel(m) {
   if (!validMolecule(m)) return null
   const n = m.e.length
@@ -126,16 +124,30 @@ export function moleculeModel(m) {
     }
   }
 
-  let around = 0, up = 0
-  pos.forEach((p, i) => {
-    const r = ballRadius(m.e[i])
-    around = Math.max(around, Math.hypot(p[0], p[2]) + r)
-    up = Math.max(up, Math.abs(p[1]) + r)
-  })
-  return {
-    elements, sticks, atoms: n, bonds: list.length, units: Array.isArray(m.u) ? m.u : null,
-    reach: { around, up }, formula: formula(m),
+  return { elements, sticks, atoms: n, bonds: list.length, units: Array.isArray(m.u) ? m.u : null, formula: formula(m) }
+}
+
+// Camera distance at which every sphere stays on the canvas however far the molecule has turned about the vertical (y) axis, seen
+// from a camera raised by `tilt` (radians) above the horizontal and looking at the origin, with a vertical field of view of fovDeg
+// and width / height `aspect`. Exact for a pinhole camera at each of TURNS angles of turn (the sphere's radius is added to its
+// distance from the centre line of the view, a slight over-estimate), so the picture fills the canvas without being cut off.
+const TURNS = 36
+export function frameDistance(model, fovDeg, aspect, tilt = 0) {
+  const tv = Math.tan((fovDeg * Math.PI) / 360)
+  const th = tv * aspect
+  const ct = Math.cos(tilt), st = Math.sin(tilt)
+  let d = 0
+  for (const e of model.elements) for (const [x, y, z] of e.positions) {
+    const r = Math.hypot(x, z), a0 = Math.atan2(x, z)
+    for (let k = 0; k < TURNS; k++) {
+      const phi = a0 + (2 * Math.PI * k) / TURNS
+      const across = r * Math.sin(phi), toward = r * Math.cos(phi) // sideways on the screen, and towards the camera's side
+      const depthGain = y * st + toward * ct // how much nearer the camera this atom is than the centre of the view
+      const up = y * ct - toward * st
+      d = Math.max(d, (Math.abs(across) + e.radius) / th + depthGain, (Math.abs(up) + e.radius) / tv + depthGain)
+    }
   }
+  return d
 }
 
 // The segment of a monomer in conformers.json: { mol } when there is one, { failed: reason } when the export recorded a failure,
