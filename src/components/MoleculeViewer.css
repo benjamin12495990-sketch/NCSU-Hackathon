@@ -1,0 +1,22 @@
+/* MoleculeViewer.jsx: one molecule, ball and stick. It reuses the crystal viewer's classes (CrystalViewer.css: .cv-canvas, .cv-tools,
+   .cv-legend) and the page's (.canvas, .legend, .dot, .fine); only the differences are here. Colours through variables (taste.md),
+   which MoleculeViewer.jsx reads for the spheres, the sticks and the legend dots. */
+.mv {
+  /* Element colours after the usual CPK/Jmol convention (carbon grey, oxygen red, nitrogen blue, chlorine green, ...), so a chemist
+     reads them without the legend. Each is darkened or lightened from the Jmol value until it shows on this theme's card: hydrogen,
+     white in Jmol, is a light grey here so it stands out on the white card. --mv-el-other is for an element the list does not name. */
+  --mv-el-C: #5b5b5b; --mv-el-H: #cfd2d6; --mv-el-N: #3050f8; --mv-el-O: #e0221b; --mv-el-F: #5fae2e; --mv-el-Si: #c09670;
+  --mv-el-P: #ff8000; --mv-el-S: #c9a800; --mv-el-Cl: #1f9e1f; --mv-el-Br: #a62929; --mv-el-I: #940094; --mv-el-other: #c03cb0;
+  /* Bonds: a neutral grey between the light and dark spheres. The light from below gives the undersides a tint, as in the crystal viewer. */
+  --mv-stick: #aeaca4;
+  --mv-ground: #b9c0d4;
+}
+:root[data-theme='dark'] .mv {
+  --mv-el-C: #a9a9a9; --mv-el-H: #f2f2f2; --mv-el-N: #7090ff; --mv-el-O: #ff5a4f; --mv-el-F: #90e050; --mv-el-Si: #f0c8a0;
+  --mv-el-P: #ff9a3c; --mv-el-S: #ffe14d; --mv-el-Cl: #45d845; --mv-el-Br: #d6625a; --mv-el-I: #c862c8; --mv-el-other: #e070d0;
+  --mv-stick: #7a7972;
+  --mv-ground: #5d6375;
+}
+/* A chain segment is long and thin, so the canvas is wide and not tall. */
+.mv-canvas { height: 320px; }
+@media (max-width: 860px) { .mv-canvas { height: 280px; } }
