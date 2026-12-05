@@ -180,7 +180,13 @@ a tested alloy.
 section. Leave the goal at High dielectric constant, target 10, parent band gap 3 eV, toxic elements left out.
 Press **Design new compounds** (it trains the network first, about 6 s). The card shows the candidate formula
 with the swapped-in element underlined, the estimate and its 90% range, the parent compound it came from
-(calculated), and compounds of the same crystal type from the data.
+(calculated), and compounds of the same crystal type from the data. The chip under the formula says whether
+Materials Project already lists it: at these settings the top candidate, BiBr₃, has been made before (an ICSD
+match), though not in the proposed crystal.
+
+> Our data had never seen it, but Materials Project has, and it has been made: the page tells you that
+> before you spend time on it. Set Materials Project to "Only formulas it does not list" for the truly
+> unlisted ones.
 
 > It takes compounds that were calculated, swaps one element for a chemical cousin that carries the same
 > charge, keeps the crystal, and estimates the new value from the parent's value and the change the
@@ -194,7 +200,7 @@ right only a little more often than the rule "a heavier element raises it".
 > So here the network adds little beyond the parent compound, and the page says so. What the designer
 > adds is new formulas that keep a known crystal, with an honest range taken from that check.
 
-**Do not say** that a candidate is new to science (it may be known elsewhere, in another structure), stable,
+**Do not say** that a candidate is new to science (even "not in Materials Project" only means that), stable,
 or an insulator (its band gap is not predicted), or that any value was measured: every value is a DFT
 calculation or an estimate of one.
 

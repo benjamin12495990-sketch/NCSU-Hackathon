@@ -56,9 +56,12 @@ def main():
         'about': ('Inputs for the insulator designer (src/lib/insulatorDesign.js), written by domains/insulators/export_design.py. '
                   'rows: the 1,056 rows of the insulator family (Petousis et al. 2017, Foundry dielectric_constant_v1-1, CC BY 4.0, '
                   'DOI 10.18126/racd-go9m); y = log10 of the DFT-calculated polycrystalline total dielectric constant; test = 1 for the '
-                  'page\'s held-out rows. mp: Materials Project dielectric records read 2026-12-02 (DFPT-calculated, CC BY 4.0 [Likely], '
-                  'cite Jain et al., APL Materials 1, 011002 (2013)), not trained on, kept only when they could be a designed candidate '
-                  '(2 or 3 elements from the page\'s table, no H, reduced formula not among the rows). Both are CALCULATED, not measured.'),
+                  'page\'s held-out rows. mp: Materials Project dielectric records read 2026-12-02 (DFPT-calculated; Materials Project data '
+                  'are licensed CC BY 4.0, https://creativecommons.org/licenses/by/4.0/, per its Terms of Use; cite Jain et al., APL '
+                  'Materials 1, 011002 (2013)), not trained on, kept only when they could be a designed candidate (2 or 3 elements from the '
+                  'page\'s table, no H, reduced formula not among the rows). Changes: fields subset; rows: volume and y rounded to 6 '
+                  'decimals, band gap to 4, dielectric constant taken to log10; mp: volume and dielectric constant rounded to 4 decimals. '
+                  'Both are CALCULATED, not measured.'),
         'rowFields': ['formula', 'material_id', 'nsites', 'volume_A3', 'space_group', 'band_gap_eV', 'y_log10_eps', 'test'],
         'rows': out_rows,
         'mpFields': ['formula', 'material_id', 'nsites', 'space_group', 'volume_A3', 'e_total'],

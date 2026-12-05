@@ -17,8 +17,9 @@ on that date; **recorded** means the licence was written down when the family wa
 | Polymers: extra homopolymer training rows (not in the browser model) | Kunchapu and Jablonka, PolyMetriX curated Tg, Zenodo (2025), https://doi.org/10.5281/zenodo.15210035, its rows not from GREA only | CC BY 4.0 | read 2026-12-02 (Zenodo API) |
 | Polymers: extra homopolymer training rows (not in the browser model) | Wang et al., OpenPoly benchmark (2025), https://github.com/WangGroupFDU/Openpoly_benchmark (commit ccaa669) | MIT | read 2026-12-02 (the repository's LICENSE file, kept as `domains/polymers/work/data/homopolymers/OPENPOLY_LICENSE.txt`) |
 | Insulators: dielectric constants (DFT-calculated) | Petousis et al., https://doi.org/10.18126/racd-go9m (Foundry-ML `dielectric_constant_v1-1`) | CC BY 4.0 | recorded (`domains/README.md`) |
-| Insulators: acquired, NOT trained on (DEC-032) | Materials Project dielectric collection via api.materialsproject.org, read 2026-12-02; cite Jain et al. 2013, https://doi.org/10.1063/1.4812323, and Petousis et al. 2017 | CC BY 4.0 [Likely]: no licence tag on the records, none in the GNoME batch; the terms page refuses automated readers | read 2026-12-02 (API and docs.materialsproject.org) |
-| Insulators: the designer's check (`public/model/insulators/compounds.json`, 3,452 of the 7,332 records: 2-3 elements from the page's table, no H, formula not among the 1,056) | the same Materials Project read, 2026-12-02 | CC BY 4.0 [Likely], as above; confirm the terms in a browser before any commercial use | the page shows the record id beside each value; written by `domains/insulators/export_design.py`; not trained on |
+| Insulators: acquired, NOT trained on (DEC-032) | Materials Project dielectric collection via api.materialsproject.org, read 2026-12-02; cite Jain et al. 2013, https://doi.org/10.1063/1.4812323, and Petousis et al. 2017 | CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ (the Materials Project Terms of Use; data derived from GNoME is CC BY-NC 4.0 and is not used). The terms also ask anyone re-packaging and publicly redistributing Materials Project data to contact them for guidance on acknowledgements first: see the open item below | read 2026-12-05 (the Terms of Use text, copied from the website by a team member, since the page refuses automated readers) |
+| Insulators: the designer's check (`public/model/insulators/compounds.json`, 3,452 of the 7,332 records: 2-3 elements from the page's table, no H, formula not among the 1,056) | the same Materials Project read, 2026-12-02 | CC BY 4.0, as above | the page credits the source, links the licence and lists the changes; so does the file's `about`; written by `domains/insulators/export_design.py`; not trained on |
+| Insulators: is a candidate already known? (`public/model/insulators/mp_known.json`: for the 2,486 candidate formulas, the 1,011 Materials Project lists, reduced to counts, ICSD matches, the lowest energy above the hull and its band gap) | Materials Project summary API (`materials/summary`, deprecated records excluded), read 2026-12-05; cite Jain et al. 2013 | CC BY 4.0, as above; records not licensed BY-C are left out (none were returned) | the page credits the source, links the licence and lists the changes; written by `domains/insulators/export_known.mjs`; not trained on |
 | Water solubility: held-out rows | AqSolDB: Sorkun, Khetan and Er, *Scientific Data* 6, 143 (2019) | CC0 | recorded (`domains/chemistry/work/data/README.md`) |
 | Surfactants: finder table and held-out rows | SURFPRO, Zenodo record 15861809 | CC BY 4.0 | recorded (`domains/cleaning/work/data/README.md`) |
 | Solid electrolytes: designer records and held-out rows | OBELiX: Therrien et al., https://doi.org/10.1039/D5DD00441A; https://github.com/NRC-Mila/OBELiX | CC BY 4.0 | recorded (`domains/electrolytes/work/data/LICENSE.txt`); the repository page read 2026-11-27 through Perplexity |
@@ -39,6 +40,16 @@ Also in the app, and not datasets:
   by AI research agents. The app labels both; most shortlist values are typical figures that were not individually checked.
 
 File paths in this document are in the project's repository. The portable folder carries this file but not the files it points to.
+
+## Open item: Materials Project redistribution
+
+The Materials Project Terms of Use license its data under CC BY 4.0, and add: contact them for guidance about appropriate
+acknowledgements before re-packaging and publicly re-distributing Materials Project data. This repository is public and ships three
+files derived from it (`domains/insulators/work/data/` holds the raw dielectric read; `compounds.json` and `mp_known.json` hold reduced
+versions). Credit, the licence link and the list of changes are in place; the contact has not been made yet. Until it is, keep the
+attribution as it is and do not add more Materials Project data than the pages need. The terms also forbid sharing an API key among
+users or in public: the key is never written into this repository (`export_known.mjs` reads it from `MP_API_KEY` and passes it to curl
+on standard input).
 
 ## What this does not cover
 

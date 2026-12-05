@@ -151,6 +151,21 @@ export function readCompounds(doc) {
   return { rows, mp, mpRead: doc.mpRead }
 }
 
+// mp_known.json (domains/insulators/export_known.mjs): what the Materials Project database lists for each candidate formula, in any
+// structure, and per candidate the lowest-energy listed structure with the same number of sites and crystal system.
+export function readKnown(doc) {
+  const known = new Map(Object.entries(doc.known).map(([k, [n, made, stable, hull, id, gap]]) => [k, { n, made, stable: stable === 1, hull, id, gap }]))
+  const sameCell = new Map(Object.entries(doc.sameCell).map(([k, [id, hull, made, gap]]) => [k, { id, hull, made: made === 1, gap }]))
+  return { known, sameCell, read: doc.mpRead }
+}
+
+// One candidate's standing there: 'made' (a listed structure is matched to an experimental ICSD entry), 'listed' (calculated only) or
+// 'unlisted' (no structure of that formula at all), with the formula's summary and the same-cell structure when there is one.
+export function mpStatus(c, kn) {
+  const f = kn.known.get(c.key) ?? null
+  return { status: !f ? 'unlisted' : f.made > 0 ? 'made' : 'listed', f, same: kn.sameCell.get(c.id) ?? null }
+}
+
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN }
 // Rank ceil((n+1)*level) of n absolute errors, the rule the page's own interval uses (capped at the largest).
 export const conformalQ = (errors, level = 0.9) => {

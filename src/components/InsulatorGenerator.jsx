@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { SYSTEMS, TOXIC, backtest, estimate, generate, outside, readCompounds, relatives, trainingRange } from '../lib/insulatorDesign.js'
+import { SYSTEMS, TOXIC, backtest, estimate, generate, mpStatus, outside, readCompounds, readKnown, relatives, trainingRange } from '../lib/insulatorDesign.js'
 import { useMode } from '../lib/mode.js'
 import './runsummary.css'
 import './alloyresult.css'
@@ -9,13 +9,28 @@ import './insulatorgen.css'
 // the crystal's number of sites and crystal system, guesses the cell volume, and estimates the dielectric constant from the parent's
 // calculated value and the change the network trained on this page predicts (src/lib/insulatorDesign.js). Before it shows a
 // candidate it checks the whole chain against the Materials Project calculations of the candidates it proposes (never trained on),
-// and says plainly how that went. Every number comes from compounds.json, nn_data.json, family.json or the network trained here.
+// and says plainly how that went. It also says whether Materials Project already lists each candidate in any structure, and whether
+// that compound has been made (mp_known.json), since "new to our data" is not "new". Every number comes from compounds.json,
+// mp_known.json, nn_data.json, family.json or the network trained here.
 
 const ROWS = 10
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const eps = (log) => 10 ** log
 const fmt = (v) => (v >= 10 ? v.toFixed(1) : v.toFixed(2))
 const factor = (logErr) => (10 ** logErr).toFixed(2)
+// What the Materials Project setting keeps, and the short label of each standing.
+const MP_FILTERS = {
+  any: { label: 'Any', text: 'Each candidate is labelled: made before, calculated only, or not listed' },
+  made: { label: 'Only compounds made before', text: 'Listed and matched to an experimental ICSD entry: known compounds whose dielectric constant is not in our data, the quickest to test' },
+  unlisted: { label: 'Only formulas it does not list', text: 'The most novel, and the least certain to exist' },
+}
+const MP_CHIP = {
+  made: ['flag ok', 'Made before: in Materials Project, matched to an ICSD experiment'],
+  listed: ['flag plain', 'In Materials Project: calculated, not matched to an experiment'],
+  unlisted: ['flag hot', 'Not in Materials Project in any structure'],
+}
+const hullText = (h) => (h === 0 ? 'on the convex hull (stable in that calculation)' : `${h} meV/atom above the convex hull`)
+
 const GOALS = {
   high: { label: 'High dielectric constant', use: 'capacitors, gate insulators', edge: 'Lower edge', min: 3, max: 60, step: 1, start: 10 },
   low: { label: 'Low dielectric constant', use: 'insulation between chip wiring', edge: 'Upper edge', min: 2, max: 10, step: 0.5, start: 4 },
@@ -50,7 +65,8 @@ function nothingKept(r) {
   const s = r.settings, ex = r.excluded
   if (r.passedFilters === 0) {
     return `Every candidate was ruled out before the target: ${ex.outOfRange} leave the training range, ${ex.toxic} contain a toxic element` +
-      `${s.safe ? ' (switch shown above)' : ''}, ${ex.gap} have a parent with a calculated band gap below ${s.gap} eV.`
+      `${s.safe ? ' (switch shown above)' : ''}, ${ex.gap} have a parent with a calculated band gap below ${s.gap} eV` +
+      `${ex.mp ? `, ${ex.mp} are left out by the Materials Project setting` : ''}.`
   }
   const best = r.bestEdge
   return s.goal === 'high'
@@ -58,8 +74,34 @@ function nothingKept(r) {
     : `No candidate has an upper edge of ${s.target} or less; the best upper edge is ${fmt(best)} (estimate × ${factor(r.q)}). Raise the target to ${Math.ceil(best * 2) / 2} or more to see candidates.`
 }
 
-function InsulatorResult({ k, rank, r, rows, trainN, liveMae, resultRef }) {
+// What Materials Project lists for the candidate's formula, in plain words. Energies above the hull are Materials Project's own
+// (mixed GGA/GGA+U calculations); its glossary calls more than 200 meV/atom very large, though what is too large depends on the chemistry.
+function KnownText({ c, m, sys, read }) {
+  const { f, same } = m
+  if (!f) {
+    return (
+      <p className="ig-known">
+        <b>Already known?</b> Materials Project does not list {c.formula} in any structure (read {read}). That does not mean it cannot form; it
+        means nobody has put a calculation of it into that database.
+      </p>
+    )
+  }
+  return (
+    <p className="ig-known">
+      <b>Already known?</b> Materials Project lists {f.n} calculated {f.n === 1 ? 'structure' : 'structures'} of {c.formula} (read {read})
+      {f.made ? <>; {f.made === f.n && f.n > 1 ? 'all' : f.made} {f.made === 1 ? 'matches' : 'match'} an experimental ICSD entry, <b>so the compound has been made</b></> : '; none matches an experimental ICSD entry'}.
+      <span className="lab-detail"> The lowest in energy, {f.id}, is {hullText(f.hull)}, with a calculated band gap of {f.gap.toFixed(2)} eV (PBE, which usually underestimates gaps).</span>
+      {' '}{same ? (same.id === f.id ? `The lowest in energy, ${f.id}, has the proposed cell (${c.nsites} sites, ${sys}) and is ${hullText(f.hull)}.`
+        : `Its structure with the proposed cell (${c.nsites} sites, ${sys}) is ${same.id}, ${hullText(same.hull)}, band gap ${same.gap.toFixed(2)} eV.`)
+        : `None of them has the proposed cell (${c.nsites} sites, ${sys}): the compound may prefer another structure, and the estimate here is for the parent's.`}
+      <span className="lab-detail"> Materials Project&apos;s glossary calls more than 200 meV/atom above the hull very large, though what is too large depends on the chemistry.</span>
+    </p>
+  )
+}
+
+function InsulatorResult({ k, rank, r, rows, trainN, liveMae, kn, resultRef }) {
   const { c } = k
+  const m = k.mp
   const s = r.settings
   const lo = eps(k.est - r.q), hi = eps(k.est + r.q)
   const reached = s.target == null ? null : s.goal === 'high' ? lo >= s.target : hi <= s.target
@@ -79,7 +121,10 @@ function InsulatorResult({ k, rank, r, rows, trainN, liveMae, resultRef }) {
 
       <p className="alloy-formula ig-formula" aria-label={`${c.formula}: ${c.from} in ${c.parent.formula} replaced by ${c.to}`}>
         <Formula counts={c.counts} mark={c.to} />
-        <span className="label"> {c.to} in place of {c.from} in {c.parent.formula}; never calculated here, made or measured</span>
+        <span className="label"> {c.to} in place of {c.from} in {c.parent.formula}; its dielectric constant is not in our data or Materials Project&apos;s dielectric calculations</span>
+      </p>
+      <p className="ig-mpchip">
+        {m ? <span className={MP_CHIP[m.status][0]}>{MP_CHIP[m.status][1]}</span> : <span className="flag plain">Not checked against Materials Project (its file did not load)</span>}
       </p>
 
       <dl className="runstats">
@@ -124,15 +169,21 @@ function InsulatorResult({ k, rank, r, rows, trainN, liveMae, resultRef }) {
             </ul>
           </>
         )}
+        {m && <KnownText c={c} m={m} sys={sys} read={kn.read} />}
         <p className="ig-caveat">
-          <b>Not checked:</b> whether {c.formula} is stable or would form this crystal at all (a swap can change the structure); its band
-          gap (only the parent&apos;s is known, and a heavier element usually narrows it); its real cell volume (the guess was off by a median{' '}
-          {Math.round(r.bt.medianVolErr * 100)}% on the compounds Materials Project calculated). It may already be a known compound in another
-          database or structure. Every value here is a DFT calculation or an estimate of one, not a lab measurement.
+          <b>Not checked:</b> whether {c.formula} would take the parent&apos;s crystal (a swap can change the structure{m?.f ? '; the listing above is the only evidence here' : ''});
+          {m?.same ? '' : m?.f ? ' its band gap in that crystal;' : ' its band gap (only the parent\'s is known, and a heavier element usually narrows it);'} its real cell volume (the guess
+          was off by a median {Math.round(r.bt.medianVolErr * 100)}% on the compounds Materials Project calculated). Databases other than Materials
+          Project were not searched. Every value here is a DFT calculation or an estimate of one, not a lab measurement.
         </p>
         <p className="ig-next">
-          <b>To test it:</b> look {c.formula} up in Materials Project or ICSD first; if it is not there, relax {c.parent.formula}&apos;s structure
-          ({c.parent.id}) with {c.to} on the {c.from} sites and run a DFPT dielectric calculation, which is how every value in the data was made.
+          <b>To test it:</b>{' '}
+          {m?.status === 'made' ? <>it has been made: find the synthesis in the ICSD entry&apos;s paper, make it and measure its dielectric constant, or run a DFPT
+            dielectric calculation on Materials Project&apos;s relaxed structure ({(m.same ?? m.f).id}), which is how every value in the data was made.</>
+            : m?.status === 'listed' ? <>run a DFPT dielectric calculation on Materials Project&apos;s relaxed structure ({(m.same ?? m.f).id}), which is how every value
+              in the data was made; no relaxation needed first.</>
+            : <>check ICSD first; if it is not there, relax {c.parent.formula}&apos;s structure ({c.parent.id}) with {c.to} on the {c.from} sites and run a
+              DFPT dielectric calculation, which is how every value in the data was made.</>}
         </p>
       </div>
     </section>
@@ -146,6 +197,8 @@ export default function InsulatorGenerator({ fam, nnData, net, status, whenTrain
   const [target, setTarget] = useState({ on: true, value: GOALS.high.start })
   const [gap, setGap] = useState({ on: true, value: 3 })
   const [safe, setSafe] = useState(true)
+  const [mpFilter, setMpFilter] = useState('any')
+  const [knownDoc, setKnownDoc] = useState(null)
   const [waiting, setWaiting] = useState(false)
   const [result, setResult] = useState(null)
   const [sel, setSel] = useState(null)
@@ -158,14 +211,20 @@ export default function InsulatorGenerator({ fam, nnData, net, status, whenTrain
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`compounds.json: HTTP ${r.status}`))))
       .then(setDoc)
       .catch((e) => { if (e.name !== 'AbortError') setLoadError(e.message) })
+    // The Materials Project listing is a second, optional file: without it the designer still works and says each candidate was not checked.
+    fetch(`${import.meta.env.BASE_URL}model/insulators/mp_known.json`, { signal: ctl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setKnownDoc)
+      .catch(() => {})
     return () => ctl.abort()
   }, [])
   const data = useMemo(() => (doc ? readCompounds(doc) : null), [doc])
+  const kn = useMemo(() => (knownDoc ? readKnown(knownDoc) : null), [knownDoc])
   const gen = useMemo(() => (data ? generate(data) : null), [data])
   const range = useMemo(() => trainingRange(nnData.train.X), [nnData])
 
   const ready = net != null && status === 'done'
-  const settingsNow = () => ({ goal, target: target.on ? target.value : null, gap: gap.on ? gap.value : null, safe })
+  const settingsNow = () => ({ goal, target: target.on ? target.value : null, gap: gap.on ? gap.value : null, safe, mp: kn ? mpFilter : 'any' })
 
   const run = (settings, model) => {
     const predict = (x) => model.predict(x)
@@ -173,22 +232,26 @@ export default function InsulatorGenerator({ fam, nnData, net, status, whenTrain
     const bt = backtest(gen.checks.filter(inRange), predict)
     // Never narrower than the page's own interval for real compounds.
     const q = Math.max(bt.q, fam.interval.q)
-    const excluded = { outOfRange: 0, toxic: 0, gap: 0, target: 0 }
+    const excluded = { outOfRange: 0, toxic: 0, gap: 0, mp: 0, target: 0 }
+    const mpCounts = { made: 0, listed: 0, unlisted: 0 }
     const pass = []
     let passedFilters = 0, bestEdge = null
     for (const c of gen.candidates) {
       if (!inRange(c)) { excluded.outOfRange++; continue }
       if (settings.safe && Object.keys(c.counts).some((el) => TOXIC.includes(el))) { excluded.toxic++; continue }
       if (settings.gap != null && c.parent.bandGap < settings.gap) { excluded.gap++; continue }
+      const mp = kn ? mpStatus(c, kn) : null
+      if (settings.mp !== 'any' && mp.status !== settings.mp) { excluded.mp++; continue }
       passedFilters++
       const est = estimate(c, predict)
       const edge = settings.goal === 'high' ? eps(est - q) : eps(est + q)
       bestEdge = bestEdge == null ? edge : settings.goal === 'high' ? Math.max(bestEdge, edge) : Math.min(bestEdge, edge)
       if (settings.target != null && (settings.goal === 'high' ? edge < settings.target : edge > settings.target)) { excluded.target++; continue }
-      pass.push({ c, est, net: predict(c.x), netParent: predict(c.parent.x) })
+      pass.push({ c, est, net: predict(c.x), netParent: predict(c.parent.x), mp })
+      if (mp) mpCounts[mp.status]++
     }
     pass.sort((a, b) => (settings.goal === 'high' ? b.est - a.est : a.est - b.est))
-    setResult({ model, settings, bt, q, excluded, passedFilters, bestEdge, kept: pass.length, list: pass.slice(0, ROWS), stats: gen.stats, checksOut: gen.checks.length - bt.n })
+    setResult({ model, settings, bt, q, excluded, mpCounts, passedFilters, bestEdge, kept: pass.length, list: pass.slice(0, ROWS), stats: gen.stats, checksOut: gen.checks.length - bt.n })
     setSel(null)
   }
 
@@ -199,7 +262,7 @@ export default function InsulatorGenerator({ fam, nnData, net, status, whenTrain
     whenTrained((model) => { setWaiting(false); run(settings, model) })
   }
 
-  const head = <><h2>Design new compounds</h2><span className="flag low">Estimates only: none of these has been calculated, made or measured</span></>
+  const head = <><h2>Design new compounds</h2><span className="flag low">Estimates only: no candidate&apos;s dielectric constant has been calculated here or by Materials Project</span></>
   if (loadError) return <section className="card fam-section">{head}<p className="error">The designer&apos;s file did not load: {loadError}</p></section>
   if (!gen) return <section className="card fam-section">{head}<p className="note">Loading the known compounds…</p></section>
 
@@ -246,6 +309,13 @@ export default function InsulatorGenerator({ fam, nnData, net, status, whenTrain
           onValue={(value) => setGap({ ...gap, value })}
           text={`The parent's calculated band gap is at least ${gap.value} eV (the candidate's own gap is not predicted)`} offText="Off: any parent, including metals and narrow-gap compounds" />
         <Row name="Leave out toxic elements" on={safe} onToggle={setSafe} text={`No ${TOXIC.join(', ')}`} offText="Off: any element in the table" />
+        <div className={kn ? 'req' : 'req off'}>
+          <label className="switch" htmlFor="ig-mp">Materials Project</label>
+          <select id="ig-mp" value={mpFilter} disabled={!kn} onChange={(e) => setMpFilter(e.target.value)}>
+            {Object.entries(MP_FILTERS).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
+          </select>
+          <span className="reqvalue">{kn ? MP_FILTERS[mpFilter].text : 'Its listing did not load: candidates are not checked against it'}</span>
+        </div>
       </div>
 
       <div className="nnrow">
@@ -256,7 +326,7 @@ export default function InsulatorGenerator({ fam, nnData, net, status, whenTrain
       </div>
 
       {shown && list.length > 0 && (
-        <InsulatorResult key={selK.c.id} k={selK} rank={selAt + 1} r={shown} rows={data.rows} trainN={nnData.train.y.length} liveMae={liveMae} resultRef={resultRef} />
+        <InsulatorResult key={selK.c.id} k={selK} rank={selAt + 1} r={shown} rows={data.rows} trainN={nnData.train.y.length} liveMae={liveMae} kn={kn} resultRef={resultRef} />
       )}
 
       {shown && (
@@ -308,8 +378,11 @@ export default function InsulatorGenerator({ fam, nnData, net, status, whenTrain
             anion, {shown.stats.excluded.notNew} give a formula already in the data, {shown.stats.excluded.duplicate} repeat a formula and crystal type
             reached from another parent. Of the {gen.candidates.length.toLocaleString()} new
             ones Materials Project has not calculated: {shown.excluded.outOfRange} leave the training range, {shown.excluded.toxic} contain a toxic element,{' '}
-            {shown.excluded.gap} have a parent band gap below the setting, {shown.excluded.target} miss the target. <strong>Kept {shown.kept}</strong>
+            {shown.excluded.gap} have a parent band gap below the setting,{shown.excluded.mp ? ` ${shown.excluded.mp} are left out by the Materials Project setting,` : ''}{' '}
+            {shown.excluded.target} miss the target. <strong>Kept {shown.kept}</strong>
             {shown.kept > list.length ? `; the top ${list.length} are shown` : ''}, ranked by the estimate.
+            {kn && shown.kept > 0 && shown.settings.mp === 'any' && ` Of the ${shown.kept} kept, ${shown.mpCounts.made} have been made (Materials Project lists them, matched to an ICSD experiment), ` +
+              `${shown.mpCounts.listed} are listed there as calculations only, and ${shown.mpCounts.unlisted} are not listed in any structure.`}
           </p>
           {list.length === 0 ? (
             <p className="note"><strong>Nothing to show.</strong> {nothingKept(shown)}</p>
@@ -318,7 +391,7 @@ export default function InsulatorGenerator({ fam, nnData, net, status, whenTrain
               <div className="tablewrap">
                 <table className="compact">
                   <thead>
-                    <tr><th className="num">Rank</th><th>Candidate</th><th>From (calculated)</th><th className="num">Estimate</th><th className="num">90% range</th><th className="num">Parent band gap (eV)</th></tr>
+                    <tr><th className="num">Rank</th><th>Candidate</th><th>From (calculated)</th><th className="num">Estimate</th><th className="num">90% range</th><th className="num">Parent band gap (eV)</th><th>Materials Project</th></tr>
                   </thead>
                   <tbody>
                     {list.map((k, i) => (
@@ -333,6 +406,8 @@ export default function InsulatorGenerator({ fam, nnData, net, status, whenTrain
                         <td className="num strong">{fmt(eps(k.est))}</td>
                         <td className="num">{fmt(eps(k.est - shown.q))}–{fmt(eps(k.est + shown.q))}</td>
                         <td className="num">{k.c.parent.bandGap.toFixed(2)}</td>
+                        <td>{!k.mp ? 'not checked' : k.mp.status === 'unlisted' ? 'not listed'
+                          : <>{k.mp.status === 'made' ? 'made before' : 'calculated only'} <span className="label">{k.mp.f.n} {k.mp.f.n === 1 ? 'structure' : 'structures'}, lowest {k.mp.f.hull === 0 ? 'on the hull' : `${k.mp.f.hull} meV/atom above it`}{k.mp.same ? '' : '; none with this cell'}</span></>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -348,6 +423,12 @@ export default function InsulatorGenerator({ fam, nnData, net, status, whenTrain
           )}
         </>
       )}
+      <p className="fine ig-source">
+        Materials Project data: A. Jain et al., APL Materials 1, 011002 (2013); dielectric values from I. Petousis et al., Scientific Data 4,
+        160134 (2017). Used under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.
+        Changed here: read {data.mpRead}{kn ? ` and ${kn.read}` : ''} through its API; filtered to the compounds the designer uses; values
+        rounded, dielectric constants taken to log10, listings summarised per formula.
+      </p>
     </section>
   )
 }

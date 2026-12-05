@@ -1,12 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { EL, OX, TOXIC, backtest, balancedStates, conformalQ, estimate, formulaOf, generate, outside, parse, readCompounds, reducedKey, relatives, trainingRange, volumeScale } from './insulatorDesign.js'
+import { EL, OX, TOXIC, backtest, balancedStates, conformalQ, estimate, formulaOf, generate, mpStatus, outside, parse, readCompounds, readKnown, reducedKey, relatives, SYSTEMS, systemOf, trainingRange, volumeScale } from './insulatorDesign.js'
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'))
 const nn = read('public/model/insulators/nn_data.json')
 const data = readCompounds(read('public/model/insulators/compounds.json'))
 const g = generate(data)
+const knownDoc = read('public/model/insulators/mp_known.json')
+const kn = readKnown(knownDoc)
 
 test('the inputs rebuilt in JavaScript match nn_data.json on every row, training and held out', () => {
   for (const part of ['train', 'test']) {
@@ -99,4 +101,29 @@ test('the interval rule, the training range and the relatives', () => {
   const rel = relatives(c, data.rows)
   assert.ok(rel.length > 0)
   for (const { r } of rel) assert.ok(r.nsites === c.nsites && r.system === c.system)
+})
+
+test('the Materials Project listing covers exactly the candidates and reads back as written', () => {
+  // Every formula the page can show was asked; nothing else is in the file; the file carries its licence.
+  assert.equal(knownDoc.formulasAsked, new Set(g.candidates.map((c) => c.formula)).size)
+  const keys = new Set(g.candidates.map((c) => c.key))
+  for (const k of kn.known.keys()) assert.ok(keys.has(k), k)
+  const ids = new Set(g.candidates.map((c) => c.id))
+  for (const id of kn.sameCell.keys()) assert.ok(ids.has(id), id)
+  assert.match(knownDoc.about, /CC BY 4\.0/)
+  assert.match(knownDoc.about, /creativecommons\.org\/licenses\/by\/4\.0/)
+  for (const f of kn.known.values()) {
+    assert.ok(f.n >= 1 && f.made >= 0 && f.made <= f.n && f.hull >= 0 && /^mp-/.test(f.id), JSON.stringify(f))
+    assert.ok(!f.stable || f.hull === 0, 'a structure on the hull means the lowest is on the hull')
+  }
+  // A same-cell structure is one of the formula's listed ones, so never lower in energy than the formula's lowest.
+  for (const c of g.candidates) {
+    const m = mpStatus(c, kn)
+    assert.equal(m.status, !m.f ? 'unlisted' : m.f.made > 0 ? 'made' : 'listed')
+    if (m.same) {
+      assert.ok(m.f && m.same.hull >= m.f.hull, c.id)
+      assert.equal(c.id.split('|')[2], String(c.system))
+    }
+  }
+  assert.equal(SYSTEMS[systemOf(221)][0], 'cubic') // the exporter reads MP's space-group number with the page's own rule
 })
