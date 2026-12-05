@@ -1,0 +1,6592 @@
+{
+ "about": "The test set of the dielectric follow-up, fixed before its training: the insulator designer's back-test checks (designed compounds Materials Project has calculated in the same formula, sites and crystal system), with their parent and the truth (median log10 value of the matching records). usable: the page stores the parent's structure with its composition, so the candidate can be built as the designer builds it. Written by scripts/dielectric_checks.mjs from public/model/insulators/.",
+ "counts": {
+  "checks": 263,
+  "usable": 227,
+  "usable_formulas": 222,
+  "usable_above_30": 32,
+  "not_usable": {
+   "no stored parent structure": 36
+  }
+ },
+ "checks": [
+  {
+   "id": "Cl2Mn1|3|4",
+   "formula": "MnCl2",
+   "train_key": "Cl2Mn",
+   "from": "Br",
+   "to": "Cl",
+   "scale": 0.7412500407100016,
+   "volume": 69.09070212701256,
+   "nsites": 3,
+   "system": 4,
+   "parent": {
+    "formula": "MnBr2",
+    "id": "mp-28306",
+    "nsites": 3,
+    "volume": 93.208362,
+    "sg": 164,
+    "y": 0.91698
+   },
+   "truth": 0.8864568827254679,
+   "mp": [
+    "mp-aaaabptx"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Li2O1|3|6",
+   "formula": "Li2O",
+   "train_key": "Li2O",
+   "from": "S",
+   "to": "O",
+   "scale": 0.709652944962387,
+   "volume": 33.22645757534166,
+   "nsites": 3,
+   "system": 6,
+   "parent": {
+    "formula": "Li2S",
+    "id": "mp-1153",
+    "nsites": 3,
+    "volume": 46.820714,
+    "sg": 225,
+    "y": 0.870404
+   },
+   "truth": 0.8612475742707675,
+   "mp": [
+    "mp-aaaaacxk"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Ba1Te1|2|6",
+   "formula": "BaTe",
+   "train_key": "BaTe",
+   "from": "Se",
+   "to": "Te",
+   "scale": 1.170010327068157,
+   "volume": 87.44788927670233,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "BaSe",
+    "id": "mp-1253",
+    "nsites": 2,
+    "volume": 74.741126,
+    "sg": 225,
+    "y": 1.150142
+   },
+   "truth": 1.1202283322137792,
+   "mp": [
+    "mp-aaaaabmm"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Ca1O1|2|6",
+   "formula": "CaO",
+   "train_key": "CaO",
+   "from": "S",
+   "to": "O",
+   "scale": 0.6387444479663618,
+   "volume": 29.82625120210081,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "CaS",
+    "id": "mp-1672",
+    "nsites": 2,
+    "volume": 46.695124,
+    "sg": 225,
+    "y": 1.082426
+   },
+   "truth": 1.2167305139502451,
+   "mp": [
+    "mp-aaaaadwf"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Hf1S2|3|4",
+   "formula": "HfS2",
+   "train_key": "HfS2",
+   "from": "Zr",
+   "to": "Hf",
+   "scale": 1,
+   "volume": 77.996609,
+   "nsites": 3,
+   "system": 4,
+   "parent": {
+    "formula": "ZrS2",
+    "id": "mp-1186",
+    "nsites": 3,
+    "volume": 77.996609,
+    "sg": 164,
+    "y": 1.555094
+   },
+   "truth": 1.4260409277288164,
+   "mp": [
+    "mp-aaacecin"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2Se1|3|6",
+   "formula": "Cs2Se",
+   "train_key": "Cs2Se",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.279813411078717,
+   "volume": 171.43942758623902,
+   "nsites": 3,
+   "system": 6,
+   "parent": {
+    "formula": "Rb2Se",
+    "id": "mp-11327",
+    "nsites": 3,
+    "volume": 133.95658,
+    "sg": 225,
+    "y": 0.83187
+   },
+   "truth": 0.8513684375911355,
+   "mp": [
+    "mp-aaacfopj"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Al1N1|4|5",
+   "formula": "AlN",
+   "train_key": "AlN",
+   "from": "P",
+   "to": "N",
+   "scale": 0.5971715993585069,
+   "volume": 49.826697013558814,
+   "nsites": 4,
+   "system": 5,
+   "parent": {
+    "formula": "AlP",
+    "id": "mp-8880",
+    "nsites": 4,
+    "volume": 83.437821,
+    "sg": 186,
+    "y": 1.022016
+   },
+   "truth": 0.9411087534117154,
+   "mp": [
+    "mp-aaaaaazl"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "As1B1|4|5",
+   "formula": "BAs",
+   "train_key": "AsB",
+   "from": "Al",
+   "to": "B",
+   "scale": 0.6051379484953704,
+   "volume": 57.03057422237565,
+   "nsites": 4,
+   "system": 5,
+   "parent": {
+    "formula": "AlAs",
+    "id": "mp-8881",
+    "nsites": 4,
+    "volume": 94.243923,
+    "sg": 186,
+    "y": 1.062582
+   },
+   "truth": 0.995415798542415,
+   "mp": [
+    "mp-aaacearu"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ca1I2|3|4",
+   "formula": "CaI2",
+   "train_key": "CaI2",
+   "from": "Mg",
+   "to": "Ca",
+   "scale": 1.2721124108940698,
+   "volume": 150.92733071836076,
+   "nsites": 3,
+   "system": 4,
+   "parent": {
+    "formula": "MgI2",
+    "id": "mp-23205",
+    "nsites": 3,
+    "volume": 118.643077,
+    "sg": 164,
+    "y": 0.827369
+   },
+   "truth": 0.7299338467142941,
+   "mp": [
+    "mp-aaaabslb"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br1Li1|2|6",
+   "formula": "LiBr",
+   "train_key": "BrLi",
+   "from": "Na",
+   "to": "Li",
+   "scale": 0.6520140332062674,
+   "volume": 35.69680790137223,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "NaBr",
+    "id": "mp-22916",
+    "nsites": 2,
+    "volume": 54.748527,
+    "sg": 225,
+    "y": 0.863323
+   },
+   "truth": 1.056771494838887,
+   "mp": [
+    "mp-aaaabikp"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br1K1|2|6",
+   "formula": "KBr",
+   "train_key": "BrK",
+   "from": "Rb",
+   "to": "K",
+   "scale": 0.8573749999999999,
+   "volume": 74.403440618625,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbBr",
+    "id": "mp-22867",
+    "nsites": 2,
+    "volume": 86.780511,
+    "sg": 225,
+    "y": 0.755112
+   },
+   "truth": 0.6838482118410443,
+   "mp": [
+    "mp-aaaabikh"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Br1Cs1|2|6",
+   "formula": "CsBr",
+   "train_key": "BrCs",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.227064522694891,
+   "volume": 106.48528630943375,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbBr",
+    "id": "mp-22867",
+    "nsites": 2,
+    "volume": 86.780511,
+    "sg": 225,
+    "y": 0.755112
+   },
+   "truth": 0.7848881964698957,
+   "mp": [
+    "mp-aaabgnac"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Ba1Cl2|3|6",
+   "formula": "BaCl2",
+   "train_key": "BaCl2",
+   "from": "Sr",
+   "to": "Ba",
+   "scale": 1.158039523151948,
+   "volume": 101.32529566985772,
+   "nsites": 3,
+   "system": 6,
+   "parent": {
+    "formula": "SrCl2",
+    "id": "mp-23209",
+    "nsites": 3,
+    "volume": 87.497269,
+    "sg": 225,
+    "y": 0.928396
+   },
+   "truth": 0.8382066152084884,
+   "mp": [
+    "mp-aaabgjfq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F2Sr1|3|6",
+   "formula": "SrF2",
+   "train_key": "F2Sr",
+   "from": "Cl",
+   "to": "F",
+   "scale": 0.4644690192324613,
+   "volume": 40.63977071794884,
+   "nsites": 3,
+   "system": 6,
+   "parent": {
+    "formula": "SrCl2",
+    "id": "mp-23209",
+    "nsites": 3,
+    "volume": 87.497269,
+    "sg": 225,
+    "y": 0.928396
+   },
+   "truth": 0.8100240604054537,
+   "mp": [
+    "mp-aaaaablt"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "C1Sn1|2|6",
+   "formula": "SnC",
+   "train_key": "CSn",
+   "from": "Si",
+   "to": "Sn",
+   "scale": 1.5198144177509092,
+   "volume": 31.917000983089984,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "SiC",
+    "id": "mp-8062",
+    "nsites": 2,
+    "volume": 21.000591,
+    "sg": 216,
+    "y": 1.01536
+   },
+   "truth": 1.1616913563390487,
+   "mp": [
+    "mp-aaacflvg"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "O1Sr1|2|6",
+   "formula": "SrO",
+   "train_key": "OSr",
+   "from": "S",
+   "to": "O",
+   "scale": 0.658503,
+   "volume": 36.699384967613994,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "SrS",
+    "id": "mp-1087",
+    "nsites": 2,
+    "volume": 55.731538,
+    "sg": 225,
+    "y": 1.074451
+   },
+   "truth": 1.3090720385788492,
+   "mp": [
+    "mp-aaaaadrc"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "In1P1|2|6",
+   "formula": "InP",
+   "train_key": "InP",
+   "from": "B",
+   "to": "In",
+   "scale": 2.2156335844908726,
+   "volume": 52.066728976727326,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "BP",
+    "id": "mp-1479",
+    "nsites": 2,
+    "volume": 23.499702,
+    "sg": 216,
+    "y": 0.96708
+   },
+   "truth": 1.2368948278036915,
+   "mp": [
+    "mp-aaaabect"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ag1Cl1|2|6",
+   "formula": "AgCl",
+   "train_key": "AgCl",
+   "from": "I",
+   "to": "Cl",
+   "scale": 0.6578635732765965,
+   "volume": 48.1684951904752,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "AgI",
+    "id": "mp-22925",
+    "nsites": 2,
+    "volume": 73.219581,
+    "sg": 216,
+    "y": 0.864511
+   },
+   "truth": 1.0574721112149161,
+   "mp": [
+    "mp-aaaabhxq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ag1Br1|2|6",
+   "formula": "AgBr",
+   "train_key": "AgBr",
+   "from": "I",
+   "to": "Br",
+   "scale": 0.8124237327855248,
+   "volume": 59.4853253090121,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "AgI",
+    "id": "mp-22925",
+    "nsites": 2,
+    "volume": 73.219581,
+    "sg": 216,
+    "y": 0.864511
+   },
+   "truth": 0.9862669047278475,
+   "mp": [
+    "mp-aaaabijn",
+    "mp-aaabxhmx"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2Mg3|5|4",
+   "formula": "Mg3As2",
+   "train_key": "As2Mg3",
+   "from": "Sb",
+   "to": "As",
+   "scale": 0.8383981755317826,
+   "volume": 111.90450815420257,
+   "nsites": 5,
+   "system": 4,
+   "parent": {
+    "formula": "Mg3Sb2",
+    "id": "mp-2646",
+    "nsites": 5,
+    "volume": 133.474179,
+    "sg": 164,
+    "y": 1.510277
+   },
+   "truth": 1.4182515600966932,
+   "mp": [
+    "mp-aaaaalrn"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "I1Li1|2|6",
+   "formula": "LiI",
+   "train_key": "ILi",
+   "from": "Na",
+   "to": "Li",
+   "scale": 0.6708636581916548,
+   "volume": 46.74248911655108,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "NaI",
+    "id": "mp-23268",
+    "nsites": 2,
+    "volume": 69.675095,
+    "sg": 225,
+    "y": 0.922206
+   },
+   "truth": 1.3005346175353982,
+   "mp": [
+    "mp-aaaabhwt"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "I1K1|2|6",
+   "formula": "KI",
+   "train_key": "IK",
+   "from": "Rb",
+   "to": "K",
+   "scale": 0.8645596694875988,
+   "volume": 90.74167482181718,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbI",
+    "id": "mp-22903",
+    "nsites": 2,
+    "volume": 104.957099,
+    "sg": 225,
+    "y": 0.755112
+   },
+   "truth": 0.7016543173257481,
+   "mp": [
+    "mp-aaaabhws"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Cs1I1|2|6",
+   "formula": "CsI",
+   "train_key": "CsI",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.2142635994738429,
+   "volume": 127.44558482207248,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbI",
+    "id": "mp-22903",
+    "nsites": 2,
+    "volume": 104.957099,
+    "sg": 225,
+    "y": 0.755112
+   },
+   "truth": 0.7861620282341588,
+   "mp": [
+    "mp-aaabizep"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Cl1Li1|2|6",
+   "formula": "LiCl",
+   "train_key": "ClLi",
+   "from": "Rb",
+   "to": "Li",
+   "scale": 0.3644314868804665,
+   "volume": 27.386267492711376,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbCl",
+    "id": "mp-23295",
+    "nsites": 2,
+    "volume": 75.147918,
+    "sg": 225,
+    "y": 0.752048
+   },
+   "truth": 1.0134902833977038,
+   "mp": [
+    "mp-aaaabhwz"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Cl1K1|2|6",
+   "formula": "KCl",
+   "train_key": "ClK",
+   "from": "Rb",
+   "to": "K",
+   "scale": 0.849829696346831,
+   "volume": 63.86293233503656,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbCl",
+    "id": "mp-23295",
+    "nsites": 2,
+    "volume": 75.147918,
+    "sg": 225,
+    "y": 0.752048
+   },
+   "truth": 0.6755767236029404,
+   "mp": [
+    "mp-aaaabiib"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Cl1Cs1|2|6",
+   "formula": "CsCl",
+   "train_key": "ClCs",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.2406825708597142,
+   "volume": 93.234712098995,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbCl",
+    "id": "mp-23295",
+    "nsites": 2,
+    "volume": 75.147918,
+    "sg": 225,
+    "y": 0.752048
+   },
+   "truth": 0.7356467971835035,
+   "mp": [
+    "mp-aaabgqrh"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "F1Na1|2|6",
+   "formula": "NaF",
+   "train_key": "FNa",
+   "from": "Rb",
+   "to": "Na",
+   "scale": 0.5217654069013956,
+   "volume": 24.655053819468613,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbF",
+    "id": "mp-11718",
+    "nsites": 2,
+    "volume": 47.25314,
+    "sg": 225,
+    "y": 0.861534
+   },
+   "truth": 0.7372642238078693,
+   "mp": [
+    "mp-aaaaabag"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Na3P1|8|5",
+   "formula": "Na3P",
+   "train_key": "Na3P",
+   "from": "Sb",
+   "to": "P",
+   "scale": 0.8567375991505062,
+   "volume": 205.005524764515,
+   "nsites": 8,
+   "system": 5,
+   "parent": {
+    "formula": "Na3Sb",
+    "id": "mp-7956",
+    "nsites": 8,
+    "volume": 239.286247,
+    "sg": 194,
+    "y": 1.24403
+   },
+   "truth": 1.2342058768980617,
+   "mp": [
+    "mp-aaaaacjm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ca1F2|6|2",
+   "formula": "CaF2",
+   "train_key": "CaF2",
+   "from": "Cl",
+   "to": "F",
+   "scale": 0.4444707683335764,
+   "volume": 77.25518967958159,
+   "nsites": 6,
+   "system": 2,
+   "parent": {
+    "formula": "CaCl2",
+    "id": "mp-23214",
+    "nsites": 6,
+    "volume": 173.813882,
+    "sg": 58,
+    "y": 0.855519
+   },
+   "truth": 0.9649663748310979,
+   "mp": [
+    "mp-aaabfwlq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Hg1Te1|6|4",
+   "formula": "HgTe",
+   "train_key": "HgTe",
+   "from": "S",
+   "to": "Te",
+   "scale": 1.478584858398626,
+   "volume": 244.9804678169476,
+   "nsites": 6,
+   "system": 4,
+   "parent": {
+    "formula": "HgS",
+    "id": "mp-9252",
+    "nsites": 6,
+    "volume": 165.685768,
+    "sg": 154,
+    "y": 1.090963
+   },
+   "truth": 1.6116585306499955,
+   "mp": [
+    "mp-aaaaaanu"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As1Ga1|4|5",
+   "formula": "GaAs",
+   "train_key": "AsGa",
+   "from": "Al",
+   "to": "Ga",
+   "scale": 1.0125521556712962,
+   "volume": 95.42688739256965,
+   "nsites": 4,
+   "system": 5,
+   "parent": {
+    "formula": "AlAs",
+    "id": "mp-8881",
+    "nsites": 4,
+    "volume": 94.243923,
+    "sg": 186,
+    "y": 1.062582
+   },
+   "truth": 1.8522719460339385,
+   "mp": [
+    "mp-aaaaandr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Al1Sb1|4|5",
+   "formula": "AlSb",
+   "train_key": "AlSb",
+   "from": "As",
+   "to": "Sb",
+   "scale": 1.2714120370370368,
+   "volume": 119.82285811979163,
+   "nsites": 4,
+   "system": 5,
+   "parent": {
+    "formula": "AlAs",
+    "id": "mp-8881",
+    "nsites": 4,
+    "volume": 94.243923,
+    "sg": 186,
+    "y": 1.062582
+   },
+   "truth": 1.108213116195598,
+   "mp": [
+    "mp-aaacfybs"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ga2O3|10|1",
+   "formula": "Ga2O3",
+   "train_key": "Ga2O3",
+   "from": "Al",
+   "to": "Ga",
+   "scale": 1.0136984410217884,
+   "volume": 97.79639085103271,
+   "nsites": 10,
+   "system": 1,
+   "parent": {
+    "formula": "Al2O3",
+    "id": "mp-7048",
+    "nsites": 10,
+    "volume": 96.474836,
+    "sg": 12,
+    "y": 0.953276
+   },
+   "truth": 1.0483252509312222,
+   "mp": [
+    "mp-aaaaabic"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "I3Ir1|8|1",
+   "formula": "IrI3",
+   "train_key": "I3Ir",
+   "from": "Br",
+   "to": "I",
+   "scale": 1.3816225700558433,
+   "volume": 334.29092691221626,
+   "nsites": 8,
+   "system": 1,
+   "parent": {
+    "formula": "IrBr3",
+    "id": "mp-27397",
+    "nsites": 8,
+    "volume": 241.955317,
+    "sg": 12,
+    "y": 0.740363
+   },
+   "truth": 0.799981178102923,
+   "mp": [
+    "mp-aaacgiyc"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F3Ir1|8|4",
+   "formula": "IrF3",
+   "train_key": "F3Ir",
+   "from": "Rh",
+   "to": "Ir",
+   "scale": 0.9904459247834704,
+   "volume": 99.34697760007528,
+   "nsites": 8,
+   "system": 4,
+   "parent": {
+    "formula": "RhF3",
+    "id": "mp-2068",
+    "nsites": 8,
+    "volume": 100.305302,
+    "sg": 167,
+    "y": 0.985426
+   },
+   "truth": 0.9032148287103535,
+   "mp": [
+    "mp-aaaaadpt"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ge1Sr2|12|2",
+   "formula": "Sr2Ge",
+   "train_key": "GeSr2",
+   "from": "Si",
+   "to": "Ge",
+   "scale": 1.0548661363493388,
+   "volume": 424.8199004013559,
+   "nsites": 12,
+   "system": 2,
+   "parent": {
+    "formula": "Sr2Si",
+    "id": "mp-1106",
+    "nsites": 12,
+    "volume": 402.723991,
+    "sg": 62,
+    "y": 1.507316
+   },
+   "truth": 1.528093588006807,
+   "mp": [
+    "mp-aaaaadvc"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Sn1Sr2|12|2",
+   "formula": "Sr2Sn",
+   "train_key": "SnSr2",
+   "from": "Si",
+   "to": "Sn",
+   "scale": 1.1772097177591538,
+   "volume": 474.09059577995004,
+   "nsites": 12,
+   "system": 2,
+   "parent": {
+    "formula": "Sr2Si",
+    "id": "mp-1106",
+    "nsites": 12,
+    "volume": 402.723991,
+    "sg": 62,
+    "y": 1.507316
+   },
+   "truth": 1.496144719520619,
+   "mp": [
+    "mp-aaaaablq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba1Cl2|9|5",
+   "formula": "BaCl2",
+   "train_key": "BaCl2",
+   "from": "I",
+   "to": "Cl",
+   "scale": 0.6139051986420287,
+   "volume": 240.5774583931868,
+   "nsites": 9,
+   "system": 5,
+   "parent": {
+    "formula": "BaI2",
+    "id": "mp-568536",
+    "nsites": 9,
+    "volume": 391.880471,
+    "sg": 189,
+    "y": 1.249443
+   },
+   "truth": 1.158736306974127,
+   "mp": [
+    "mp-aaabghtw"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl3Ga1|8|1",
+   "formula": "GaCl3",
+   "train_key": "Cl3Ga",
+   "from": "Al",
+   "to": "Ga",
+   "scale": 1.0070422277417217,
+   "volume": 201.31054191000553,
+   "nsites": 8,
+   "system": 1,
+   "parent": {
+    "formula": "AlCl3",
+    "id": "mp-25469",
+    "nsites": 8,
+    "volume": 199.902781,
+    "sg": 12,
+    "y": 0.728354
+   },
+   "truth": 0.5265977091034522,
+   "mp": [
+    "mp-aaaabtum"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl3Tl1|8|1",
+   "formula": "TlCl3",
+   "train_key": "Cl3Tl",
+   "from": "Al",
+   "to": "Tl",
+   "scale": 1.1782732023279894,
+   "volume": 235.54008992314075,
+   "nsites": 8,
+   "system": 1,
+   "parent": {
+    "formula": "AlCl3",
+    "id": "mp-25469",
+    "nsites": 8,
+    "volume": 199.902781,
+    "sg": 12,
+    "y": 0.728354
+   },
+   "truth": 0.902312990958266,
+   "mp": [
+    "mp-aaacqqcw"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "I3Rh1|8|1",
+   "formula": "RhI3",
+   "train_key": "I3Rh",
+   "from": "Br",
+   "to": "I",
+   "scale": 1.3807793144496343,
+   "volume": 318.7210363541206,
+   "nsites": 8,
+   "system": 1,
+   "parent": {
+    "formula": "RhBr3",
+    "id": "mp-27871",
+    "nsites": 8,
+    "volume": 230.82692,
+    "sg": 12,
+    "y": 0.821514
+   },
+   "truth": 0.8690967153294245,
+   "mp": [
+    "mp-aaacqrix"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "C3N4|14|5",
+   "formula": "C3N4",
+   "train_key": "C3N4",
+   "from": "Si",
+   "to": "C",
+   "scale": 0.5714186237081784,
+   "volume": 84.94071214010548,
+   "nsites": 14,
+   "system": 5,
+   "parent": {
+    "formula": "Si3N4",
+    "id": "mp-988",
+    "nsites": 14,
+    "volume": 148.648834,
+    "sg": 176,
+    "y": 0.91169
+   },
+   "truth": 0.7715874808812554,
+   "mp": [
+    "mp-aaabgibt"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "O5Ta2|14|2",
+   "formula": "Ta2O5",
+   "train_key": "O5Ta2",
+   "from": "V",
+   "to": "Ta",
+   "scale": 1.169103770475205,
+   "volume": 231.24213673114514,
+   "nsites": 14,
+   "system": 2,
+   "parent": {
+    "formula": "V2O5",
+    "id": "mp-25620",
+    "nsites": 14,
+    "volume": 197.794364,
+    "sg": 59,
+    "y": 1.135769
+   },
+   "truth": 1.714261843521849,
+   "mp": [
+    "mp-aaadjpcn"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Bi2O3|20|1",
+   "formula": "Bi2O3",
+   "train_key": "Bi2O3",
+   "from": "As",
+   "to": "Bi",
+   "scale": 1.4545256322445288,
+   "volume": 528.4704896312263,
+   "nsites": 20,
+   "system": 1,
+   "parent": {
+    "formula": "As2O3",
+    "id": "mp-1582",
+    "nsites": 20,
+    "volume": 363.328413,
+    "sg": 14,
+    "y": 0.811575
+   },
+   "truth": 1.5307067195722155,
+   "mp": [
+    "mp-aaaabiks"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2S3|20|1",
+   "formula": "As2S3",
+   "train_key": "As2S3",
+   "from": "O",
+   "to": "S",
+   "scale": 2.0404028717696665,
+   "volume": 741.3363372807155,
+   "nsites": 20,
+   "system": 1,
+   "parent": {
+    "formula": "As2O3",
+    "id": "mp-1582",
+    "nsites": 20,
+    "volume": 363.328413,
+    "sg": 14,
+    "y": 0.811575
+   },
+   "truth": 0.8777398214306658,
+   "mp": [
+    "mp-aaaaaayr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2Se3|20|1",
+   "formula": "As2Se3",
+   "train_key": "As2Se3",
+   "from": "O",
+   "to": "Se",
+   "scale": 2.5801448268726035,
+   "volume": 937.4399252577828,
+   "nsites": 20,
+   "system": 1,
+   "parent": {
+    "formula": "As2O3",
+    "id": "mp-1582",
+    "nsites": 20,
+    "volume": 363.328413,
+    "sg": 14,
+    "y": 0.811575
+   },
+   "truth": 1.0174006638603679,
+   "mp": [
+    "mp-aaaaabiz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl4Zr1|10|1",
+   "formula": "ZrCl4",
+   "train_key": "Cl4Zr",
+   "from": "Hf",
+   "to": "Zr",
+   "scale": 1,
+   "volume": 330.524991,
+   "nsites": 10,
+   "system": 1,
+   "parent": {
+    "formula": "HfCl4",
+    "id": "mp-29422",
+    "nsites": 10,
+    "volume": 330.524991,
+    "sg": 13,
+    "y": 0.657056
+   },
+   "truth": 0.7232175247114243,
+   "mp": [
+    "mp-aaabgjzj"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br3P1|16|2",
+   "formula": "PBr3",
+   "train_key": "Br3P",
+   "from": "Cl",
+   "to": "Br",
+   "scale": 1.4457742542028926,
+   "volume": 853.9281643217796,
+   "nsites": 16,
+   "system": 2,
+   "parent": {
+    "formula": "PCl3",
+    "id": "mp-23230",
+    "nsites": 16,
+    "volume": 590.637274,
+    "sg": 62,
+    "y": 0.440909
+   },
+   "truth": 0.48101242095657293,
+   "mp": [
+    "mp-aaaaboij"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Mg1O1|4|5",
+   "formula": "MgO",
+   "train_key": "MgO",
+   "from": "Te",
+   "to": "O",
+   "scale": 0.40841193649088653,
+   "volume": 56.46777438165889,
+   "nsites": 4,
+   "system": 5,
+   "parent": {
+    "formula": "MgTe",
+    "id": "mp-1039",
+    "nsites": 4,
+    "volume": 138.261812,
+    "sg": 186,
+    "y": 0.90309
+   },
+   "truth": 0.7977036941932139,
+   "mp": [
+    "mp-aaabfheo"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br3Sb1|16|2",
+   "formula": "SbBr3",
+   "train_key": "Br3Sb",
+   "from": "Cl",
+   "to": "Br",
+   "scale": 1.410008088298918,
+   "volume": 812.7107056424918,
+   "nsites": 16,
+   "system": 2,
+   "parent": {
+    "formula": "SbCl3",
+    "id": "mp-22872",
+    "nsites": 16,
+    "volume": 576.387265,
+    "sg": 62,
+    "y": 0.884795
+   },
+   "truth": 0.6021142747455573,
+   "mp": [
+    "mp-aaaabonv"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Bi2Se3|20|2",
+   "formula": "Bi2Se3",
+   "train_key": "Bi2Se3",
+   "from": "Sb",
+   "to": "Bi",
+   "scale": 1.0870499038576438,
+   "volume": 649.3396222849159,
+   "nsites": 20,
+   "system": 2,
+   "parent": {
+    "formula": "Sb2Se3",
+    "id": "mp-2160",
+    "nsites": 20,
+    "volume": 597.341134,
+    "sg": 62,
+    "y": 1.802979
+   },
+   "truth": 1.8060381265298502,
+   "mp": [
+    "mp-aaaabigy"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "O3Sb2|20|2",
+   "formula": "Sb2O3",
+   "train_key": "O3Sb2",
+   "from": "Se",
+   "to": "O",
+   "scale": 0.4152970268801515,
+   "volume": 248.0739969834182,
+   "nsites": 20,
+   "system": 2,
+   "parent": {
+    "formula": "Sb2Se3",
+    "id": "mp-2160",
+    "nsites": 20,
+    "volume": 597.341134,
+    "sg": 62,
+    "y": 1.802979
+   },
+   "truth": 1.9209368659889439,
+   "mp": [
+    "mp-aaaaadee"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "S3Sb2|20|2",
+   "formula": "Sb2S3",
+   "train_key": "S3Sb2",
+   "from": "Se",
+   "to": "S",
+   "scale": 0.8029750367193595,
+   "volume": 479.6500190076339,
+   "nsites": 20,
+   "system": 2,
+   "parent": {
+    "formula": "Sb2Se3",
+    "id": "mp-2160",
+    "nsites": 20,
+    "volume": 597.341134,
+    "sg": 62,
+    "y": 1.802979
+   },
+   "truth": 1.7509671315593172,
+   "mp": [
+    "mp-aaaaaeeb"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "O3Sb2|20|6",
+   "formula": "Sb2O3",
+   "train_key": "O3Sb2",
+   "from": "As",
+   "to": "Sb",
+   "scale": 1.3012519410762227,
+   "volume": 518.8956105923147,
+   "nsites": 20,
+   "system": 6,
+   "parent": {
+    "formula": "As2O3",
+    "id": "mp-2184",
+    "nsites": 20,
+    "volume": 398.766445,
+    "sg": 227,
+    "y": 0.583199
+   },
+   "truth": 0.9251108871221847,
+   "mp": [
+    "mp-aaaaacyx"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl3In1|8|5",
+   "formula": "InCl3",
+   "train_key": "Cl3In",
+   "from": "B",
+   "to": "In",
+   "scale": 1.5157941300426505,
+   "volume": 421.7158680978977,
+   "nsites": 8,
+   "system": 5,
+   "parent": {
+    "formula": "BCl3",
+    "id": "mp-23184",
+    "nsites": 8,
+    "volume": 278.214475,
+    "sg": 176,
+    "y": 0.342423
+   },
+   "truth": 0.6187486814592855,
+   "mp": [
+    "mp-aaabxcpr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ge1S2|12|3",
+   "formula": "GeS2",
+   "train_key": "GeS2",
+   "from": "O",
+   "to": "S",
+   "scale": 2.2456403196199117,
+   "volume": 423.7697702006398,
+   "nsites": 12,
+   "system": 3,
+   "parent": {
+    "formula": "GeO2",
+    "id": "mp-7812",
+    "nsites": 12,
+    "volume": 188.707767,
+    "sg": 92,
+    "y": 0.756636
+   },
+   "truth": 0.9334214806689594,
+   "mp": [
+    "mp-aaaaalfq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ge1Se2|12|3",
+   "formula": "GeSe2",
+   "train_key": "GeSe2",
+   "from": "O",
+   "to": "Se",
+   "scale": 2.915451895043732,
+   "volume": 550.168416909621,
+   "nsites": 12,
+   "system": 3,
+   "parent": {
+    "formula": "GeO2",
+    "id": "mp-7812",
+    "nsites": 12,
+    "volume": 188.707767,
+    "sg": 92,
+    "y": 0.756636
+   },
+   "truth": 1.0147934620871746,
+   "mp": [
+    "mp-aaaaaoxm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs3Sb1|4|6",
+   "formula": "Cs3Sb",
+   "train_key": "Cs3Sb",
+   "from": "Li",
+   "to": "Cs",
+   "scale": 4.619015274662276,
+   "volume": 326.24892427043983,
+   "nsites": 4,
+   "system": 6,
+   "parent": {
+    "formula": "Li3Sb",
+    "id": "mp-2074",
+    "nsites": 4,
+    "volume": 70.631705,
+    "sg": 225,
+    "y": 1.3485
+   },
+   "truth": 1.4207113906222428,
+   "mp": [
+    "mp-aaaaapje"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cr1F3|8|4",
+   "formula": "CrF3",
+   "train_key": "CrF3",
+   "from": "Cl",
+   "to": "F",
+   "scale": 0.33806876614432696,
+   "volume": 72.22848789826504,
+   "nsites": 8,
+   "system": 4,
+   "parent": {
+    "formula": "CrCl3",
+    "id": "mp-567504",
+    "nsites": 8,
+    "volume": 213.650284,
+    "sg": 148,
+    "y": 0.695482
+   },
+   "truth": 0.7537515355327418,
+   "mp": [
+    "mp-aaabfwxm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2O1|3|4",
+   "formula": "Cs2O",
+   "train_key": "Cs2O",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.3124348187943182,
+   "volume": 126.26645868499111,
+   "nsites": 3,
+   "system": 4,
+   "parent": {
+    "formula": "Rb2O",
+    "id": "mp-753746",
+    "nsites": 3,
+    "volume": 96.207794,
+    "sg": 166,
+    "y": 0.957128
+   },
+   "truth": 1.0908080695595483,
+   "mp": [
+    "mp-aaaaalvg"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Sc2Se3|10|1",
+   "formula": "Sc2Se3",
+   "train_key": "Sc2Se3",
+   "from": "S",
+   "to": "Se",
+   "scale": 1.2205911593436387,
+   "volume": 260.9766707842343,
+   "nsites": 10,
+   "system": 1,
+   "parent": {
+    "formula": "Sc2S3",
+    "id": "mp-684969",
+    "nsites": 10,
+    "volume": 213.8117,
+    "sg": 12,
+    "y": 1.380754
+   },
+   "truth": 1.4548021903843775,
+   "mp": [
+    "mp-aaabmywg"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Te3Tl2|10|1",
+   "formula": "Tl2Te3",
+   "train_key": "Te3Tl2",
+   "from": "Ga",
+   "to": "Tl",
+   "scale": 1.2247298321608069,
+   "volume": 406.41628502683665,
+   "nsites": 10,
+   "system": 1,
+   "parent": {
+    "formula": "Ga2Te3",
+    "id": "mp-38970",
+    "nsites": 10,
+    "volume": 331.841582,
+    "sg": 9,
+    "y": 1.196729
+   },
+   "truth": 1.8661366393451293,
+   "mp": [
+    "mp-aaaabryt"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F1Li1|2|6",
+   "formula": "LiF",
+   "train_key": "FLi",
+   "from": "Rb",
+   "to": "Li",
+   "scale": 0.29790368681410645,
+   "volume": 14.076884619543126,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbF",
+    "id": "mp-11718",
+    "nsites": 2,
+    "volume": 47.25314,
+    "sg": 225,
+    "y": 0.861534
+   },
+   "truth": 0.9389747954043014,
+   "mp": [
+    "mp-aaaaabru"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "F1K1|2|6",
+   "formula": "KF",
+   "train_key": "FK",
+   "from": "Rb",
+   "to": "K",
+   "scale": 0.8269528279777677,
+   "volume": 39.07611775382937,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbF",
+    "id": "mp-11718",
+    "nsites": 2,
+    "volume": 47.25314,
+    "sg": 225,
+    "y": 0.861534
+   },
+   "truth": 0.7202999093317944,
+   "mp": [
+    "mp-aaaaaarv"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Cs1F1|2|6",
+   "formula": "CsF",
+   "train_key": "CsF",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.283099038657927,
+   "volume": 60.63045850756844,
+   "nsites": 2,
+   "system": 6,
+   "parent": {
+    "formula": "RbF",
+    "id": "mp-11718",
+    "nsites": 2,
+    "volume": 47.25314,
+    "sg": 225,
+    "y": 0.861534
+   },
+   "truth": 0.9955430617536203,
+   "mp": [
+    "mp-aaaaacqq"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "O1Pb1|8|2",
+   "formula": "PbO",
+   "train_key": "OPb",
+   "from": "Sn",
+   "to": "Pb",
+   "scale": 1.1059767559959954,
+   "volume": 169.42284176154288,
+   "nsites": 8,
+   "system": 2,
+   "parent": {
+    "formula": "SnO",
+    "id": "mp-545820",
+    "nsites": 8,
+    "volume": 153.188429,
+    "sg": 64,
+    "y": 1.225309
+   },
+   "truth": 1.0283109233085082,
+   "mp": [
+    "mp-aaabfiri"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "S1Sn1|8|2",
+   "formula": "SnS",
+   "train_key": "SSn",
+   "from": "O",
+   "to": "S",
+   "scale": 1.6861953831198035,
+   "volume": 258.30562172717583,
+   "nsites": 8,
+   "system": 2,
+   "parent": {
+    "formula": "SnO",
+    "id": "mp-545820",
+    "nsites": 8,
+    "volume": 153.188429,
+    "sg": 64,
+    "y": 1.225309
+   },
+   "truth": 1.443776345841608,
+   "mp": [
+    "mp-aaaaadhv",
+    "mp-aaaaamzt"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "C3N4|14|6",
+   "formula": "C3N4",
+   "train_key": "C3N4",
+   "from": "Sn",
+   "to": "C",
+   "scale": 0.38963308671548996,
+   "volume": 74.4360534895133,
+   "nsites": 14,
+   "system": 6,
+   "parent": {
+    "formula": "Sn3N4",
+    "id": "mp-16031",
+    "nsites": 14,
+    "volume": 191.041408,
+    "sg": 227,
+    "y": 1.264346
+   },
+   "truth": 0.9422809523658412,
+   "mp": [
+    "mp-aaaaaefs"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl2Pd1|18|4",
+   "formula": "PdCl2",
+   "train_key": "Cl2Pd",
+   "from": "Pt",
+   "to": "Pd",
+   "scale": 1.0267048392021167,
+   "volume": 529.9933871598851,
+   "nsites": 18,
+   "system": 4,
+   "parent": {
+    "formula": "PtCl2",
+    "id": "mp-23290",
+    "nsites": 18,
+    "volume": 516.208132,
+    "sg": 166,
+    "y": 0.571709
+   },
+   "truth": 0.5978048424042929,
+   "mp": [
+    "mp-aaaabrqd"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Sc2Se3|20|2",
+   "formula": "Sc2Se3",
+   "train_key": "Sc2Se3",
+   "from": "S",
+   "to": "Se",
+   "scale": 1.2205911593436387,
+   "volume": 525.3062798507711,
+   "nsites": 20,
+   "system": 2,
+   "parent": {
+    "formula": "Sc2S3",
+    "id": "mp-401",
+    "nsites": 20,
+    "volume": 430.370379,
+    "sg": 70,
+    "y": 1.357172
+   },
+   "truth": 1.4075336627523773,
+   "mp": [
+    "mp-aaacqpbu"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2Mn1S2|10|2",
+   "formula": "Cs2MnS2",
+   "train_key": "Cs2MnS2",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.1938379063523645,
+   "volume": 364.9723038979204,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "Rb2MnS2",
+    "id": "mp-8714",
+    "nsites": 10,
+    "volume": 305.713449,
+    "sg": 72,
+    "y": 0.957128
+   },
+   "truth": 0.9919964862430032,
+   "mp": [
+    "mp-aaabctck"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2Mn1Te2|10|2",
+   "formula": "Cs2MnTe2",
+   "train_key": "Cs2MnTe2",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.178053209354565,
+   "volume": 483.8133142544759,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "Rb2MnTe2",
+    "id": "mp-8720",
+    "nsites": 10,
+    "volume": 410.688847,
+    "sg": 72,
+    "y": 0.943495
+   },
+   "truth": 0.9511285796989085,
+   "mp": [
+    "mp-aaabitme"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Ga1Na1Te2|8|3",
+   "formula": "NaGaTe2",
+   "train_key": "GaNaTe2",
+   "from": "Al",
+   "to": "Ga",
+   "scale": 1.0053380670545033,
+   "volume": 238.66871988562667,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "NaAlTe2",
+    "id": "mp-10163",
+    "nsites": 8,
+    "volume": 237.401455,
+    "sg": 140,
+    "y": 1.251638
+   },
+   "truth": 1.1675425941266524,
+   "mp": [
+    "mp-aaaaapay",
+    "mp-aaackgms"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs1F3Sr1|5|6",
+   "formula": "CsSrF3",
+   "train_key": "CsF3Sr",
+   "from": "Ca",
+   "to": "Sr",
+   "scale": 1.099580583406945,
+   "volume": 105.87875402298883,
+   "nsites": 5,
+   "system": 6,
+   "parent": {
+    "formula": "CsCaF3",
+    "id": "mp-7104",
+    "nsites": 5,
+    "volume": 96.290127,
+    "sg": 221,
+    "y": 0.963788
+   },
+   "truth": 1.929205302485645,
+   "mp": [
+    "mp-aaaaamkz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ca1N2Zn2|5|4",
+   "formula": "CaZn2N2",
+   "train_key": "CaN2Zn2",
+   "from": "P",
+   "to": "N",
+   "scale": 0.6965321596321434,
+   "volume": 67.65314476279543,
+   "nsites": 5,
+   "system": 4,
+   "parent": {
+    "formula": "Ca(ZnP)2",
+    "id": "mp-9569",
+    "nsites": 5,
+    "volume": 97.12853,
+    "sg": 164,
+    "y": 1.305996
+   },
+   "truth": 1.4369176310047296,
+   "mp": [
+    "mp-aaacgoow"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Au1Cs1S1|6|2",
+   "formula": "CsAuS",
+   "train_key": "AuCsS",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.1644542750354816,
+   "volume": 227.46297847260206,
+   "nsites": 6,
+   "system": 2,
+   "parent": {
+    "formula": "RbAuS",
+    "id": "mp-9010",
+    "nsites": 6,
+    "volume": 195.338695,
+    "sg": 63,
+    "y": 1.08636
+   },
+   "truth": 1.0433662082701503,
+   "mp": [
+    "mp-aaacjhtv"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cu3Te4V1|8|6",
+   "formula": "VCu3Te4",
+   "train_key": "Cu3Te4V",
+   "from": "Ta",
+   "to": "V",
+   "scale": 0.9550729528720282,
+   "volume": 205.0239884067514,
+   "nsites": 8,
+   "system": 6,
+   "parent": {
+    "formula": "TaCu3Te4",
+    "id": "mp-9295",
+    "nsites": 8,
+    "volume": 214.668406,
+    "sg": 215,
+    "y": 0.988113
+   },
+   "truth": 1.0881857195196332,
+   "mp": [
+    "mp-aaacekym"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl1O1Sc1|6|3",
+   "formula": "ScClO",
+   "train_key": "ClOSc",
+   "from": "La",
+   "to": "Sc",
+   "scale": 0.7322448023703703,
+   "volume": 87.07155822777699,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "LaClO",
+    "id": "mp-23025",
+    "nsites": 6,
+    "volume": 118.910449,
+    "sg": 129,
+    "y": 1.262688
+   },
+   "truth": 2.9919655190851033,
+   "mp": [
+    "mp-aaacehhz"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Cl1O1Y1|6|3",
+   "formula": "YClO",
+   "train_key": "ClOY",
+   "from": "La",
+   "to": "Y",
+   "scale": 0.8700721682962963,
+   "volume": 103.46067219451616,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "LaClO",
+    "id": "mp-23025",
+    "nsites": 6,
+    "volume": 118.910449,
+    "sg": 129,
+    "y": 1.262688
+   },
+   "truth": 1.3473085440477643,
+   "mp": [
+    "mp-aaaabpkj"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Br1La1O1|6|3",
+   "formula": "LaBrO",
+   "train_key": "BrLaO",
+   "from": "Cl",
+   "to": "Br",
+   "scale": 1.1510225920000001,
+   "volume": 136.86861322386383,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "LaClO",
+    "id": "mp-23025",
+    "nsites": 6,
+    "volume": 118.910449,
+    "sg": 129,
+    "y": 1.262688
+   },
+   "truth": 1.1487876840563125,
+   "mp": [
+    "mp-aaaabibn"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Br6Cs2Pd1|9|6",
+   "formula": "Cs2PdBr6",
+   "train_key": "Br6Cs2Pd",
+   "from": "Pt",
+   "to": "Pd",
+   "scale": 1.0067113870781987,
+   "volume": 339.47355958830815,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2PtBr6",
+    "id": "mp-30062",
+    "nsites": 9,
+    "volume": 337.21041,
+    "sg": 225,
+    "y": 0.89098
+   },
+   "truth": 0.8663877765332689,
+   "mp": [
+    "mp-aaacqput"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Cs2F6Pt1|9|6",
+   "formula": "Cs2PtF6",
+   "train_key": "Cs2F6Pt",
+   "from": "Cl",
+   "to": "F",
+   "scale": 0.4773929124108766,
+   "volume": 143.00906063119572,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2PtCl6",
+    "id": "mp-23406",
+    "nsites": 9,
+    "volume": 299.562597,
+    "sg": 225,
+    "y": 0.848189
+   },
+   "truth": 0.7531309122425907,
+   "mp": [
+    "mp-aaaaansg"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "F6Li2Sn1|9|4",
+   "formula": "Li2SnF6",
+   "train_key": "F6Li2Sn",
+   "from": "Cs",
+   "to": "Li",
+   "scale": 0.4399781734462179,
+   "volume": 81.9431409429567,
+   "nsites": 9,
+   "system": 4,
+   "parent": {
+    "formula": "Cs2SnF6",
+    "id": "mp-7297",
+    "nsites": 9,
+    "volume": 186.24365,
+    "sg": 164,
+    "y": 0.91698
+   },
+   "truth": 0.8400872662531708,
+   "mp": [
+    "mp-aaacqpqp"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cr1Na1Se2|4|4",
+   "formula": "NaCrSe2",
+   "train_key": "CrNaSe2",
+   "from": "S",
+   "to": "Se",
+   "scale": 1.185134987970463,
+   "volume": 85.97792990067877,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaCrS2",
+    "id": "mp-5693",
+    "nsites": 4,
+    "volume": 72.546951,
+    "sg": 166,
+    "y": 1.131298
+   },
+   "truth": 1.1913336217132946,
+   "mp": [
+    "mp-aaaaaeye"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2Hg1O2|5|3",
+   "formula": "Cs2HgO2",
+   "train_key": "Cs2HgO2",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.2188086964688203,
+   "volume": 157.96763542031366,
+   "nsites": 5,
+   "system": 3,
+   "parent": {
+    "formula": "Rb2HgO2",
+    "id": "mp-5072",
+    "nsites": 5,
+    "volume": 129.608228,
+    "sg": 139,
+    "y": 0.869818
+   },
+   "truth": 0.982768577251012,
+   "mp": [
+    "mp-aaaaakse"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba1O3Zr1|5|6",
+   "formula": "BaZrO3",
+   "train_key": "BaO3Zr",
+   "from": "Ti",
+   "to": "Zr",
+   "scale": 1.080607835592823,
+   "volume": 71.02102975421445,
+   "nsites": 5,
+   "system": 6,
+   "parent": {
+    "formula": "BaTiO3",
+    "id": "mp-2998",
+    "nsites": 5,
+    "volume": 65.723223,
+    "sg": 221,
+    "y": 0.895975
+   },
+   "truth": 1.864484975140988,
+   "mp": [
+    "mp-aaaaafrm"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Ba1Hf1O3|5|6",
+   "formula": "BaHfO3",
+   "train_key": "BaHfO3",
+   "from": "Ti",
+   "to": "Hf",
+   "scale": 1.080607835592823,
+   "volume": 71.02102975421445,
+   "nsites": 5,
+   "system": 6,
+   "parent": {
+    "formula": "BaTiO3",
+    "id": "mp-2998",
+    "nsites": 5,
+    "volume": 65.723223,
+    "sg": 221,
+    "y": 0.895975
+   },
+   "truth": 1.609575201673516,
+   "mp": [
+    "mp-aaacevdw"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Na2Pd1Se2|10|2",
+   "formula": "Na2PdSe2",
+   "train_key": "Na2PdSe2",
+   "from": "Pt",
+   "to": "Pd",
+   "scale": 1.0127658043178709,
+   "volume": 236.88857102529408,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "Na2PtSe2",
+    "id": "mp-14588",
+    "nsites": 10,
+    "volume": 233.902616,
+    "sg": 36,
+    "y": 1.15351
+   },
+   "truth": 1.1750506017784448,
+   "mp": [
+    "mp-aaacjjul"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br1O3Rb1|5|4",
+   "formula": "RbBrO3",
+   "train_key": "BrO3Rb",
+   "from": "K",
+   "to": "Rb",
+   "scale": 1.1011174801979746,
+   "volume": 101.47780657710658,
+   "nsites": 5,
+   "system": 4,
+   "parent": {
+    "formula": "KBrO3",
+    "id": "mp-22958",
+    "nsites": 5,
+    "volume": 92.158928,
+    "sg": 160,
+    "y": 0.85248
+   },
+   "truth": 0.8418973119970872,
+   "mp": [
+    "mp-aaaabqsm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2Be2Ca1|5|4",
+   "formula": "CaBe2As2",
+   "train_key": "As2Be2Ca",
+   "from": "Mg",
+   "to": "Be",
+   "scale": 0.6600702417073271,
+   "volume": 78.46512720604383,
+   "nsites": 5,
+   "system": 4,
+   "parent": {
+    "formula": "Ca(MgAs)2",
+    "id": "mp-9564",
+    "nsites": 5,
+    "volume": 118.873905,
+    "sg": 164,
+    "y": 1.211654
+   },
+   "truth": 1.20811067227439,
+   "mp": [
+    "mp-aaacfywc"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cr1Li1O2|4|4",
+   "formula": "LiCrO2",
+   "train_key": "CrLiO2",
+   "from": "Na",
+   "to": "Li",
+   "scale": 0.7611572285690802,
+   "volume": 32.853277617736495,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaCrO2",
+    "id": "mp-578614",
+    "nsites": 4,
+    "volume": 43.162275,
+    "sg": 166,
+    "y": 0.967548
+   },
+   "truth": 1.21628996870075,
+   "mp": [
+    "mp-aaaabbuv"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Br3Cs1Ni1|10|5",
+   "formula": "CsNiBr3",
+   "train_key": "Br3CsNi",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.1057989176371152,
+   "volume": 333.1283795922621,
+   "nsites": 10,
+   "system": 5,
+   "parent": {
+    "formula": "RbNiBr3",
+    "id": "mp-27409",
+    "nsites": 10,
+    "volume": 301.255838,
+    "sg": 194,
+    "y": 1.022428
+   },
+   "truth": 0.9961744376752039,
+   "mp": [
+    "mp-aaacjmmk"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F6Rb2Zr1|9|4",
+   "formula": "Rb2ZrF6",
+   "train_key": "F6Rb2Zr",
+   "from": "Hf",
+   "to": "Zr",
+   "scale": 1,
+   "volume": 165.217523,
+   "nsites": 9,
+   "system": 4,
+   "parent": {
+    "formula": "Rb2HfF6",
+    "id": "mp-13947",
+    "nsites": 9,
+    "volume": 165.217523,
+    "sg": 164,
+    "y": 0.978181
+   },
+   "truth": 1.001123368572988,
+   "mp": [
+    "mp-aaaaauqk"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl1N1Sr2|4|4",
+   "formula": "Sr2NCl",
+   "train_key": "ClNSr2",
+   "from": "Ca",
+   "to": "Sr",
+   "scale": 1.2332390679192313,
+   "volume": 95.4936634261113,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "Ca2NCl",
+    "id": "mp-22936",
+    "nsites": 4,
+    "volume": 77.433213,
+    "sg": 166,
+    "y": 1.147676
+   },
+   "truth": 1.2032478041547074,
+   "mp": [
+    "mp-aaaabibx"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba2Cl1N1|4|4",
+   "formula": "Ba2NCl",
+   "train_key": "Ba2ClN",
+   "from": "Ca",
+   "to": "Ba",
+   "scale": 1.5152141807580175,
+   "volume": 117.32790239925606,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "Ca2NCl",
+    "id": "mp-22936",
+    "nsites": 4,
+    "volume": 77.433213,
+    "sg": 166,
+    "y": 1.147676
+   },
+   "truth": 1.5711017926783823,
+   "mp": [
+    "mp-aaacfybr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cu1La1O2|4|4",
+   "formula": "LaCuO2",
+   "train_key": "CuLaO2",
+   "from": "Y",
+   "to": "La",
+   "scale": 1.116593673397034,
+   "volume": 70.31224752466265,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "YCuO2",
+    "id": "mp-6972",
+    "nsites": 4,
+    "volume": 62.970308,
+    "sg": 166,
+    "y": 1.070776
+   },
+   "truth": 1.1187506787016939,
+   "mp": [
+    "mp-aaaabdsa"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cu1Se2Y1|4|4",
+   "formula": "YCuSe2",
+   "train_key": "CuSe2Y",
+   "from": "O",
+   "to": "Se",
+   "scale": 1.8968866853385586,
+   "volume": 119.44753881686813,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "YCuO2",
+    "id": "mp-6972",
+    "nsites": 4,
+    "volume": 62.970308,
+    "sg": 166,
+    "y": 1.070776
+   },
+   "truth": 1.2530058563354438,
+   "mp": [
+    "mp-aaabmlwg"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Al1Cl1O1|6|2",
+   "formula": "AlClO",
+   "train_key": "AlClO",
+   "from": "In",
+   "to": "Al",
+   "scale": 0.8102302373199959,
+   "volume": 104.42043120560301,
+   "nsites": 6,
+   "system": 2,
+   "parent": {
+    "formula": "InClO",
+    "id": "mp-27702",
+    "nsites": 6,
+    "volume": 128.87748,
+    "sg": 59,
+    "y": 0.856729
+   },
+   "truth": 0.5219091871261097,
+   "mp": [
+    "mp-aaaabpfr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br1In1O1|6|2",
+   "formula": "InBrO",
+   "train_key": "BrInO",
+   "from": "Cl",
+   "to": "Br",
+   "scale": 1.184503776308281,
+   "volume": 152.65586174109495,
+   "nsites": 6,
+   "system": 2,
+   "parent": {
+    "formula": "InClO",
+    "id": "mp-27702",
+    "nsites": 6,
+    "volume": 128.87748,
+    "sg": 59,
+    "y": 0.856729
+   },
+   "truth": 0.8742846299180156,
+   "mp": [
+    "mp-aaaabozn"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "In1Li1O2|8|3",
+   "formula": "LiInO2",
+   "train_key": "InLiO2",
+   "from": "B",
+   "to": "In",
+   "scale": 1.595889552177796,
+   "volume": 94.2689995527275,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "LiBO2",
+    "id": "mp-14232",
+    "nsites": 8,
+    "volume": 59.069877,
+    "sg": 122,
+    "y": 0.91169
+   },
+   "truth": 1.3898533209777484,
+   "mp": [
+    "mp-aaaaaidc"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs1F3Hg1|5|6",
+   "formula": "CsHgF3",
+   "train_key": "CsF3Hg",
+   "from": "Cd",
+   "to": "Hg",
+   "scale": 0.9369718759401465,
+   "volume": 89.0180268772634,
+   "nsites": 5,
+   "system": 6,
+   "parent": {
+    "formula": "CsCdF3",
+    "id": "mp-8399",
+    "nsites": 5,
+    "volume": 95.006082,
+    "sg": 221,
+    "y": 1.004751
+   },
+   "truth": 1.1743622250206962,
+   "mp": [
+    "mp-aaabfzhj"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ga2S2Te1|10|3",
+   "formula": "Ga2TeS2",
+   "train_key": "Ga2S2Te",
+   "from": "Se",
+   "to": "S",
+   "scale": 0.8621721023352514,
+   "volume": 262.026807729955,
+   "nsites": 10,
+   "system": 3,
+   "parent": {
+    "formula": "Ga2TeSe2",
+    "id": "mp-28423",
+    "nsites": 10,
+    "volume": 303.914737,
+    "sg": 109,
+    "y": 0.986772
+   },
+   "truth": 0.9806214033465387,
+   "mp": [
+    "mp-aaaaboih"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K2O2Zn1|10|2",
+   "formula": "K2ZnO2",
+   "train_key": "K2O2Zn",
+   "from": "Te",
+   "to": "O",
+   "scale": 0.5531764213018224,
+   "volume": 204.0177355372004,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "K2ZnTe2",
+    "id": "mp-12535",
+    "nsites": 10,
+    "volume": 368.811337,
+    "sg": 72,
+    "y": 0.980003
+   },
+   "truth": 1.2143616194706983,
+   "mp": [
+    "mp-aaaaamcx"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K2S2Zn1|10|2",
+   "formula": "K2ZnS2",
+   "train_key": "K2S2Zn",
+   "from": "Te",
+   "to": "S",
+   "scale": 0.7733942506225832,
+   "volume": 285.23656760022794,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "K2ZnTe2",
+    "id": "mp-12535",
+    "nsites": 10,
+    "volume": 368.811337,
+    "sg": 72,
+    "y": 0.980003
+   },
+   "truth": 0.9580140979112509,
+   "mp": [
+    "mp-aaacnhxd"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K2Se2Zn1|10|2",
+   "formula": "K2ZnSe2",
+   "train_key": "K2Se2Zn",
+   "from": "Te",
+   "to": "Se",
+   "scale": 0.8715965727167237,
+   "volume": 321.4546973082726,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "K2ZnTe2",
+    "id": "mp-12535",
+    "nsites": 10,
+    "volume": 368.811337,
+    "sg": 72,
+    "y": 0.980003
+   },
+   "truth": 0.9701608430373138,
+   "mp": [
+    "mp-aaacscyv"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2F6Si1|9|6",
+   "formula": "Cs2SiF6",
+   "train_key": "Cs2F6Si",
+   "from": "Ge",
+   "to": "Si",
+   "scale": 0.9718473491762648,
+   "volume": 187.49857321850183,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2GeF6",
+    "id": "mp-8217",
+    "nsites": 9,
+    "volume": 192.930066,
+    "sg": 225,
+    "y": 0.758155
+   },
+   "truth": 0.7276144465602696,
+   "mp": [
+    "mp-aaaaafzr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl6Cs2Te1|9|6",
+   "formula": "Cs2TeCl6",
+   "train_key": "Cl6Cs2Te",
+   "from": "Se",
+   "to": "Te",
+   "scale": 1.044918557059842,
+   "volume": 317.52729106888,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2SeCl6",
+    "id": "mp-27830",
+    "nsites": 9,
+    "volume": 303.87755,
+    "sg": 225,
+    "y": 0.910624
+   },
+   "truth": 0.8908065145745909,
+   "mp": [
+    "mp-aaaabisn"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "In1Na1Te2|8|3",
+   "formula": "NaInTe2",
+   "train_key": "InNaTe2",
+   "from": "Al",
+   "to": "In",
+   "scale": 1.1161263384694726,
+   "volume": 264.9700167164753,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "NaAlTe2",
+    "id": "mp-10163",
+    "nsites": 8,
+    "volume": 237.401455,
+    "sg": 140,
+    "y": 1.251638
+   },
+   "truth": 1.4727608361080053,
+   "mp": [
+    "mp-aaaabhgt"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "In1K1Te2|8|3",
+   "formula": "KInTe2",
+   "train_key": "InKTe2",
+   "from": "Al",
+   "to": "In",
+   "scale": 1.1087178749999997,
+   "volume": 298.0979282945294,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "KAlTe2",
+    "id": "mp-10165",
+    "nsites": 8,
+    "volume": 268.867252,
+    "sg": 140,
+    "y": 0.997823
+   },
+   "truth": 1.0840648319550954,
+   "mp": [
+    "mp-aaaabdjn"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "In1Rb1Te2|8|3",
+   "formula": "RbInTe2",
+   "train_key": "InRbTe2",
+   "from": "Li",
+   "to": "Rb",
+   "scale": 1.5954533419815393,
+   "volume": 435.465184236093,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "LiInTe2",
+    "id": "mp-20782",
+    "nsites": 8,
+    "volume": 272.941347,
+    "sg": 122,
+    "y": 1.005181
+   },
+   "truth": 1.0335443760909477,
+   "mp": [
+    "mp-aaaabgxz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ag1Na2Sb1|8|2",
+   "formula": "Na2AgSb",
+   "train_key": "AgNa2Sb",
+   "from": "As",
+   "to": "Sb",
+   "scale": 1.1040871549107925,
+   "volume": 208.04154719390178,
+   "nsites": 8,
+   "system": 2,
+   "parent": {
+    "formula": "Na2AgAs",
+    "id": "mp-8411",
+    "nsites": 8,
+    "volume": 188.428555,
+    "sg": 63,
+    "y": 1.31492
+   },
+   "truth": 1.2808764471779905,
+   "mp": [
+    "mp-aaaaakyi"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As1Mg3N1|5|6",
+   "formula": "Mg3AsN",
+   "train_key": "AsMg3N",
+   "from": "Ca",
+   "to": "Mg",
+   "scale": 0.6223118786199071,
+   "volume": 67.54033772835272,
+   "nsites": 5,
+   "system": 6,
+   "parent": {
+    "formula": "Ca3AsN",
+    "id": "mp-7223",
+    "nsites": 5,
+    "volume": 108.531333,
+    "sg": 221,
+    "y": 1.583199
+   },
+   "truth": 1.548415217038814,
+   "mp": [
+    "mp-aaacqquk"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As1N1Sr3|5|6",
+   "formula": "Sr3AsN",
+   "train_key": "AsNSr3",
+   "from": "Sb",
+   "to": "As",
+   "scale": 0.9264110392894557,
+   "volume": 131.46676268845098,
+   "nsites": 5,
+   "system": 6,
+   "parent": {
+    "formula": "Sr3SbN",
+    "id": "mp-7752",
+    "nsites": 5,
+    "volume": 141.909754,
+    "sg": 221,
+    "y": 1.585799
+   },
+   "truth": 1.8259529238653873,
+   "mp": [
+    "mp-aaacfrix"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ca3N1Sb1|5|6",
+   "formula": "Ca3SbN",
+   "train_key": "Ca3NSb",
+   "from": "As",
+   "to": "Sb",
+   "scale": 1.0859148013696382,
+   "volume": 117.85578091707707,
+   "nsites": 5,
+   "system": 6,
+   "parent": {
+    "formula": "Ca3AsN",
+    "id": "mp-7223",
+    "nsites": 5,
+    "volume": 108.531333,
+    "sg": 221,
+    "y": 1.583199
+   },
+   "truth": 1.4813422848524826,
+   "mp": [
+    "mp-aaacfriq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl6Cs2Sn1|9|6",
+   "formula": "Cs2SnCl6",
+   "train_key": "Cl6Cs2Sn",
+   "from": "Ge",
+   "to": "Sn",
+   "scale": 1.0474527157559443,
+   "volume": 309.62040392374627,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2GeCl6",
+    "id": "mp-27882",
+    "nsites": 9,
+    "volume": 295.593681,
+    "sg": 225,
+    "y": 0.854913
+   },
+   "truth": 0.8052085115405707,
+   "mp": [
+    "mp-aaabiqfz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F6Pb1Pt1|8|4",
+   "formula": "PtPbF6",
+   "train_key": "F6PbPt",
+   "from": "Ni",
+   "to": "Pt",
+   "scale": 1.0599844705279264,
+   "volume": 120.84997108816366,
+   "nsites": 8,
+   "system": 4,
+   "parent": {
+    "formula": "NiPbF6",
+    "id": "mp-559408",
+    "nsites": 8,
+    "volume": 114.011077,
+    "sg": 148,
+    "y": 0.793092
+   },
+   "truth": 0.9292809514347304,
+   "mp": [
+    "mp-aaaabegw"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "O1Rb1Tl1|6|1",
+   "formula": "RbTlO",
+   "train_key": "ORbTl",
+   "from": "K",
+   "to": "Rb",
+   "scale": 1.1283161051002266,
+   "volume": 167.83845585174438,
+   "nsites": 6,
+   "system": 1,
+   "parent": {
+    "formula": "KTlO",
+    "id": "mp-27716",
+    "nsites": 6,
+    "volume": 148.751272,
+    "sg": 12,
+    "y": 1.031408
+   },
+   "truth": 1.0395846305639627,
+   "mp": [
+    "mp-aaacqqjm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl4Mg1Rb2|7|3",
+   "formula": "Rb2MgCl4",
+   "train_key": "Cl4MgRb2",
+   "from": "K",
+   "to": "Rb",
+   "scale": 1.1106539360444532,
+   "volume": 219.28076146733963,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "K2MgCl4",
+    "id": "mp-27207",
+    "nsites": 7,
+    "volume": 197.433921,
+    "sg": 139,
+    "y": 1.02735
+   },
+   "truth": 0.9204677021669692,
+   "mp": [
+    "mp-aaacgipv"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ag1La1O2|8|5",
+   "formula": "LaAgO2",
+   "train_key": "AgLaO2",
+   "from": "Y",
+   "to": "La",
+   "scale": 1.1132313887569407,
+   "volume": 152.05735188506347,
+   "nsites": 8,
+   "system": 5,
+   "parent": {
+    "formula": "YAgO2",
+    "id": "mp-30250",
+    "nsites": 8,
+    "volume": 136.590967,
+    "sg": 194,
+    "y": 1.057286
+   },
+   "truth": 1.096631975558161,
+   "mp": [
+    "mp-aaabqyep"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As1Be1Li1|6|3",
+   "formula": "LiBeAs",
+   "train_key": "AsBeLi",
+   "from": "P",
+   "to": "As",
+   "scale": 1.1127519878771335,
+   "volume": 86.93908469868292,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "LiBeP",
+    "id": "mp-9915",
+    "nsites": 6,
+    "volume": 78.129795,
+    "sg": 129,
+    "y": 1.182985
+   },
+   "truth": 1.2073785079326793,
+   "mp": [
+    "mp-aaaaaodu"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs1La1O2|8|5",
+   "formula": "CsLaO2",
+   "train_key": "CsLaO2",
+   "from": "Y",
+   "to": "La",
+   "scale": 1.0928394667557784,
+   "volume": 165.67052128821942,
+   "nsites": 8,
+   "system": 5,
+   "parent": {
+    "formula": "CsYO2",
+    "id": "mp-541044",
+    "nsites": 8,
+    "volume": 151.596393,
+    "sg": 194,
+    "y": 1.317436
+   },
+   "truth": 1.3750396104391704,
+   "mp": [
+    "mp-aaacpbgz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F1O1Sb1|6|3",
+   "formula": "SbOF",
+   "train_key": "FOSb",
+   "from": "Bi",
+   "to": "Sb",
+   "scale": 0.9036411536212692,
+   "volume": 84.5492107441675,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "BiOF",
+    "id": "mp-753594",
+    "nsites": 6,
+    "volume": 93.565029,
+    "sg": 129,
+    "y": 1.168497
+   },
+   "truth": 0.7896935012786559,
+   "mp": [
+    "mp-aaacehhv"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Na1O3Ta1|5|6",
+   "formula": "NaTaO3",
+   "train_key": "NaO3Ta",
+   "from": "K",
+   "to": "Na",
+   "scale": 0.8179286982865299,
+   "volume": 53.56755238057371,
+   "nsites": 5,
+   "system": 6,
+   "parent": {
+    "formula": "KTaO3",
+    "id": "mp-3614",
+    "nsites": 5,
+    "volume": 65.491714,
+    "sg": 221,
+    "y": 0.944976
+   },
+   "truth": 1.7195608056592049,
+   "mp": [
+    "mp-aaaaagek"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Au1Fe1O2|4|4",
+   "formula": "FeAuO2",
+   "train_key": "AuFeO2",
+   "from": "Cu",
+   "to": "Au",
+   "scale": 1.0306101521283648,
+   "volume": 48.39440626033832,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "FeCuO2",
+    "id": "mp-510281",
+    "nsites": 4,
+    "volume": 46.957044,
+    "sg": 166,
+    "y": 1.154728
+   },
+   "truth": 1.2108774178816721,
+   "mp": [
+    "mp-aaacesvy"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K1O2Y1|4|4",
+   "formula": "KYO2",
+   "train_key": "KO2Y",
+   "from": "Te",
+   "to": "O",
+   "scale": 0.4832808170057497,
+   "volume": 70.0133989212,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "KYTe2",
+    "id": "mp-16763",
+    "nsites": 4,
+    "volume": 144.871049,
+    "sg": 166,
+    "y": 1.134814
+   },
+   "truth": 1.2074647090073938,
+   "mp": [
+    "mp-aaaaamll"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K1S2Y1|4|4",
+   "formula": "KYS2",
+   "train_key": "KS2Y",
+   "from": "Na",
+   "to": "K",
+   "scale": 1.209212541462817,
+   "volume": 111.47786889971395,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaYS2",
+    "id": "mp-10226",
+    "nsites": 4,
+    "volume": 92.190467,
+    "sg": 166,
+    "y": 1.149835
+   },
+   "truth": 1.096597208357894,
+   "mp": [
+    "mp-aaacfhmm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba2N2Zn1|5|3",
+   "formula": "Ba2ZnN2",
+   "train_key": "Ba2N2Zn",
+   "from": "Sr",
+   "to": "Ba",
+   "scale": 1.194937433547534,
+   "volume": 116.20843734207976,
+   "nsites": 5,
+   "system": 3,
+   "parent": {
+    "formula": "Sr2ZnN2",
+    "id": "mp-9306",
+    "nsites": 5,
+    "volume": 97.250646,
+    "sg": 139,
+    "y": 1.251395
+   },
+   "truth": 1.520742852913566,
+   "mp": [
+    "mp-aaaaantz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Na1Se2Y1|4|4",
+   "formula": "NaYSe2",
+   "train_key": "NaSe2Y",
+   "from": "S",
+   "to": "Se",
+   "scale": 1.167587631198454,
+   "volume": 107.64044898360925,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaYS2",
+    "id": "mp-10226",
+    "nsites": 4,
+    "volume": 92.190467,
+    "sg": 166,
+    "y": 1.149835
+   },
+   "truth": 1.1731367152082297,
+   "mp": [
+    "mp-aaacewmi"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Na3P1Se4|8|6",
+   "formula": "Na3PSe4",
+   "train_key": "Na3PSe4",
+   "from": "Sb",
+   "to": "P",
+   "scale": 0.916494145800211,
+   "volume": 198.70431031546082,
+   "nsites": 8,
+   "system": 6,
+   "parent": {
+    "formula": "Na3SbSe4",
+    "id": "mp-8703",
+    "nsites": 8,
+    "volume": 216.809143,
+    "sg": 217,
+    "y": 1.22917
+   },
+   "truth": 1.107077625385068,
+   "mp": [
+    "mp-aaacjjhr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Mn1Rb2Se2|10|2",
+   "formula": "Rb2MnSe2",
+   "train_key": "MnRb2Se2",
+   "from": "S",
+   "to": "Se",
+   "scale": 1.118460615035187,
+   "volume": 341.9284521930683,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "Rb2MnS2",
+    "id": "mp-8714",
+    "nsites": 10,
+    "volume": 305.713449,
+    "sg": 72,
+    "y": 0.957128
+   },
+   "truth": 0.9557166061310576,
+   "mp": [
+    "mp-aaaaamxh"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Au1Cs1Se1|6|2",
+   "formula": "CsAuSe",
+   "train_key": "AuCsSe",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.159015262061325,
+   "volume": 247.60694062288786,
+   "nsites": 6,
+   "system": 2,
+   "parent": {
+    "formula": "RbAuSe",
+    "id": "mp-9731",
+    "nsites": 6,
+    "volume": 213.635617,
+    "sg": 63,
+    "y": 1.036629
+   },
+   "truth": 1.0034734573481765,
+   "mp": [
+    "mp-aaabgrzz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ca4O1Sb2|7|3",
+   "formula": "Ca4Sb2O",
+   "train_key": "Ca4OSb2",
+   "from": "P",
+   "to": "Sb",
+   "scale": 1.2080879504016135,
+   "volume": 185.6773505648528,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "Ca4P2O",
+    "id": "mp-5380",
+    "nsites": 7,
+    "volume": 153.695226,
+    "sg": 139,
+    "y": 1.494989
+   },
+   "truth": 1.5451561388676496,
+   "mp": [
+    "mp-aaaaaufk"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "O1P2Sr4|7|3",
+   "formula": "Sr4P2O",
+   "train_key": "OP2Sr4",
+   "from": "Sb",
+   "to": "P",
+   "scale": 0.8387232113010787,
+   "volume": 183.31161009849853,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "Sr4Sb2O",
+    "id": "mp-755293",
+    "nsites": 7,
+    "volume": 218.560316,
+    "sg": 139,
+    "y": 1.281715
+   },
+   "truth": 1.7385926934189926,
+   "mp": [
+    "mp-aaaaamhe"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2O1Sr4|7|3",
+   "formula": "Sr4As2O",
+   "train_key": "As2OSr4",
+   "from": "Sb",
+   "to": "As",
+   "scale": 0.8969927088200351,
+   "volume": 196.04700988940286,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "Sr4Sb2O",
+    "id": "mp-755293",
+    "nsites": 7,
+    "volume": 218.560316,
+    "sg": 139,
+    "y": 1.281715
+   },
+   "truth": 1.9787277210423881,
+   "mp": [
+    "mp-aaaaamhf"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cu1K2Sb1|8|2",
+   "formula": "K2CuSb",
+   "train_key": "CuK2Sb",
+   "from": "Ag",
+   "to": "Cu",
+   "scale": 0.9445364754085884,
+   "volume": 266.9556002782416,
+   "nsites": 8,
+   "system": 2,
+   "parent": {
+    "formula": "K2AgSb",
+    "id": "mp-7643",
+    "nsites": 8,
+    "volume": 282.63133,
+    "sg": 63,
+    "y": 1.101059
+   },
+   "truth": 1.133902796842207,
+   "mp": [
+    "mp-aaaaapjh"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs1Cu3S2|6|4",
+   "formula": "CsCu3S2",
+   "train_key": "CsCu3S2",
+   "from": "Au",
+   "to": "Cu",
+   "scale": 0.9588153532760224,
+   "volume": 192.6553125820565,
+   "nsites": 6,
+   "system": 4,
+   "parent": {
+    "formula": "CsAu3S2",
+    "id": "mp-9384",
+    "nsites": 6,
+    "volume": 200.930567,
+    "sg": 164,
+    "y": 1.161967
+   },
+   "truth": 0.8734717355758346,
+   "mp": [
+    "mp-aaaaalnm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl6Rb2Zr1|9|6",
+   "formula": "Rb2ZrCl6",
+   "train_key": "Cl6Rb2Zr",
+   "from": "Ti",
+   "to": "Zr",
+   "scale": 1.0375901223283293,
+   "volume": 279.14608298900913,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Rb2TiCl6",
+    "id": "mp-27827",
+    "nsites": 9,
+    "volume": 269.033096,
+    "sg": 225,
+    "y": 0.935507
+   },
+   "truth": 1.011083862788711,
+   "mp": [
+    "mp-aaaabpel"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cd1F6Pb1|8|4",
+   "formula": "CdPbF6",
+   "train_key": "CdF6Pb",
+   "from": "Sn",
+   "to": "Pb",
+   "scale": 1.0339777249280002,
+   "volume": 135.79594352218552,
+   "nsites": 8,
+   "system": 4,
+   "parent": {
+    "formula": "CdSnF6",
+    "id": "mp-13907",
+    "nsites": 8,
+    "volume": 131.333529,
+    "sg": 148,
+    "y": 0.759668
+   },
+   "truth": 0.81889200474859,
+   "mp": [
+    "mp-aaaacdbk"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F6Hg1Pb1|8|4",
+   "formula": "HgPbF6",
+   "train_key": "F6HgPb",
+   "from": "Zn",
+   "to": "Hg",
+   "scale": 1.0499909684070474,
+   "volume": 126.68827307927978,
+   "nsites": 8,
+   "system": 4,
+   "parent": {
+    "formula": "ZnPbF6",
+    "id": "mp-13610",
+    "nsites": 8,
+    "volume": 120.656536,
+    "sg": 148,
+    "y": 0.877947
+   },
+   "truth": 0.9186121532569449,
+   "mp": [
+    "mp-aaaacatn"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ag1Ga1Se2|8|3",
+   "formula": "GaAgSe2",
+   "train_key": "AgGaSe2",
+   "from": "Al",
+   "to": "Ga",
+   "scale": 1.0059405785759994,
+   "volume": 204.14773875875437,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "AlAgSe2",
+    "id": "mp-14091",
+    "nsites": 8,
+    "volume": 202.942145,
+    "sg": 122,
+    "y": 0.986772
+   },
+   "truth": 1.4095087607587895,
+   "mp": [
+    "mp-aaaaaieg"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Al1Cu1Se2|8|3",
+   "formula": "AlCuSe2",
+   "train_key": "AlCuSe2",
+   "from": "Ag",
+   "to": "Cu",
+   "scale": 0.9248881333201848,
+   "volume": 187.69878166104428,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "AlAgSe2",
+    "id": "mp-14091",
+    "nsites": 8,
+    "volume": 202.942145,
+    "sg": 122,
+    "y": 0.986772
+   },
+   "truth": 1.005227715860373,
+   "mp": [
+    "mp-aaaaalwi"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2Cs2Si1|10|2",
+   "formula": "Cs2SiAs2",
+   "train_key": "As2Cs2Si",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.1938379063523645,
+   "volume": 401.32252878882167,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "Rb2SiAs2",
+    "id": "mp-6960",
+    "nsites": 10,
+    "volume": 336.161657,
+    "sg": 72,
+    "y": 1.031408
+   },
+   "truth": 1.0445593580766679,
+   "mp": [
+    "mp-aaabgqsf"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2Rb2Sn1|10|2",
+   "formula": "Rb2SnAs2",
+   "train_key": "As2Rb2Sn",
+   "from": "Si",
+   "to": "Sn",
+   "scale": 1.1102867574912376,
+   "volume": 373.2358361434116,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "Rb2SiAs2",
+    "id": "mp-6960",
+    "nsites": 10,
+    "volume": 336.161657,
+    "sg": 72,
+    "y": 1.031408
+   },
+   "truth": 1.1312271738668547,
+   "mp": [
+    "mp-aaaaanfn"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Li1O2Rh1|4|4",
+   "formula": "LiRhO2",
+   "train_key": "LiO2Rh",
+   "from": "Na",
+   "to": "Li",
+   "scale": 0.7626409654395193,
+   "volume": 34.389178770456994,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaRhO2",
+    "id": "mp-8830",
+    "nsites": 4,
+    "volume": 45.092226,
+    "sg": 166,
+    "y": 1.040998
+   },
+   "truth": 1.5732175065392566,
+   "mp": [
+    "mp-aaaaauwx"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Co1Na1O2|4|4",
+   "formula": "NaCoO2",
+   "train_key": "CoNaO2",
+   "from": "Rh",
+   "to": "Co",
+   "scale": 0.8948279489105935,
+   "volume": 40.349784103392935,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaRhO2",
+    "id": "mp-8830",
+    "nsites": 4,
+    "volume": 45.092226,
+    "sg": 166,
+    "y": 1.040998
+   },
+   "truth": 1.1200274292879082,
+   "mp": [
+    "mp-aaaabbzt"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F4Rb2Zn1|7|3",
+   "formula": "Rb2ZnF4",
+   "train_key": "F4Rb2Zn",
+   "from": "K",
+   "to": "Rb",
+   "scale": 1.141079458543275,
+   "volume": 129.80478779069625,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "K2ZnF4",
+    "id": "mp-9583",
+    "nsites": 7,
+    "volume": 113.756134,
+    "sg": 139,
+    "y": 0.957128
+   },
+   "truth": 0.8967521241275432,
+   "mp": [
+    "mp-aaacgisc"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2P2Si1|10|2",
+   "formula": "Cs2SiP2",
+   "train_key": "Cs2P2Si",
+   "from": "K",
+   "to": "Cs",
+   "scale": 1.3756865964953975,
+   "volume": 382.03416171327285,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "K2SiP2",
+    "id": "mp-8235",
+    "nsites": 10,
+    "volume": 277.704357,
+    "sg": 72,
+    "y": 1.01157
+   },
+   "truth": 1.0296110125353557,
+   "mp": [
+    "mp-aaaaanfo"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl3Cs1Mg1|10|5",
+   "formula": "CsMgCl3",
+   "train_key": "Cl3CsMg",
+   "from": "Br",
+   "to": "Cl",
+   "scale": 0.7979309741474248,
+   "volume": 279.8491072785961,
+   "nsites": 10,
+   "system": 5,
+   "parent": {
+    "formula": "CsMgBr3",
+    "id": "mp-29750",
+    "nsites": 10,
+    "volume": 350.718441,
+    "sg": 194,
+    "y": 1.037028
+   },
+   "truth": 1.0207961881045222,
+   "mp": [
+    "mp-aaaabiau"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs1I3Mg1|10|5",
+   "formula": "CsMgI3",
+   "train_key": "CsI3Mg",
+   "from": "Br",
+   "to": "I",
+   "scale": 1.2475394463457568,
+   "volume": 437.5350897083869,
+   "nsites": 10,
+   "system": 5,
+   "parent": {
+    "formula": "CsMgBr3",
+    "id": "mp-29750",
+    "nsites": 10,
+    "volume": 350.718441,
+    "sg": 194,
+    "y": 1.037028
+   },
+   "truth": 1.1232209664571045,
+   "mp": [
+    "mp-aaaabsah"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Au1Cr1O2|4|4",
+   "formula": "CrAuO2",
+   "train_key": "AuCrO2",
+   "from": "Cu",
+   "to": "Au",
+   "scale": 1.0300732028947475,
+   "volume": 47.42016154796578,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "CrCuO2",
+    "id": "mp-510625",
+    "nsites": 4,
+    "volume": 46.03572,
+    "sg": 166,
+    "y": 0.995635
+   },
+   "truth": 1.0713222165053644,
+   "mp": [
+    "mp-aaaceswa"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Cu3Nb1Te4|8|6",
+   "formula": "NbCu3Te4",
+   "train_key": "Cu3NbTe4",
+   "from": "Ta",
+   "to": "Nb",
+   "scale": 0.9839860717914475,
+   "volume": 211.2307215576716,
+   "nsites": 8,
+   "system": 6,
+   "parent": {
+    "formula": "TaCu3Te4",
+    "id": "mp-9295",
+    "nsites": 8,
+    "volume": 214.668406,
+    "sg": 215,
+    "y": 0.988113
+   },
+   "truth": 1.0120226862339066,
+   "mp": [
+    "mp-aaacekzk"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cu1In1S2|8|3",
+   "formula": "InCuS2",
+   "train_key": "CuInS2",
+   "from": "Ag",
+   "to": "Cu",
+   "scale": 0.923563835637006,
+   "volume": 187.05196314535576,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "InAgS2",
+    "id": "mp-19833",
+    "nsites": 8,
+    "volume": 202.532793,
+    "sg": 122,
+    "y": 1.116608
+   },
+   "truth": 3.607122290553222,
+   "mp": [
+    "mp-aaaabhqm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2Ge1K2|10|2",
+   "formula": "K2GeAs2",
+   "train_key": "As2GeK2",
+   "from": "Si",
+   "to": "Ge",
+   "scale": 1.036189580391937,
+   "volume": 317.1967451471614,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "K2SiAs2",
+    "id": "mp-6984",
+    "nsites": 10,
+    "volume": 306.118447,
+    "sg": 72,
+    "y": 1.048442
+   },
+   "truth": 1.112068504268197,
+   "mp": [
+    "mp-aaaaanfm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cd1P2Sn1|8|3",
+   "formula": "CdSnP2",
+   "train_key": "CdP2Sn",
+   "from": "Ge",
+   "to": "Sn",
+   "scale": 1.1240496024771316,
+   "volume": 208.2261906144526,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "CdGeP2",
+    "id": "mp-3668",
+    "nsites": 8,
+    "volume": 185.246443,
+    "sg": 122,
+    "y": 1.207365
+   },
+   "truth": 1.409249882002013,
+   "mp": [
+    "mp-aaaaahsn"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2Cd1Si1|8|3",
+   "formula": "CdSiAs2",
+   "train_key": "As2CdSi",
+   "from": "Zn",
+   "to": "Cd",
+   "scale": 1.1467745241803078,
+   "volume": 204.54805378549534,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "ZnSiAs2",
+    "id": "mp-3595",
+    "nsites": 8,
+    "volume": 178.368153,
+    "sg": 122,
+    "y": 1.184407
+   },
+   "truth": 1.3014206849138914,
+   "mp": [
+    "mp-aaaaaeok"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl6Cs2Pd1|9|6",
+   "formula": "Cs2PdCl6",
+   "train_key": "Cl6Cs2Pd",
+   "from": "Pt",
+   "to": "Pd",
+   "scale": 1.0072992413704434,
+   "volume": 301.7491767010598,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2PtCl6",
+    "id": "mp-23406",
+    "nsites": 9,
+    "volume": 299.562597,
+    "sg": 225,
+    "y": 0.848189
+   },
+   "truth": 0.7573352840580622,
+   "mp": [
+    "mp-aaacqqwm"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "As1F6Na1|8|4",
+   "formula": "NaAsF6",
+   "train_key": "AsF6Na",
+   "from": "K",
+   "to": "Na",
+   "scale": 0.8419734253915793,
+   "volume": 103.61172070494723,
+   "nsites": 8,
+   "system": 4,
+   "parent": {
+    "formula": "KAsF6",
+    "id": "mp-4266",
+    "nsites": 8,
+    "volume": 123.058184,
+    "sg": 148,
+    "y": 0.820858
+   },
+   "truth": 0.5737879946950446,
+   "mp": [
+    "mp-aaacjkhk"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Rb1S2Y1|4|4",
+   "formula": "RbYS2",
+   "train_key": "RbS2Y",
+   "from": "La",
+   "to": "Y",
+   "scale": 0.9220548816793409,
+   "volume": 114.80278321877604,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "RbLaS2",
+    "id": "mp-9361",
+    "nsites": 4,
+    "volume": 124.507538,
+    "sg": 166,
+    "y": 1.123198
+   },
+   "truth": 1.0995252615549251,
+   "mp": [
+    "mp-aaacewfh"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Li1S2Sc1|4|4",
+   "formula": "LiScS2",
+   "train_key": "LiS2Sc",
+   "from": "Y",
+   "to": "Sc",
+   "scale": 0.890613695494894,
+   "volume": 73.13146735613758,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "LiYS2",
+    "id": "mp-15788",
+    "nsites": 4,
+    "volume": 82.113567,
+    "sg": 166,
+    "y": 1.325516
+   },
+   "truth": 1.3251563392633023,
+   "mp": [
+    "mp-aaacezyg"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2I6Ti1|9|6",
+   "formula": "Cs2TiI6",
+   "train_key": "Cs2I6Ti",
+   "from": "Hf",
+   "to": "Ti",
+   "scale": 0.9702400773450628,
+   "volume": 419.6202604104163,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2HfI6",
+    "id": "mp-29398",
+    "nsites": 9,
+    "volume": 432.491164,
+    "sg": 225,
+    "y": 1.092018
+   },
+   "truth": 1.0711452904510828,
+   "mp": [
+    "mp-aaacqrac"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2I6Zr1|9|6",
+   "formula": "Cs2ZrI6",
+   "train_key": "Cs2I6Zr",
+   "from": "Hf",
+   "to": "Zr",
+   "scale": 1,
+   "volume": 432.491164,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2HfI6",
+    "id": "mp-29398",
+    "nsites": 9,
+    "volume": 432.491164,
+    "sg": 225,
+    "y": 1.092018
+   },
+   "truth": 1.0284167009418845,
+   "mp": [
+    "mp-aaacqquh"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl6Cs2Hf1|9|6",
+   "formula": "Cs2HfCl6",
+   "train_key": "Cl6Cs2Hf",
+   "from": "Ti",
+   "to": "Hf",
+   "scale": 1.0361411429651224,
+   "volume": 305.62989809921976,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2TiCl6",
+    "id": "mp-27828",
+    "nsites": 9,
+    "volume": 294.969368,
+    "sg": 225,
+    "y": 0.937016
+   },
+   "truth": 0.845556908821468,
+   "mp": [
+    "mp-aaacltxl"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba1Cl1F1|6|3",
+   "formula": "BaClF",
+   "train_key": "BaClF",
+   "from": "Sr",
+   "to": "Ba",
+   "scale": 1.179247652893936,
+   "volume": 144.7170997929865,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "SrClF",
+    "id": "mp-22957",
+    "nsites": 6,
+    "volume": 122.719854,
+    "sg": 129,
+    "y": 0.993436
+   },
+   "truth": 0.9786369483844743,
+   "mp": [
+    "mp-aaaabirg"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Ba1Li1P1|6|5",
+   "formula": "BaLiP",
+   "train_key": "BaLiP",
+   "from": "Sb",
+   "to": "P",
+   "scale": 0.8137601651035209,
+   "volume": 158.3797427828917,
+   "nsites": 6,
+   "system": 5,
+   "parent": {
+    "formula": "BaLiSb",
+    "id": "mp-10485",
+    "nsites": 6,
+    "volume": 194.627053,
+    "sg": 194,
+    "y": 1.38003
+   },
+   "truth": 1.4731028693404304,
+   "mp": [
+    "mp-aaaaatqr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F6Mg1Sn1|8|4",
+   "formula": "MgSnF6",
+   "train_key": "F6MgSn",
+   "from": "Ca",
+   "to": "Mg",
+   "scale": 0.8485453255957904,
+   "volume": 124.91474940889674,
+   "nsites": 8,
+   "system": 4,
+   "parent": {
+    "formula": "CaSnF6",
+    "id": "mp-4782",
+    "nsites": 8,
+    "volume": 147.210462,
+    "sg": 148,
+    "y": 0.691081
+   },
+   "truth": 0.6946578374987993,
+   "mp": [
+    "mp-aaadbngd"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Li2O2Pd1|5|2",
+   "formula": "Li2PdO2",
+   "train_key": "Li2O2Pd",
+   "from": "K",
+   "to": "Li",
+   "scale": 0.4716999601787024,
+   "volume": 40.14545483358777,
+   "nsites": 5,
+   "system": 2,
+   "parent": {
+    "formula": "K2PdO2",
+    "id": "mp-540584",
+    "nsites": 5,
+    "volume": 85.108031,
+    "sg": 71,
+    "y": 1.005609
+   },
+   "truth": 1.070938785581973,
+   "mp": [
+    "mp-aaaaalgq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K2Pd1S2|5|2",
+   "formula": "K2PdS2",
+   "train_key": "K2PdS2",
+   "from": "Pt",
+   "to": "Pd",
+   "scale": 1.0120158936174726,
+   "volume": 126.67680536369524,
+   "nsites": 5,
+   "system": 2,
+   "parent": {
+    "formula": "K2PtS2",
+    "id": "mp-7928",
+    "nsites": 5,
+    "volume": 125.172743,
+    "sg": 71,
+    "y": 0.997386
+   },
+   "truth": 1.0080718847404297,
+   "mp": [
+    "mp-aaacivhd"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K2Pd1Se2|5|2",
+   "formula": "K2PdSe2",
+   "train_key": "K2PdSe2",
+   "from": "Pt",
+   "to": "Pd",
+   "scale": 1.011553159854485,
+   "volume": 142.19969945931223,
+   "nsites": 5,
+   "system": 2,
+   "parent": {
+    "formula": "K2PtSe2",
+    "id": "mp-8621",
+    "nsites": 5,
+    "volume": 140.575607,
+    "sg": 71,
+    "y": 1.029789
+   },
+   "truth": 1.0578524074606401,
+   "mp": [
+    "mp-aaaciwko"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "C1Mg1O3|10|4",
+   "formula": "MgCO3",
+   "train_key": "CMgO3",
+   "from": "Ge",
+   "to": "C",
+   "scale": 0.7391051587155707,
+   "volume": 74.6717387521472,
+   "nsites": 10,
+   "system": 4,
+   "parent": {
+    "formula": "MgGeO3",
+    "id": "mp-3759",
+    "nsites": 10,
+    "volume": 101.029925,
+    "sg": 148,
+    "y": 1.057286
+   },
+   "truth": 0.852278658802808,
+   "mp": [
+    "mp-aaaaahxs"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "N1Na1Sn1|6|5",
+   "formula": "NaSnN",
+   "train_key": "NNaSn",
+   "from": "P",
+   "to": "N",
+   "scale": 0.7601020199921849,
+   "volume": 119.36160521317403,
+   "nsites": 6,
+   "system": 5,
+   "parent": {
+    "formula": "NaSnP",
+    "id": "mp-29529",
+    "nsites": 6,
+    "volume": 157.033664,
+    "sg": 186,
+    "y": 1.212454
+   },
+   "truth": 1.1516854189264811,
+   "mp": [
+    "mp-aaaaaskf"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br1N1Sr2|4|4",
+   "formula": "Sr2BrN",
+   "train_key": "BrNSr2",
+   "from": "Ca",
+   "to": "Sr",
+   "scale": 1.2249797469450403,
+   "volume": 101.9983281729383,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "Ca2BrN",
+    "id": "mp-23009",
+    "nsites": 4,
+    "volume": 83.265318,
+    "sg": 166,
+    "y": 1.158061
+   },
+   "truth": 1.1987615249675214,
+   "mp": [
+    "mp-aaaabicu"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba2Br1N1|4|4",
+   "formula": "Ba2BrN",
+   "train_key": "Ba2BrN",
+   "from": "Ca",
+   "to": "Ba",
+   "scale": 1.4958061406054668,
+   "volume": 124.54877396386689,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "Ca2BrN",
+    "id": "mp-23009",
+    "nsites": 4,
+    "volume": 83.265318,
+    "sg": 166,
+    "y": 1.158061
+   },
+   "truth": 1.542197797676791,
+   "mp": [
+    "mp-aaacfybq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "O3Rb2Sn2|7|4",
+   "formula": "Rb2Sn2O3",
+   "train_key": "O3Rb2Sn2",
+   "from": "K",
+   "to": "Rb",
+   "scale": 1.120161561229987,
+   "volume": 176.07965538025593,
+   "nsites": 7,
+   "system": 4,
+   "parent": {
+    "formula": "K2Sn2O3",
+    "id": "mp-7502",
+    "nsites": 7,
+    "volume": 157.191303,
+    "sg": 166,
+    "y": 1.026533
+   },
+   "truth": 1.075565208676494,
+   "mp": [
+    "mp-aaaaalql"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Pd1Rb2Se2|5|2",
+   "formula": "Rb2PdSe2",
+   "train_key": "PdRb2Se2",
+   "from": "Pt",
+   "to": "Pd",
+   "scale": 1.0110700107654438,
+   "volume": 154.73742121474828,
+   "nsites": 5,
+   "system": 2,
+   "parent": {
+    "formula": "Rb2PtSe2",
+    "id": "mp-8622",
+    "nsites": 5,
+    "volume": 153.043231,
+    "sg": 71,
+    "y": 1.006466
+   },
+   "truth": 1.0449002162918457,
+   "mp": [
+    "mp-aaaciwnb"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ge1P2Zn1|8|3",
+   "formula": "ZnGeP2",
+   "train_key": "GeP2Zn",
+   "from": "Si",
+   "to": "Ge",
+   "scale": 1.0616270081552046,
+   "volume": 164.422955469981,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "ZnSiP2",
+    "id": "mp-4763",
+    "nsites": 8,
+    "volume": 154.878271,
+    "sg": 122,
+    "y": 1.094122
+   },
+   "truth": 1.1376926784157781,
+   "mp": [
+    "mp-aaaaagsa"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba1F6Ge1|8|4",
+   "formula": "BaGeF6",
+   "train_key": "BaF6Ge",
+   "from": "Si",
+   "to": "Ge",
+   "scale": 1.0409661768917973,
+   "volume": 114.76322009857373,
+   "nsites": 8,
+   "system": 4,
+   "parent": {
+    "formula": "BaSiF6",
+    "id": "mp-5588",
+    "nsites": 8,
+    "volume": 110.246829,
+    "sg": 166,
+    "y": 0.943495
+   },
+   "truth": 0.9678894744314455,
+   "mp": [
+    "mp-aaaaauss"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba1F6Pb1|8|4",
+   "formula": "BaPbF6",
+   "train_key": "BaF6Pb",
+   "from": "Sn",
+   "to": "Pb",
+   "scale": 1.0304768893184615,
+   "volume": 129.83001823396373,
+   "nsites": 8,
+   "system": 4,
+   "parent": {
+    "formula": "BaSnF6",
+    "id": "mp-8290",
+    "nsites": 8,
+    "volume": 125.990228,
+    "sg": 148,
+    "y": 1.019116
+   },
+   "truth": 1.0641845971835093,
+   "mp": [
+    "mp-aaaabdhn"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F4K2Ni1|7|3",
+   "formula": "K2NiF4",
+   "train_key": "F4K2Ni",
+   "from": "Rb",
+   "to": "K",
+   "scale": 0.8766617783538888,
+   "volume": 105.22251607031161,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "Rb2NiF4",
+    "id": "mp-561317",
+    "nsites": 7,
+    "volume": 120.026353,
+    "sg": 139,
+    "y": 0.804821
+   },
+   "truth": 0.8448187609265626,
+   "mp": [
+    "mp-aaabfrhq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cu1Ga1Te2|8|3",
+   "formula": "GaCuTe2",
+   "train_key": "CuGaTe2",
+   "from": "Al",
+   "to": "Ga",
+   "scale": 1.0056818046331994,
+   "volume": 225.12152601260092,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "AlCuTe2",
+    "id": "mp-8017",
+    "nsites": 8,
+    "volume": 223.849656,
+    "sg": 122,
+    "y": 1.068186
+   },
+   "truth": 1.6087335040364479,
+   "mp": [
+    "mp-aaaaafrr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl6Cs2Pb1|9|6",
+   "formula": "Cs2PbCl6",
+   "train_key": "Cl6Cs2Pb",
+   "from": "Ge",
+   "to": "Pb",
+   "scale": 1.0653066424061925,
+   "volume": 314.89791182259717,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2GeCl6",
+    "id": "mp-27882",
+    "nsites": 9,
+    "volume": 295.593681,
+    "sg": 225,
+    "y": 0.854913
+   },
+   "truth": 0.9949854605002423,
+   "mp": [
+    "mp-aaaabiqz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl6Cs2Re1|9|6",
+   "formula": "Cs2ReCl6",
+   "train_key": "Cl6Cs2Re",
+   "from": "K",
+   "to": "Cs",
+   "scale": 1.2255425537734521,
+   "volume": 315.9667646805191,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "K2ReCl6",
+    "id": "mp-22947",
+    "nsites": 9,
+    "volume": 257.817865,
+    "sg": 225,
+    "y": 1.073352
+   },
+   "truth": 0.7809003013151942,
+   "mp": [
+    "mp-aaabgidy"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K1Mg1P1|6|3",
+   "formula": "KMgP",
+   "train_key": "KMgP",
+   "from": "Sb",
+   "to": "P",
+   "scale": 0.8141196428031175,
+   "volume": 159.704538781943,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "KMgSb",
+    "id": "mp-7089",
+    "nsites": 6,
+    "volume": 196.168389,
+    "sg": 129,
+    "y": 1.11294
+   },
+   "truth": 1.0640759416024381,
+   "mp": [
+    "mp-aaacfzaf"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As1K1Mg1|6|3",
+   "formula": "KMgAs",
+   "train_key": "AsKMg",
+   "from": "Sb",
+   "to": "As",
+   "scale": 0.8808492335815321,
+   "volume": 172.79477510357384,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "KMgSb",
+    "id": "mp-7089",
+    "nsites": 6,
+    "volume": 196.168389,
+    "sg": 129,
+    "y": 1.11294
+   },
+   "truth": 1.09143128451026,
+   "mp": [
+    "mp-aaacfznt"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Mg1P2Si1|8|3",
+   "formula": "MgSiP2",
+   "train_key": "MgP2Si",
+   "from": "Ge",
+   "to": "Si",
+   "scale": 0.9442281008893425,
+   "volume": 170.27660030683685,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "MgGeP2",
+    "id": "mp-34903",
+    "nsites": 8,
+    "volume": 180.33418,
+    "sg": 122,
+    "y": 1.080626
+   },
+   "truth": 1.0643831044121967,
+   "mp": [
+    "mp-aaaaaejx"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Li1N1O3|10|4",
+   "formula": "LiNO3",
+   "train_key": "LiNO3",
+   "from": "As",
+   "to": "N",
+   "scale": 0.7100541782688318,
+   "volume": 71.21016123913282,
+   "nsites": 10,
+   "system": 4,
+   "parent": {
+    "formula": "LiAsO3",
+    "id": "mp-9657",
+    "nsites": 10,
+    "volume": 100.288349,
+    "sg": 148,
+    "y": 1.054996
+   },
+   "truth": 0.8665767722717841,
+   "mp": [
+    "mp-aaaaamcq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "N1Na1O3|10|4",
+   "formula": "NaNO3",
+   "train_key": "NNaO3",
+   "from": "Rb",
+   "to": "Na",
+   "scale": 0.703948995404257,
+   "volume": 133.03096054318112,
+   "nsites": 10,
+   "system": 4,
+   "parent": {
+    "formula": "RbNO3",
+    "id": "mp-38220",
+    "nsites": 10,
+    "volume": 188.978124,
+    "sg": 167,
+    "y": 0.711807
+   },
+   "truth": 0.7446527898209858,
+   "mp": [
+    "mp-aaaaagsh"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As1Se3Tl3|7|4",
+   "formula": "Tl3AsSe3",
+   "train_key": "AsSe3Tl3",
+   "from": "S",
+   "to": "Se",
+   "scale": 1.1635344806077665,
+   "volume": 237.5707134292002,
+   "nsites": 7,
+   "system": 4,
+   "parent": {
+    "formula": "Tl3AsS3",
+    "id": "mp-9791",
+    "nsites": 7,
+    "volume": 204.180209,
+    "sg": 160,
+    "y": 1.34986
+   },
+   "truth": 1.4414123202233835,
+   "mp": [
+    "mp-aaaaaljo"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "O3Sr1Zr1|10|3",
+   "formula": "SrZrO3",
+   "train_key": "O3SrZr",
+   "from": "Ti",
+   "to": "Zr",
+   "scale": 1.0836015391114748,
+   "volume": 132.8046323276691,
+   "nsites": 10,
+   "system": 3,
+   "parent": {
+    "formula": "SrTiO3",
+    "id": "mp-4651",
+    "nsites": 10,
+    "volume": 122.558549,
+    "sg": 140,
+    "y": 0.892095
+   },
+   "truth": 1.7999536436221222,
+   "mp": [
+    "mp-aaaaahng"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba1Br1F1|6|3",
+   "formula": "BaBrF",
+   "train_key": "BaBrF",
+   "from": "Sr",
+   "to": "Ba",
+   "scale": 1.1701172489329985,
+   "volume": 159.10607042128805,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "SrBrF",
+    "id": "mp-23024",
+    "nsites": 6,
+    "volume": 135.974468,
+    "sg": 129,
+    "y": 1.004321
+   },
+   "truth": 0.9850760228004097,
+   "mp": [
+    "mp-aaaabidi"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br2O1Rb4|7|3",
+   "formula": "Rb4Br2O",
+   "train_key": "Br2ORb4",
+   "from": "I",
+   "to": "Br",
+   "scale": 0.9097243380848715,
+   "volume": 270.2072107889225,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "Rb4I2O",
+    "id": "mp-760417",
+    "nsites": 7,
+    "volume": 297.020976,
+    "sg": 139,
+    "y": 0.939519
+   },
+   "truth": 1.1993931143046985,
+   "mp": [
+    "mp-aaaabska"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F1O1Y1|6|3",
+   "formula": "YOF",
+   "train_key": "FOY",
+   "from": "La",
+   "to": "Y",
+   "scale": 0.8532792664941425,
+   "volume": 83.67665890633626,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "LaOF",
+    "id": "mp-7100",
+    "nsites": 6,
+    "volume": 98.064798,
+    "sg": 129,
+    "y": 1.208979
+   },
+   "truth": 1.2587402179484533,
+   "mp": [
+    "mp-aaaaapdb"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "As2Ca4O1|7|3",
+   "formula": "Ca4As2O",
+   "train_key": "As2Ca4O",
+   "from": "P",
+   "to": "As",
+   "scale": 1.0749698930659741,
+   "volume": 165.21774065797072,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "Ca4P2O",
+    "id": "mp-5380",
+    "nsites": 7,
+    "volume": 153.695226,
+    "sg": 139,
+    "y": 1.494989
+   },
+   "truth": 1.45881908194603,
+   "mp": [
+    "mp-aaaaanab"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F6Rb2Re1|9|4",
+   "formula": "Rb2ReF6",
+   "train_key": "F6Rb2Re",
+   "from": "K",
+   "to": "Rb",
+   "scale": 1.117804506166836,
+   "volume": 162.29562912178423,
+   "nsites": 9,
+   "system": 4,
+   "parent": {
+    "formula": "K2ReF6",
+    "id": "mp-7824",
+    "nsites": 9,
+    "volume": 145.191425,
+    "sg": 164,
+    "y": 0.933487
+   },
+   "truth": 0.8696775230147344,
+   "mp": [
+    "mp-aaacqpvj"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2F6Re1|9|4",
+   "formula": "Cs2ReF6",
+   "train_key": "Cs2F6Re",
+   "from": "K",
+   "to": "Cs",
+   "scale": 1.2993553739348525,
+   "volume": 188.6552583230091,
+   "nsites": 9,
+   "system": 4,
+   "parent": {
+    "formula": "K2ReF6",
+    "id": "mp-7824",
+    "nsites": 9,
+    "volume": 145.191425,
+    "sg": 164,
+    "y": 0.933487
+   },
+   "truth": 0.8599004966541368,
+   "mp": [
+    "mp-aaacqpry"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "In2Mg1Te4|7|3",
+   "formula": "MgIn2Te4",
+   "train_key": "In2MgTe4",
+   "from": "Ba",
+   "to": "Mg",
+   "scale": 0.8032958865521135,
+   "volume": 220.07578816719644,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "Ba(InTe2)2",
+    "id": "mp-33985",
+    "nsites": 7,
+    "volume": 273.966034,
+    "sg": 97,
+    "y": 1.150142
+   },
+   "truth": 1.0630667697287524,
+   "mp": [
+    "mp-aaacrnza"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ag1Cr1S2|4|4",
+   "formula": "CrAgS2",
+   "train_key": "AgCrS2",
+   "from": "O",
+   "to": "S",
+   "scale": 1.674560546875,
+   "volume": 84.9433279387207,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "CrAgO2",
+    "id": "mp-19378",
+    "nsites": 4,
+    "volume": 50.725743,
+    "sg": 166,
+    "y": 1.005609
+   },
+   "truth": 1.3427758949307658,
+   "mp": [
+    "mp-aaaaagew"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ag1Cr1Se2|4|4",
+   "formula": "CrAgSe2",
+   "train_key": "AgCrSe2",
+   "from": "O",
+   "to": "Se",
+   "scale": 1.9985447129608556,
+   "volume": 101.37766548366113,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "CrAgO2",
+    "id": "mp-19378",
+    "nsites": 4,
+    "volume": 50.725743,
+    "sg": 166,
+    "y": 1.005609
+   },
+   "truth": 1.3195370154784447,
+   "mp": [
+    "mp-aaaaaffw"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Mg3N1Sb1|5|6",
+   "formula": "Mg3SbN",
+   "train_key": "Mg3NSb",
+   "from": "Sr",
+   "to": "Mg",
+   "scale": 0.5047888391087946,
+   "volume": 71.63445997987462,
+   "nsites": 5,
+   "system": 6,
+   "parent": {
+    "formula": "Sr3SbN",
+    "id": "mp-7752",
+    "nsites": 5,
+    "volume": 141.909754,
+    "sg": 221,
+    "y": 1.585799
+   },
+   "truth": 1.4693477136061146,
+   "mp": [
+    "mp-aaacjmxb"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Nb1S4Tl3|8|6",
+   "formula": "NbTl3S4",
+   "train_key": "NbS4Tl3",
+   "from": "Ta",
+   "to": "Nb",
+   "scale": 0.9825416197675599,
+   "volume": 236.84572909744264,
+   "nsites": 8,
+   "system": 6,
+   "parent": {
+    "formula": "TaTl3S4",
+    "id": "mp-7562",
+    "nsites": 8,
+    "volume": 241.054144,
+    "sg": 217,
+    "y": 1.30298
+   },
+   "truth": 1.34597328992697,
+   "mp": [
+    "mp-aaackcmi"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F4Mn1Rb2|7|3",
+   "formula": "Rb2MnF4",
+   "train_key": "F4MnRb2",
+   "from": "Cl",
+   "to": "F",
+   "scale": 0.5465993943662079,
+   "volume": 116.28916654684963,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "Rb2MnCl4",
+    "id": "mp-22978",
+    "nsites": 7,
+    "volume": 212.750266,
+    "sg": 139,
+    "y": 1.042576
+   },
+   "truth": 0.9199510358955042,
+   "mp": [
+    "mp-aaacqqut"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br4Mn1Rb2|7|3",
+   "formula": "Rb2MnBr4",
+   "train_key": "Br4MnRb2",
+   "from": "Cl",
+   "to": "Br",
+   "scale": 1.2351975521020877,
+   "volume": 262.78860777226805,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "Rb2MnCl4",
+    "id": "mp-22978",
+    "nsites": 7,
+    "volume": 212.750266,
+    "sg": 139,
+    "y": 1.042576
+   },
+   "truth": 1.1264496216869944,
+   "mp": [
+    "mp-aaaaboip"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K1P1S3|10|2",
+   "formula": "KPS3",
+   "train_key": "KPS3",
+   "from": "Rb",
+   "to": "K",
+   "scale": 0.9226457122699337,
+   "volume": 284.3823713280806,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "RbPS3",
+    "id": "mp-556953",
+    "nsites": 10,
+    "volume": 308.224888,
+    "sg": 71,
+    "y": 0.888179
+   },
+   "truth": 1.1159398515474426,
+   "mp": [
+    "mp-aaaaamfz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs1P1S3|10|2",
+   "formula": "CsPS3",
+   "train_key": "CsPS3",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.116394281670113,
+   "volume": 344.100502431611,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "RbPS3",
+    "id": "mp-556953",
+    "nsites": 10,
+    "volume": 308.224888,
+    "sg": 71,
+    "y": 0.888179
+   },
+   "truth": 0.8177966672693088,
+   "mp": [
+    "mp-aaabcsuw"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br3Cs1Sn1|5|6",
+   "formula": "CsSnBr3",
+   "train_key": "Br3CsSn",
+   "from": "Ge",
+   "to": "Sn",
+   "scale": 1.080813455322079,
+   "volume": 191.11193941482597,
+   "nsites": 5,
+   "system": 6,
+   "parent": {
+    "formula": "CsGeBr3",
+    "id": "mp-570223",
+    "nsites": 5,
+    "volume": 176.822317,
+    "sg": 221,
+    "y": 1.044148
+   },
+   "truth": 1.9833687007306073,
+   "mp": [
+    "mp-aaaabogs"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K1O2Sb1|8|1",
+   "formula": "KSbO2",
+   "train_key": "KO2Sb",
+   "from": "Rb",
+   "to": "K",
+   "scale": 0.8996851427114554,
+   "volume": 161.9776567734227,
+   "nsites": 8,
+   "system": 1,
+   "parent": {
+    "formula": "RbSbO2",
+    "id": "mp-10418",
+    "nsites": 8,
+    "volume": 180.038159,
+    "sg": 15,
+    "y": 1.020361
+   },
+   "truth": 1.049892206607896,
+   "mp": [
+    "mp-aaaaapkr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs1O2Sb1|8|1",
+   "formula": "CsSbO2",
+   "train_key": "CsO2Sb",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.1539240122039929,
+   "volume": 207.75035478310042,
+   "nsites": 8,
+   "system": 1,
+   "parent": {
+    "formula": "RbSbO2",
+    "id": "mp-10418",
+    "nsites": 8,
+    "volume": 180.038159,
+    "sg": 15,
+    "y": 1.020361
+   },
+   "truth": 1.044488802274189,
+   "mp": [
+    "mp-aaabdavx"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Li1Mg1Sb1|3|6",
+   "formula": "LiMgSb",
+   "train_key": "LiMgSb",
+   "from": "As",
+   "to": "Sb",
+   "scale": 1.162747227101054,
+   "volume": 69.72743967523967,
+   "nsites": 3,
+   "system": 6,
+   "parent": {
+    "formula": "LiMgAs",
+    "id": "mp-12558",
+    "nsites": 3,
+    "volume": 59.96784,
+    "sg": 216,
+    "y": 1.11294
+   },
+   "truth": 1.1504432666383442,
+   "mp": [
+    "mp-aaacqrqg"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs1F6P1|8|4",
+   "formula": "CsPF6",
+   "train_key": "CsF6P",
+   "from": "As",
+   "to": "P",
+   "scale": 0.9498004103137069,
+   "volume": 141.15432678365872,
+   "nsites": 8,
+   "system": 4,
+   "parent": {
+    "formula": "CsAsF6",
+    "id": "mp-9820",
+    "nsites": 8,
+    "volume": 148.614725,
+    "sg": 148,
+    "y": 0.691081
+   },
+   "truth": 0.6395562098501872,
+   "mp": [
+    "mp-aaabmknz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Li3S4Sb1|8|6",
+   "formula": "Li3SbS4",
+   "train_key": "Li3S4Sb",
+   "from": "K",
+   "to": "Li",
+   "scale": 0.526267499009322,
+   "volume": 128.31019621771358,
+   "nsites": 8,
+   "system": 6,
+   "parent": {
+    "formula": "K3SbS4",
+    "id": "mp-9911",
+    "nsites": 8,
+    "volume": 243.811743,
+    "sg": 217,
+    "y": 0.972666
+   },
+   "truth": 0.6499187187354192,
+   "mp": [
+    "mp-aaabwjux"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2F6Pd1|9|6",
+   "formula": "Cs2PdF6",
+   "train_key": "Cs2F6Pd",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.1646419804936283,
+   "volume": 197.289195006134,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Rb2PdF6",
+    "id": "mp-14088",
+    "nsites": 9,
+    "volume": 169.399007,
+    "sg": 225,
+    "y": 0.778151
+   },
+   "truth": 0.7442068982076562,
+   "mp": [
+    "mp-aaabcsqr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br1Hf1N1|6|2",
+   "formula": "HfBrN",
+   "train_key": "BrHfN",
+   "from": "Ti",
+   "to": "Hf",
+   "scale": 1.1337620261573802,
+   "volume": 135.5058383039898,
+   "nsites": 6,
+   "system": 2,
+   "parent": {
+    "formula": "TiBrN",
+    "id": "mp-27849",
+    "nsites": 6,
+    "volume": 119.518766,
+    "sg": 59,
+    "y": 1.69055
+   },
+   "truth": 1.150691981479039,
+   "mp": [
+    "mp-aaabgitm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cl6Cs2Zr1|9|6",
+   "formula": "Cs2ZrCl6",
+   "train_key": "Cl6Cs2Zr",
+   "from": "Ti",
+   "to": "Zr",
+   "scale": 1.0361411429651224,
+   "volume": 305.62989809921976,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Cs2TiCl6",
+    "id": "mp-27828",
+    "nsites": 9,
+    "volume": 294.969368,
+    "sg": 225,
+    "y": 0.937016
+   },
+   "truth": 1.0456163219129084,
+   "mp": [
+    "mp-aaabkiwn"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba1O3Se1|10|1",
+   "formula": "BaSeO3",
+   "train_key": "BaO3Se",
+   "from": "Te",
+   "to": "Se",
+   "scale": 0.9051630778817775,
+   "volume": 177.7243703443654,
+   "nsites": 10,
+   "system": 1,
+   "parent": {
+    "formula": "BaTeO3",
+    "id": "mp-5431",
+    "nsites": 10,
+    "volume": 196.345139,
+    "sg": 11,
+    "y": 1.289812
+   },
+   "truth": 1.0474578946470574,
+   "mp": [
+    "mp-aaaaakiv"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K2Ni1O2|5|3",
+   "formula": "K2NiO2",
+   "train_key": "K2NiO2",
+   "from": "Rb",
+   "to": "K",
+   "scale": 0.8604908358428133,
+   "volume": 101.61636269502907,
+   "nsites": 5,
+   "system": 3,
+   "parent": {
+    "formula": "Rb2NiO2",
+    "id": "mp-19167",
+    "nsites": 5,
+    "volume": 118.091162,
+    "sg": 139,
+    "y": 0.864511
+   },
+   "truth": 0.8348846358436098,
+   "mp": [
+    "mp-aaaabcmm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2Ni1O2|5|3",
+   "formula": "Cs2NiO2",
+   "train_key": "Cs2NiO2",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.2214932961581038,
+   "volume": 144.2475627185206,
+   "nsites": 5,
+   "system": 3,
+   "parent": {
+    "formula": "Rb2NiO2",
+    "id": "mp-19167",
+    "nsites": 5,
+    "volume": 118.091162,
+    "sg": 139,
+    "y": 0.864511
+   },
+   "truth": 0.98948096471956,
+   "mp": [
+    "mp-aaabqzai"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cu1Ga1Se2|8|3",
+   "formula": "GaCuSe2",
+   "train_key": "CuGaSe2",
+   "from": "S",
+   "to": "Se",
+   "scale": 1.2067766686569767,
+   "volume": 184.27585444028207,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "GaCuS2",
+    "id": "mp-5238",
+    "nsites": 8,
+    "volume": 152.700876,
+    "sg": 122,
+    "y": 1.062582
+   },
+   "truth": 2.326587555865855,
+   "mp": [
+    "mp-aaaaahee"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Al1P1S4|6|2",
+   "formula": "AlPS4",
+   "train_key": "AlPS4",
+   "from": "B",
+   "to": "Al",
+   "scale": 1.1928927164566885,
+   "volume": 208.98402494462593,
+   "nsites": 6,
+   "system": 2,
+   "parent": {
+    "formula": "BPS4",
+    "id": "mp-27724",
+    "nsites": 6,
+    "volume": 175.190964,
+    "sg": 23,
+    "y": 0.608526
+   },
+   "truth": 0.5944588498155834,
+   "mp": [
+    "mp-aaaciztb"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "N2Sr1Zr1|8|3",
+   "formula": "SrZrN2",
+   "train_key": "N2SrZr",
+   "from": "Ti",
+   "to": "Zr",
+   "scale": 1.0933034453986166,
+   "volume": 129.16487197130454,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "SrTiN2",
+    "id": "mp-9517",
+    "nsites": 8,
+    "volume": 118.141832,
+    "sg": 129,
+    "y": 1.480007
+   },
+   "truth": 1.5170136936597685,
+   "mp": [
+    "mp-aaacgopn"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Hf1N2Sr1|8|3",
+   "formula": "SrHfN2",
+   "train_key": "HfN2Sr",
+   "from": "Ti",
+   "to": "Hf",
+   "scale": 1.0933034453986166,
+   "volume": 129.16487197130454,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "SrTiN2",
+    "id": "mp-9517",
+    "nsites": 8,
+    "volume": 118.141832,
+    "sg": 129,
+    "y": 1.480007
+   },
+   "truth": 1.396262132120818,
+   "mp": [
+    "mp-aaacgoue"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2La1Li3|6|4",
+   "formula": "Li3LaAs2",
+   "train_key": "As2LaLi3",
+   "from": "P",
+   "to": "As",
+   "scale": 1.0921340575916165,
+   "volume": 116.77973890564188,
+   "nsites": 6,
+   "system": 4,
+   "parent": {
+    "formula": "Li3LaP2",
+    "id": "mp-8407",
+    "nsites": 6,
+    "volume": 106.928026,
+    "sg": 164,
+    "y": 1.496238
+   },
+   "truth": 1.4819769262437343,
+   "mp": [
+    "mp-aaacfzbi"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F1O1Sc1|6|3",
+   "formula": "ScOF",
+   "train_key": "FOSc",
+   "from": "La",
+   "to": "Sc",
+   "scale": 0.6999403678659879,
+   "volume": 68.63951078682379,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "LaOF",
+    "id": "mp-7100",
+    "nsites": 6,
+    "volume": 98.064798,
+    "sg": 129,
+    "y": 1.208979
+   },
+   "truth": 1.1556001782410517,
+   "mp": [
+    "mp-aaacehhi"
+   ],
+   "usable": false,
+   "reason": "no stored parent structure"
+  },
+  {
+   "id": "Na1O2Tl1|4|4",
+   "formula": "NaTlO2",
+   "train_key": "NaO2Tl",
+   "from": "In",
+   "to": "Tl",
+   "scale": 1.0205943252253944,
+   "volume": 52.87117154049092,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaInO2",
+    "id": "mp-5175",
+    "nsites": 4,
+    "volume": 51.804297,
+    "sg": 166,
+    "y": 1.044148
+   },
+   "truth": 1.1892375801668316,
+   "mp": [
+    "mp-aaaaaeno"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba1Li1P1|3|5",
+   "formula": "BaLiP",
+   "train_key": "BaLiP",
+   "from": "As",
+   "to": "P",
+   "scale": 0.9240843487765397,
+   "volume": 76.72356218635892,
+   "nsites": 3,
+   "system": 5,
+   "parent": {
+    "formula": "BaLiAs",
+    "id": "mp-10616",
+    "nsites": 3,
+    "volume": 83.026579,
+    "sg": 187,
+    "y": 1.408579
+   },
+   "truth": 1.4151887714112115,
+   "mp": [
+    "mp-aaaaapsh"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2Mn1Se2|10|2",
+   "formula": "Cs2MnSe2",
+   "train_key": "Cs2MnSe2",
+   "from": "K",
+   "to": "Cs",
+   "scale": 1.3472504030473194,
+   "volume": 422.1899483883136,
+   "nsites": 10,
+   "system": 2,
+   "parent": {
+    "formula": "K2MnSe2",
+    "id": "mp-8716",
+    "nsites": 10,
+    "volume": 313.371551,
+    "sg": 72,
+    "y": 0.963788
+   },
+   "truth": 0.9823933611891376,
+   "mp": [
+    "mp-aaabgrax"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Be1K4P2|7|4",
+   "formula": "K4BeP2",
+   "train_key": "BeK4P2",
+   "from": "As",
+   "to": "P",
+   "scale": 0.9384793432599426,
+   "volume": 231.16477343488964,
+   "nsites": 7,
+   "system": 4,
+   "parent": {
+    "formula": "K4BeAs2",
+    "id": "mp-29584",
+    "nsites": 7,
+    "volume": 246.318446,
+    "sg": 166,
+    "y": 0.944976
+   },
+   "truth": 0.9320880048445785,
+   "mp": [
+    "mp-aaaaaops"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Nb1Se4Tl3|8|6",
+   "formula": "NbTl3Se4",
+   "train_key": "NbSe4Tl3",
+   "from": "Ta",
+   "to": "Nb",
+   "scale": 0.9835017103116728,
+   "volume": 258.4051675716641,
+   "nsites": 8,
+   "system": 6,
+   "parent": {
+    "formula": "TaTl3Se4",
+    "id": "mp-10644",
+    "nsites": 8,
+    "volume": 262.739927,
+    "sg": 217,
+    "y": 1.330819
+   },
+   "truth": 1.350162702109957,
+   "mp": [
+    "mp-aaacgiwi"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba1N2Zr1|8|3",
+   "formula": "BaZrN2",
+   "train_key": "BaN2Zr",
+   "from": "Hf",
+   "to": "Zr",
+   "scale": 1,
+   "volume": 146.196612,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "BaHfN2",
+    "id": "mp-10322",
+    "nsites": 8,
+    "volume": 146.196612,
+    "sg": 129,
+    "y": 1.476542
+   },
+   "truth": 1.5243662592742149,
+   "mp": [
+    "mp-aaaaaepk"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs1I3Mn1|10|5",
+   "formula": "CsMnI3",
+   "train_key": "CsI3Mn",
+   "from": "Br",
+   "to": "I",
+   "scale": 1.2482555902401307,
+   "volume": 440.40429342678834,
+   "nsites": 10,
+   "system": 5,
+   "parent": {
+    "formula": "CsMnBr3",
+    "id": "mp-23048",
+    "nsites": 10,
+    "volume": 352.815799,
+    "sg": 194,
+    "y": 1.095866
+   },
+   "truth": 1.1466705647705322,
+   "mp": [
+    "mp-aaabetsr"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Au1Cs1O2|8|2",
+   "formula": "CsAuO2",
+   "train_key": "AuCsO2",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.154916050242091,
+   "volume": 213.556721033461,
+   "nsites": 8,
+   "system": 2,
+   "parent": {
+    "formula": "RbAuO2",
+    "id": "mp-7472",
+    "nsites": 8,
+    "volume": 184.911034,
+    "sg": 63,
+    "y": 0.741939
+   },
+   "truth": 0.8453833397998416,
+   "mp": [
+    "mp-aaacesxc"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "I1O1Y1|6|3",
+   "formula": "YIO",
+   "train_key": "IOY",
+   "from": "La",
+   "to": "Y",
+   "scale": 0.8812510323941845,
+   "volume": 149.10121422977753,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "LaIO",
+    "id": "mp-30993",
+    "nsites": 6,
+    "volume": 169.192669,
+    "sg": 129,
+    "y": 1.105851
+   },
+   "truth": 1.1119477009932568,
+   "mp": [
+    "mp-aaabqwyy"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Be2Mg1P2|5|4",
+   "formula": "MgBe2P2",
+   "train_key": "Be2MgP2",
+   "from": "N",
+   "to": "P",
+   "scale": 1.5271480787286777,
+   "volume": 58.96025824969925,
+   "nsites": 5,
+   "system": 4,
+   "parent": {
+    "formula": "Mg(BeN)2",
+    "id": "mp-11917",
+    "nsites": 5,
+    "volume": 38.608082,
+    "sg": 164,
+    "y": 1.083503
+   },
+   "truth": 1.2462917246442822,
+   "mp": [
+    "mp-aaacfxjo"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "As2Be2Mg1|5|4",
+   "formula": "MgBe2As2",
+   "train_key": "As2Be2Mg",
+   "from": "N",
+   "to": "As",
+   "scale": 1.7371107018515821,
+   "volume": 67.06651242016343,
+   "nsites": 5,
+   "system": 4,
+   "parent": {
+    "formula": "Mg(BeN)2",
+    "id": "mp-11917",
+    "nsites": 5,
+    "volume": 38.608082,
+    "sg": 164,
+    "y": 1.083503
+   },
+   "truth": 1.295316346214246,
+   "mp": [
+    "mp-aaabxfwj"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "In1K1O2|4|4",
+   "formula": "KInO2",
+   "train_key": "InKO2",
+   "from": "Na",
+   "to": "K",
+   "scale": 1.2740812006949658,
+   "volume": 66.0028809229186,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaInO2",
+    "id": "mp-5175",
+    "nsites": 4,
+    "volume": 51.804297,
+    "sg": 166,
+    "y": 1.044148
+   },
+   "truth": 1.0366847752481523,
+   "mp": [
+    "mp-aaacfxzb"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "In1Na1S2|4|4",
+   "formula": "NaInS2",
+   "train_key": "InNaS2",
+   "from": "O",
+   "to": "S",
+   "scale": 1.631665946656649,
+   "volume": 84.5273073053872,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaInO2",
+    "id": "mp-5175",
+    "nsites": 4,
+    "volume": 51.804297,
+    "sg": 166,
+    "y": 1.044148
+   },
+   "truth": 1.2041634099327874,
+   "mp": [
+    "mp-aaaabeaj"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "In1Na1Se2|4|4",
+   "formula": "NaInSe2",
+   "train_key": "InNaSe2",
+   "from": "O",
+   "to": "Se",
+   "scale": 1.9318955672426743,
+   "volume": 100.08049173842296,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaInO2",
+    "id": "mp-5175",
+    "nsites": 4,
+    "volume": 51.804297,
+    "sg": 166,
+    "y": 1.044148
+   },
+   "truth": 1.2816786448714372,
+   "mp": [
+    "mp-aaaabhgj"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cu2Se4W1|7|3",
+   "formula": "Cu2WSe4",
+   "train_key": "Cu2Se4W",
+   "from": "S",
+   "to": "Se",
+   "scale": 1.2282124741502725,
+   "volume": 194.1395860319169,
+   "nsites": 7,
+   "system": 3,
+   "parent": {
+    "formula": "Cu2WS4",
+    "id": "mp-557373",
+    "nsites": 7,
+    "volume": 158.066776,
+    "sg": 121,
+    "y": 0.802774
+   },
+   "truth": 0.8156507886543954,
+   "mp": [
+    "mp-aaacgiue"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ag1S2Sc1|4|4",
+   "formula": "ScAgS2",
+   "train_key": "AgS2Sc",
+   "from": "Cu",
+   "to": "Ag",
+   "scale": 1.0781222954392433,
+   "volume": 79.01465261320118,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "ScCuS2",
+    "id": "mp-6980",
+    "nsites": 4,
+    "volume": 73.289137,
+    "sg": 156,
+    "y": 1.31618
+   },
+   "truth": 1.310858928533911,
+   "mp": [
+    "mp-aaackglm"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Li3Nb1S4|8|6",
+   "formula": "Li3NbS4",
+   "train_key": "Li3NbS4",
+   "from": "V",
+   "to": "Nb",
+   "scale": 1.034880630764021,
+   "volume": 218.5887876749294,
+   "nsites": 8,
+   "system": 6,
+   "parent": {
+    "formula": "Li3VS4",
+    "id": "mp-760375",
+    "nsites": 8,
+    "volume": 211.221257,
+    "sg": 215,
+    "y": 0.618048
+   },
+   "truth": 0.6052727153236768,
+   "mp": [
+    "mp-aaabqzij"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F3Pb1Rb1|10|4",
+   "formula": "RbPbF3",
+   "train_key": "F3PbRb",
+   "from": "Cs",
+   "to": "Rb",
+   "scale": 0.8770700343757489,
+   "volume": 203.60898256067938,
+   "nsites": 10,
+   "system": 4,
+   "parent": {
+    "formula": "CsPbF3",
+    "id": "mp-20282",
+    "nsites": 10,
+    "volume": 232.146778,
+    "sg": 161,
+    "y": 1.300595
+   },
+   "truth": 1.2063859638613845,
+   "mp": [
+    "mp-aaadjqxu"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K1La1O2|4|4",
+   "formula": "KLaO2",
+   "train_key": "KLaO2",
+   "from": "Te",
+   "to": "O",
+   "scale": 0.49320277614836266,
+   "volume": 78.32822774009034,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "KLaTe2",
+    "id": "mp-11739",
+    "nsites": 4,
+    "volume": 158.815464,
+    "sg": 166,
+    "y": 1.125806
+   },
+   "truth": 1.3063606828610514,
+   "mp": [
+    "mp-aaaaaluc"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K1La1S2|4|4",
+   "formula": "KLaS2",
+   "train_key": "KLaS2",
+   "from": "Rb",
+   "to": "K",
+   "scale": 0.9220548816793409,
+   "volume": 114.80278321877604,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "RbLaS2",
+    "id": "mp-9361",
+    "nsites": 4,
+    "volume": 124.507538,
+    "sg": 166,
+    "y": 1.123198
+   },
+   "truth": 1.1222257112441196,
+   "mp": [
+    "mp-aaaaaxiz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Se4Tl3V1|8|6",
+   "formula": "Tl3VSe4",
+   "train_key": "Se4Tl3V",
+   "from": "S",
+   "to": "Se",
+   "scale": 1.1894115781233128,
+   "volume": 268.83303503414015,
+   "nsites": 8,
+   "system": 6,
+   "parent": {
+    "formula": "Tl3VS4",
+    "id": "mp-5513",
+    "nsites": 8,
+    "volume": 226.021875,
+    "sg": 217,
+    "y": 1.36903
+   },
+   "truth": 1.376151578153085,
+   "mp": [
+    "mp-aaacgjcf"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "F6Ge1Tl2|9|4",
+   "formula": "Tl2GeF6",
+   "train_key": "F6GeTl2",
+   "from": "Sn",
+   "to": "Ge",
+   "scale": 0.9278769529042392,
+   "volume": 152.51309898683513,
+   "nsites": 9,
+   "system": 4,
+   "parent": {
+    "formula": "Tl2SnF6",
+    "id": "mp-10401",
+    "nsites": 9,
+    "volume": 164.367806,
+    "sg": 164,
+    "y": 1.620656
+   },
+   "truth": 1.4702457983376647,
+   "mp": [
+    "mp-aaacqtfu"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Bi1Na1O2|8|1",
+   "formula": "NaBiO2",
+   "train_key": "BiNaO2",
+   "from": "Rb",
+   "to": "Na",
+   "scale": 0.7097322880000001,
+   "volume": 129.11931549573094,
+   "nsites": 8,
+   "system": 1,
+   "parent": {
+    "formula": "RbBiO2",
+    "id": "mp-29521",
+    "nsites": 8,
+    "volume": 181.926788,
+    "sg": 15,
+    "y": 1.082426
+   },
+   "truth": 1.2846134375019473,
+   "mp": [
+    "mp-aaaabiaa"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Bi1K1O2|8|1",
+   "formula": "KBiO2",
+   "train_key": "BiKO2",
+   "from": "Rb",
+   "to": "K",
+   "scale": 0.901428696,
+   "volume": 163.99402727430842,
+   "nsites": 8,
+   "system": 1,
+   "parent": {
+    "formula": "RbBiO2",
+    "id": "mp-29521",
+    "nsites": 8,
+    "volume": 181.926788,
+    "sg": 15,
+    "y": 1.082426
+   },
+   "truth": 1.1091227541580868,
+   "mp": [
+    "mp-aaaabtvw"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Bi1Cs1O2|8|1",
+   "formula": "CsBiO2",
+   "train_key": "BiCsO2",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.1510225920000001,
+   "volume": 209.4018430779945,
+   "nsites": 8,
+   "system": 1,
+   "parent": {
+    "formula": "RbBiO2",
+    "id": "mp-29521",
+    "nsites": 8,
+    "volume": 181.926788,
+    "sg": 15,
+    "y": 1.082426
+   },
+   "truth": 1.1067414933261468,
+   "mp": [
+    "mp-aaaabrqw"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "K1O3Sb1|10|4",
+   "formula": "KSbO3",
+   "train_key": "KO3Sb",
+   "from": "Na",
+   "to": "K",
+   "scale": 1.2373065850988083,
+   "volume": 168.28596099361602,
+   "nsites": 10,
+   "system": 4,
+   "parent": {
+    "formula": "NaSbO3",
+    "id": "mp-4482",
+    "nsites": 10,
+    "volume": 136.009913,
+    "sg": 148,
+    "y": 0.906335
+   },
+   "truth": 0.8829171038496161,
+   "mp": [
+    "mp-aaabfeiy"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Na1S2Sc1|4|4",
+   "formula": "NaScS2",
+   "train_key": "NaS2Sc",
+   "from": "Y",
+   "to": "Sc",
+   "scale": 0.8976946450960231,
+   "volume": 82.75888855480163,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaYS2",
+    "id": "mp-10226",
+    "nsites": 4,
+    "volume": 92.190467,
+    "sg": 166,
+    "y": 1.149835
+   },
+   "truth": 1.217291759289991,
+   "mp": [
+    "mp-aaacewmu"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "La1Na1S2|4|4",
+   "formula": "NaLaS2",
+   "train_key": "LaNaS2",
+   "from": "Y",
+   "to": "La",
+   "scale": 1.0928394667557784,
+   "volume": 100.74938079624619,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "NaYS2",
+    "id": "mp-10226",
+    "nsites": 4,
+    "volume": 92.190467,
+    "sg": 166,
+    "y": 1.149835
+   },
+   "truth": 1.187689893525184,
+   "mp": [
+    "mp-aaacrluo"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "I1O3Rb1|5|4",
+   "formula": "RbIO3",
+   "train_key": "IO3Rb",
+   "from": "K",
+   "to": "Rb",
+   "scale": 1.097448896255652,
+   "volume": 102.09135345470543,
+   "nsites": 5,
+   "system": 4,
+   "parent": {
+    "formula": "KIO3",
+    "id": "mp-552729",
+    "nsites": 5,
+    "volume": 93.026066,
+    "sg": 160,
+    "y": 1.045714
+   },
+   "truth": 0.9419683442829692,
+   "mp": [
+    "mp-aaaabofx"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ca1F6Zr1|8|6",
+   "formula": "CaZrF6",
+   "train_key": "CaF6Zr",
+   "from": "Ti",
+   "to": "Zr",
+   "scale": 1.0678509103560405,
+   "volume": 154.35639467902575,
+   "nsites": 8,
+   "system": 6,
+   "parent": {
+    "formula": "CaTiF6",
+    "id": "mp-27315",
+    "nsites": 8,
+    "volume": 144.548638,
+    "sg": 225,
+    "y": 0.804821
+   },
+   "truth": 0.7560348294356243,
+   "mp": [
+    "mp-aaacgiyq"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ba1F1I1|6|3",
+   "formula": "BaIF",
+   "train_key": "BaFI",
+   "from": "Sr",
+   "to": "Ba",
+   "scale": 1.1614357595649967,
+   "volume": 199.74759647968204,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "SrIF",
+    "id": "mp-23046",
+    "nsites": 6,
+    "volume": 171.983336,
+    "sg": 129,
+    "y": 0.888179
+   },
+   "truth": 1.0192824957617317,
+   "mp": [
+    "mp-aaaabhyt"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2F6Mn1|9|6",
+   "formula": "Cs2MnF6",
+   "train_key": "Cs2F6Mn",
+   "from": "Rb",
+   "to": "Cs",
+   "scale": 1.1646419804936283,
+   "volume": 192.19621795471932,
+   "nsites": 9,
+   "system": 6,
+   "parent": {
+    "formula": "Rb2MnF6",
+    "id": "mp-558111",
+    "nsites": 9,
+    "volume": 165.026009,
+    "sg": 225,
+    "y": 0.771587
+   },
+   "truth": 0.7526706188128078,
+   "mp": [
+    "mp-aaabftie"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Br1O1Sb1|6|3",
+   "formula": "SbBrO",
+   "train_key": "BrOSb",
+   "from": "Bi",
+   "to": "Sb",
+   "scale": 0.9213203894480749,
+   "volume": 127.89121589556237,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "BiBrO",
+    "id": "mp-23072",
+    "nsites": 6,
+    "volume": 138.812966,
+    "sg": 129,
+    "y": 1.669967
+   },
+   "truth": 1.07226828395089,
+   "mp": [
+    "mp-aaacehht"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Bi1Cl1O1|6|3",
+   "formula": "BiClO",
+   "train_key": "BiClO",
+   "from": "Br",
+   "to": "Cl",
+   "scale": 0.8468799430075988,
+   "volume": 117.55791673479574,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "BiBrO",
+    "id": "mp-23072",
+    "nsites": 6,
+    "volume": 138.812966,
+    "sg": 129,
+    "y": 1.669967
+   },
+   "truth": 1.6897899578056657,
+   "mp": [
+    "mp-aaaabhyh"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Bi1I1O1|6|3",
+   "formula": "BiIO",
+   "train_key": "BiIO",
+   "from": "Br",
+   "to": "I",
+   "scale": 1.1805508975594656,
+   "volume": 163.87577160419158,
+   "nsites": 6,
+   "system": 3,
+   "parent": {
+    "formula": "BiBrO",
+    "id": "mp-23072",
+    "nsites": 6,
+    "volume": 138.812966,
+    "sg": 129,
+    "y": 1.669967
+   },
+   "truth": 1.6869819587323716,
+   "mp": [
+    "mp-aaaabiad"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "O2Te1Y2|5|3",
+   "formula": "Y2TeO2",
+   "train_key": "O2TeY2",
+   "from": "La",
+   "to": "Y",
+   "scale": 0.858166910356383,
+   "volume": 96.83877143236118,
+   "nsites": 5,
+   "system": 3,
+   "parent": {
+    "formula": "La2TeO2",
+    "id": "mp-4547",
+    "nsites": 5,
+    "volume": 112.843749,
+    "sg": 139,
+    "y": 1.343999
+   },
+   "truth": 1.4245549766067132,
+   "mp": [
+    "mp-aaabqzzo"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ag1Ga1Te2|8|3",
+   "formula": "GaAgTe2",
+   "train_key": "AgGaTe2",
+   "from": "Al",
+   "to": "Ga",
+   "scale": 1.005545273910413,
+   "volume": 253.553333903323,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "AlAgTe2",
+    "id": "mp-14092",
+    "nsites": 8,
+    "volume": 252.155065,
+    "sg": 122,
+    "y": 1.039414
+   },
+   "truth": 1.3337836971919226,
+   "mp": [
+    "mp-aaaaahgl"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Ag1In1Te2|8|3",
+   "formula": "InAgTe2",
+   "train_key": "AgInTe2",
+   "from": "Al",
+   "to": "In",
+   "scale": 1.1207979422797456,
+   "volume": 282.6148779874155,
+   "nsites": 8,
+   "system": 3,
+   "parent": {
+    "formula": "AlAgTe2",
+    "id": "mp-14092",
+    "nsites": 8,
+    "volume": 252.155065,
+    "sg": 122,
+    "y": 1.039414
+   },
+   "truth": 2.3276369981922795,
+   "mp": [
+    "mp-aaaabhda"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Cs2F6Zr1|9|4",
+   "formula": "Cs2ZrF6",
+   "train_key": "Cs2F6Zr",
+   "from": "Hf",
+   "to": "Zr",
+   "scale": 1,
+   "volume": 187.042908,
+   "nsites": 9,
+   "system": 4,
+   "parent": {
+    "formula": "Cs2HfF6",
+    "id": "mp-13948",
+    "nsites": 9,
+    "volume": 187.042908,
+    "sg": 164,
+    "y": 0.973128
+   },
+   "truth": 0.9828905656418683,
+   "mp": [
+    "mp-aaaaalrz"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "Bi1Br1Te1|3|4",
+   "formula": "BiTeBr",
+   "train_key": "BiBrTe",
+   "from": "I",
+   "to": "Br",
+   "scale": 0.8717888508039895,
+   "volume": 109.08100114724037,
+   "nsites": 3,
+   "system": 4,
+   "parent": {
+    "formula": "BiTeI",
+    "id": "mp-22965",
+    "nsites": 3,
+    "volume": 125.123189,
+    "sg": 156,
+    "y": 1.375481
+   },
+   "truth": 1.380748348866411,
+   "mp": [
+    "mp-aaaabxxb"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "La1Na1Se2|4|4",
+   "formula": "NaLaSe2",
+   "train_key": "LaNaSe2",
+   "from": "Rb",
+   "to": "Na",
+   "scale": 0.7762541263977767,
+   "volume": 107.91315641782337,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "RbLaSe2",
+    "id": "mp-7176",
+    "nsites": 4,
+    "volume": 139.01782,
+    "sg": 166,
+    "y": 1.11694
+   },
+   "truth": 1.1910539873757797,
+   "mp": [
+    "mp-aaacewng"
+   ],
+   "usable": true,
+   "reason": null
+  },
+  {
+   "id": "La1O2Rb1|4|4",
+   "formula": "RbLaO2",
+   "train_key": "LaO2Rb",
+   "from": "S",
+   "to": "O",
+   "scale": 0.675798349327236,
+   "volume": 84.14198865919812,
+   "nsites": 4,
+   "system": 4,
+   "parent": {
+    "formula": "RbLaS2",
+    "id": "mp-9361",
+    "nsites": 4,
+    "volume": 124.507538,
+    "sg": 166,
+    "y": 1.123198
+   },
+   "truth": 1.3363876790173252,
+   "mp": [
+    "mp-aaaaaluq"
+   ],
+   "usable": true,
+   "reason": null
+  }
+ ]
+}

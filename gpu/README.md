@@ -314,6 +314,83 @@ the median of predicted over true for the 18 records above 30.
   - Deployment: the crystal network was given each test compound's own relaxed structure. A designed candidate has only its parent's
     structure with an element swapped, so this result does not yet say how well it would score candidates.
 
+### Follow-up: the designer's own estimates (rule fixed 2026-12-05, before any of its training)
+
+**Question:** does the crystal network make the insulator designer's estimates better than the page's network does, on candidates built
+the way the designer builds them?
+
+**Run it on the laptop**, PowerShell, from the repository root, when the nightly is not due for about 3 hours:
+
+```powershell
+git pull
+.\.venv-gpu\Scripts\Activate.ps1
+# Only if gpu\data_cache\mp_dielectric\ has no structures yet (the script stops and says so). The key is typed hidden, kept in this window only:
+$env:MP_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Materials Project API key' -AsSecureString)).Password
+python -m gpu.structure.followup_dielectric --device cuda --quick   # a few minutes: proves the chain on this machine; decides nothing
+python -m gpu.structure.followup_dielectric --device cuda           # the test: 8 trainings of 150 epochs, probably 1 to 2 hours (a guess)
+git add gpu/structure/dielectric_followup_result.json
+git commit -m "Add the dielectric follow-up result"
+git push
+```
+
+If it stops (sleep, reboot, Ctrl+C), run the same command again: finished trainings are skipped and a stopped one continues from its
+last epoch.
+
+While it runs it holds the pipeline lock, so a nightly that starts meanwhile skips that night instead of sharing the GPU or pulling new
+code under it. It needs Node (for the page's own network) and nothing new in `.venv-gpu`.
+
+**Test set, fixed by commit before any training:** the 227 usable checks in `gpu/structure/dielectric_checks.json`
+(`scripts/dielectric_checks.mjs`).
+- These are the designer's own back-test: designed compounds that Materials Project has calculated with the same formula, number of
+  sites and crystal system.
+- They cover 222 formulas; 32 have a true value above 30.
+- 36 other checks are left out because the page has no stored structure for their parent.
+- Every check's formula was kept out of all training in DEC-036 and stays out.
+
+**Models:**
+- The crystal network, with `train_structure.py` unchanged and the same split as DEC-036.
+- Weight decay is chosen from 0, 0.01, 0.05 and 0.2 by seed 11's validation error (lowest wins; ties go to the smaller). Then seeds 12
+  to 15 are trained with it.
+- Each run keeps its best epoch by validation, which acts as early stopping.
+- Dropout is not used: it would need a change to the model code the nightly shares.
+
+**Candidates as the designer builds them:**
+- A candidate is its parent's stored structure (`public/model/insulators/structures/`, the one the page draws), with the swapped element
+  on its sites and the cell scaled to the designer's volume guess.
+- The parent is scored on the same stored structure at its own volume.
+
+**Primary comparison (the only one that decides):**
+- The designer's estimate is the parent's value plus the predicted change from parent to candidate (`estimate()` in
+  `src/lib/insulatorDesign.js`).
+- Made with the average of the five crystal networks, it is compared with the same estimate made with the page's network (the single
+  seed-11 network the page trains).
+- The measure is mean absolute error in log10 against Materials Project's values, with a paired bootstrap over reduced formulas
+  (2,000 resamples, seed 42).
+- The crystal network is better only if the 95% interval of (crystal minus page) lies entirely below zero. It is worse if the interval
+  lies entirely above zero. Otherwise the two are not distinguishable.
+
+**Reported, not decided on:**
+- copying the parent's value;
+- the direct predictions of both networks;
+- the page's five-network ensemble;
+- each seed;
+- the high tail (32 checks);
+- whether the direction of change is right;
+- what the built structure costs: the crystal network on each check's own Materials Project structures against the built one.
+
+**What has been seen before this rule:**
+- The page shows its estimate's median error on all 263 checks.
+- DEC-036's single-seed crystal networks scored 0.148 to 0.152 on the 718 back-test records (direct values, real structures).
+- A 2-epoch pipeline check of this script (`--quick`, 2026-12-05) was scored. It showed the page's estimate at 0.160, copying the parent
+  at 0.156 and the page's direct value at 0.174 on these checks. Its crystal-network numbers come from 2-epoch models and say nothing.
+- No other number on these checks was looked at.
+
+**What happens after:**
+- If the crystal network is better, the next step is a reviewed change that computes its estimates for every candidate offline into a
+  file the page reads.
+- If not, it stays out of the designer.
+- Either way the result becomes DEC-037.
+
 
 ## 5. Unattended pipeline (start it, leave, read the report)
 
