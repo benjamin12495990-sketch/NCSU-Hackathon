@@ -64,7 +64,7 @@ test('the shipped structures: one per parent at most, valid, wrapped, rounded, w
   chunks.forEach((ch, k) => {
     assert.match(ch.about, /Materials Project/)
     assert.match(ch.about, /CC BY 4\.0 https:\/\/creativecommons\.org\/licenses\/by\/4\.0\//)
-    for (const [old, s] of Object.entries({ ...ch.structures, ...ch.skipped })) {
+    for (const old of Object.keys({ ...ch.structures, ...ch.skipped })) {
       assert.equal(chunkOf(old), k, `${old} is in the chunk the page looks in`)
       assert.ok(!seen.has(old), `${old} once`)
       seen.add(old)

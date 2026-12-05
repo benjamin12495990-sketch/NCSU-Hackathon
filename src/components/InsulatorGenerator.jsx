@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SYSTEMS, TOXIC, backtest, estimate, generate, mpStatus, outside, readCompounds, readKnown, relatives, trainingRange } from '../lib/insulatorDesign.js'
 import { useMode } from '../lib/mode.js'
+import InsulatorStructure from './InsulatorStructure.jsx'
 import './runsummary.css'
 import './alloyresult.css'
 import './insulatorgen.css'
@@ -150,6 +151,7 @@ function InsulatorResult({ k, rank, r, rows, trainN, liveMae, kn, resultRef }) {
           <span className="label">cell volume guessed {volPct >= 0 ? '+' : '−'}{Math.abs(volPct)}% from the parent&apos;s {c.parent.volume.toFixed(0)} Å³</span>
         </div>
       </dl>
+      <InsulatorStructure c={c} volErr={r.bt.medianVolErr} />
 
       <div className="ig-why">
         <h4>How the estimate is made</h4>

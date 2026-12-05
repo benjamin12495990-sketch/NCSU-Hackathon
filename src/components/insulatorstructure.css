@@ -1,0 +1,10 @@
+/* InsulatorStructure.jsx: the 3D crystal on the insulator designer's result card. The viewer brings its own styles
+   (sim/CrystalViewer.css) and the dot is index.css's; only the frame and the caption are here. Colours through variables (taste.md). */
+.ig-structure { margin: 16px 0 4px; min-width: 0; }
+.ig-structure h4 { margin: 0 0 6px; }
+.ig-structure-cap { margin: 0; font-size: 0.92rem; line-height: 1.45; overflow-wrap: anywhere; }
+.ig-structure-cap .dot { display: inline-block; vertical-align: -1px; }
+.ig-structure-more { margin-top: 6px; line-height: 1.45; }
+/* viewerCell() puts the swapped-in atoms first, so the first legend entry is always the new element: set it apart in type, not colour. */
+.ig-structure .cv-legend li:first-child { font-weight: 700; }
+[data-mode='present'] .ig-structure-cap { font-size: 1.05rem; }
