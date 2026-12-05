@@ -1,0 +1,219 @@
+{
+ "about": "Result of the one-off test in gpu/README.md (section 4, \"Crystal network on dielectric constants\"): the crystal network (gpu/structure/train_structure.py, unchanged) trained on 7,320 Materials Project dielectric records with their own structures, three seeds, against the insulator page's network on the page's 193 held-out formulas (258 records, Materials Project's current values). Errors in log10 of the dielectric constant. Run folders are in gpu/runs/ (not in git). Written 2026-12-05 from dielectric_compare_3runs.json (scripts/dielectric_page_net.mjs) and each run's result.json and dielectric_summary.json.",
+ "verdict_under_the_rule": "not distinguishable: cgcnn_mean minus page_network = -0.0172, 95% interval -0.0360 to 0.0033 (crosses zero)",
+ "split_sizes": {
+  "train": 5744,
+  "val": 600,
+  "test": 258,
+  "backtest": 718
+ },
+ "left_out_above_1000": 12,
+ "comparison": {
+  "about": "The insulator page's network (single seed-11 network, as the page trains it, and family.json's five-network ensemble) and the crystal network run(s) scored on the same test records (test_rows.json). Errors in log10 of the dielectric constant against Materials Project's current values. A negative difference favours the first model. Written by scripts/dielectric_page_net.mjs.",
+  "runs": [
+   "20261205T085835Z_dielectric",
+   "20261205T094939Z_dielectric_seed12",
+   "20261205T103852Z_dielectric_seed13"
+  ],
+  "rows": 258,
+  "formulas": 193,
+  "check_page_test_mae": {
+   "single": 0.12131990081486876,
+   "ensemble": 0.1210955788925821,
+   "family_json_ensemble": 0.1211
+  },
+  "scores": {
+   "page_network": {
+    "mae": 0.11901517964451218,
+    "r2": 0.63989444617339,
+    "rows": 18,
+    "median_pred_over_true": 0.4948234911254269
+   },
+   "page_ensemble": {
+    "mae": 0.11905502023635081,
+    "r2": 0.6471291718686856,
+    "rows": 18,
+    "median_pred_over_true": 0.5124717885670835
+   },
+   "trees": {
+    "mae": 0.1218236034321851,
+    "r2": 0.6576792134947466,
+    "rows": 18,
+    "median_pred_over_true": 0.663331522749221
+   },
+   "cgcnn_20261205T085835Z_dielectric": {
+    "mae": 0.12376325299510516,
+    "r2": 0.5859673824882188,
+    "rows": 18,
+    "median_pred_over_true": 0.7793579573763197
+   },
+   "cgcnn_20261205T094939Z_dielectric_seed12": {
+    "mae": 0.11250025734726167,
+    "r2": 0.6622400286482528,
+    "rows": 18,
+    "median_pred_over_true": 0.7002006575751302
+   },
+   "cgcnn_20261205T103852Z_dielectric_seed13": {
+    "mae": 0.1256872913537,
+    "r2": 0.6403464392005374,
+    "rows": 18,
+    "median_pred_over_true": 0.640498260492747
+   },
+   "cgcnn_mean": {
+    "mae": 0.10178599230518705,
+    "r2": 0.7081213875046743,
+    "rows": 18,
+    "median_pred_over_true": 0.7645269668931688
+   }
+  },
+  "comparisons": {
+   "cgcnn_20261205T085835Z_dielectric vs page_network": {
+    "difference": 0.004748073350592977,
+    "ci95": [
+     -0.017696968094548245,
+     0.029695178809348837
+    ],
+    "verdict": "not distinguishable"
+   },
+   "cgcnn_20261205T085835Z_dielectric vs trees": {
+    "difference": 0.0019396495629200594,
+    "ci95": [
+     -0.019005149209817693,
+     0.026644617662463108
+    ],
+    "verdict": "not distinguishable"
+   },
+   "cgcnn_20261205T094939Z_dielectric_seed12 vs page_network": {
+    "difference": -0.006514922297250508,
+    "ci95": [
+     -0.02713530540258724,
+     0.01607219977337477
+    ],
+    "verdict": "not distinguishable"
+   },
+   "cgcnn_20261205T094939Z_dielectric_seed12 vs trees": {
+    "difference": -0.009323346084923426,
+    "ci95": [
+     -0.028553572971692667,
+     0.01319408862375543
+    ],
+    "verdict": "not distinguishable"
+   },
+   "cgcnn_20261205T103852Z_dielectric_seed13 vs page_network": {
+    "difference": 0.006672111709187814,
+    "ci95": [
+     -0.01238842535994804,
+     0.027247694559672683
+    ],
+    "verdict": "not distinguishable"
+   },
+   "cgcnn_20261205T103852Z_dielectric_seed13 vs trees": {
+    "difference": 0.0038636879215148967,
+    "ci95": [
+     -0.016559721053186545,
+     0.025311435930047598
+    ],
+    "verdict": "not distinguishable"
+   },
+   "cgcnn_mean vs page_network": {
+    "difference": -0.01722918733932513,
+    "ci95": [
+     -0.03600546968122855,
+     0.003250726013908078
+    ],
+    "verdict": "not distinguishable"
+   },
+   "cgcnn_mean vs trees": {
+    "difference": -0.020037611126998048,
+    "ci95": [
+     -0.03762999484989484,
+     0.0015885193494316898
+    ],
+    "verdict": "not distinguishable"
+   }
+  }
+ },
+ "seeds": [
+  {
+   "run": "20261205T085835Z_dielectric",
+   "seed": 11,
+   "best_epoch_by_val": 112,
+   "val": {
+    "n": 600,
+    "mae": 0.13331004908370317,
+    "rmse": 0.21774503481410531,
+    "r2": 0.6408764087199751
+   },
+   "test_all_258": {
+    "n": 258,
+    "mae": 0.1237632529951051,
+    "rmse": 0.18420934651494286,
+    "r2": 0.5859673824882188
+   },
+   "backtest_718": {
+    "n": 718,
+    "mae": 0.15180034153664282,
+    "rmse": 0.23528454111103228,
+    "r2": 0.5131749289896861,
+    "rows": 84,
+    "median_pred_over_true": 0.6923937116469516
+   },
+   "train_seconds_cpu_4_threads": 2979,
+   "resumed_from_epoch": null
+  },
+  {
+   "run": "20261205T094939Z_dielectric_seed12",
+   "seed": 12,
+   "best_epoch_by_val": 81,
+   "val": {
+    "n": 600,
+    "mae": 0.1386757032530128,
+    "rmse": 0.22947955734033063,
+    "r2": 0.6011262823441648
+   },
+   "test_all_258": {
+    "n": 258,
+    "mae": 0.11250025734726167,
+    "rmse": 0.16637898607527904,
+    "r2": 0.6622400286482526
+   },
+   "backtest_718": {
+    "n": 718,
+    "mae": 0.14809082469555254,
+    "rmse": 0.2386344554395196,
+    "r2": 0.4992136898464802,
+    "rows": 84,
+    "median_pred_over_true": 0.6620814784767826
+   },
+   "train_seconds_cpu_4_threads": 2870,
+   "resumed_from_epoch": null
+  },
+  {
+   "run": "20261205T103852Z_dielectric_seed13",
+   "seed": 13,
+   "best_epoch_by_val": 45,
+   "val": {
+    "n": 600,
+    "mae": 0.13672118024514374,
+    "rmse": 0.21978935463359542,
+    "r2": 0.63410142202524
+   },
+   "test_all_258": {
+    "n": 258,
+    "mae": 0.12568729135369994,
+    "rmse": 0.17168666556826834,
+    "r2": 0.6403464392005374
+   },
+   "backtest_718": {
+    "n": 718,
+    "mae": 0.1504216464446172,
+    "rmse": 0.24084131205907025,
+    "r2": 0.4899084637652861,
+    "rows": 84,
+    "median_pred_over_true": 0.5905935545632602
+   },
+   "train_seconds_cpu_4_threads": 2558,
+   "resumed_from_epoch": 76
+  }
+ ]
+}

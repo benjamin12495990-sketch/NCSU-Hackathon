@@ -283,6 +283,37 @@ Values above 1000 (12 records, unstable lattices) are left out.
 - The high tail (true value above 30, 18 records) is reported but not decided on.
 - Whatever the outcome, the browser model does not change in the same commit. Using the network would be its own reviewed decision.
 
+**Result (2026-12-05, CPU, 4 threads, 43 to 50 minutes of training per seed): not distinguishable (DEC-036).** The full numbers are in
+`gpu/structure/dielectric_result_2026-12-05.json`.
+
+The table covers 258 test records in 193 formulas; errors are log10 of the dielectric constant, and lower is better. The high tail is
+the median of predicted over true for the 18 records above 30.
+
+| Model | Error | R² | High tail |
+| --- | --- | --- | --- |
+| Page network (843 compounds, 42 inputs; what the page uses) | 0.1190 | 0.640 | 0.49 |
+| Page ensemble (5 networks) | 0.1191 | 0.647 | 0.51 |
+| Trees on the page's 42 inputs, trained on 5,517 of the same records (227 have an element outside the page's table) | 0.1218 | 0.658 | 0.66 |
+| Crystal network, seed 11 / 12 / 13 | 0.1238 / 0.1125 / 0.1257 | 0.59 / 0.66 / 0.64 | 0.78 / 0.70 / 0.64 |
+| **Average of the three seeds (the verdict)** | **0.1018** | **0.708** | **0.76** |
+
+- **Verdict:** the average minus the page network is −0.0172, with a 95% interval of −0.0360 to +0.0033. The interval crosses zero, so
+  under the rule the result is not distinguishable, though only just. Against the trees it is −0.0200 (−0.0376 to +0.0016). No single
+  seed comes close to the rule's bar.
+- **Seed noise:** the three seeds differ by up to 0.013 on the same records. Averaging them gains about 0.02, while averaging five page
+  networks gains nothing. The crystal network is high-variance, not under-informed.
+- **Overfitting:** training error ends near 0.03 (standardised) against about 0.135 log10 on validation, and seed 13's best epoch was 45
+  of 150.
+- **Designer back-test** (718 records in 612 formulas the designer can propose, never trained on): 0.152 / 0.148 / 0.150 per seed. The
+  page network was not scored there.
+- **Seed 13 was resumed:** it was stopped at epoch 76 when its queue hit a time limit and resumed from its checkpoint (`--resume`), which
+  on CPU continues exactly.
+- **Caveats:**
+  - Labels: the test values are Materials Project's current ones. The page learned from the 2017 values, which match them to a median
+    of 0.0001 (DEC-032), so this does not favour either model.
+  - Deployment: the crystal network was given each test compound's own relaxed structure. A designed candidate has only its parent's
+    structure with an element swapped, so this result does not yet say how well it would score candidates.
+
 
 ## 5. Unattended pipeline (start it, leave, read the report)
 
