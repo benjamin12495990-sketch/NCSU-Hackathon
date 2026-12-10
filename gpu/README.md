@@ -724,6 +724,48 @@ What this means for the product: a prediction for a new homologous series, or fo
 50 mN/m), rests on at most one source and should be marked outside the training data. More series measured by more labs would do more
 for this family than more settings search.
 
+### Outside-training rule for the surfactant families (v1, fixed 2026-12-10 before evaluating it)
+
+`gpu/outside_training.py` marks a SURFPRO compound (surface tension or pCMC) as **outside the training data** when fewer than **2**
+independent sources have measured that property for a **similar** compound.
+- A source is a measurement-reference group, the same unit the cross-validation holds out together.
+- Similar means a count-Morgan Tanimoto similarity of at least **0.5**, on the model's own fingerprint (radius 2, 512 bits, counter-ions
+  included).
+- For a lab, the flag reads: "fewer than two labs have measured anything like this".
+- Its `flag` command fills the pilot's `outside_training` column from a CSV of sample codes and SMILES. It writes only outside the
+  repository or into a git-ignored folder, and needs RDKit (not in the GPU environment).
+
+**Check, fixed before running it.**
+- **Errors:** the nightly's own out-of-fold errors (`public/pipeline/tab_<family>.json`, GroupKFold(5) on reference groups).
+- **No self-support:** each row is flagged against the other four folds only, so its own source never counts as support.
+- **Primary model:** the recommended one, trees for both families.
+
+The rule is **adopted for a family only if both of these hold**:
+1. MAE(flagged) − MAE(unflagged) has its whole 95% interval above 0 (2,000 resamples of whole groups);
+2. between 5% and 50% of the rows are flagged.
+
+Reported but deciding nothing:
+- the network and the blend;
+- how often the nightly's fixed 90% interval holds the measured value, flagged against unflagged;
+- a grid of similarity 0.4 to 0.7 by 1 to 3 sources.
+
+**How independent each test is:** surface tension is **not** an independent test, because the rule was written after its hard fold was
+examined. pCMC is the cleaner check: the same compounds, but a different property whose errors by source were not looked at.
+
+Guesses before the run:
+- surface tension adopted: about 65%;
+- pCMC adopted: about 50%;
+- about 25% of rows flagged in each.
+
+The likeliest way for it to fail is criterion 2. Many papers study their own gemini designs, so more than half the rows could lack a
+similar compound from a second source.
+
+```bash
+python -m gpu.outside_training evaluate --family cleaning_tension --out gpu/outside_training_cleaning_tension_2026-12-10.json
+python -m gpu.outside_training evaluate --family cleaning_pcmc --out gpu/outside_training_cleaning_pcmc_2026-12-10.json
+python -m gpu.tests.test_outside_training
+```
+
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
 Each atom's neighbour list is cut at 12. Until this fix, when several neighbours sat at the same distance as the 12th (equal to within rounding), the
