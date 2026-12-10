@@ -623,6 +623,57 @@ all ≥ 0. A validation or test value below −1 in that column becomes NaN, and
 descriptor columns have values below −1. Both smoke individuals with `log1pAuto` gave 6 NaN predictions, so the trait is fixed to
 `False` in this search. The chemistry family uses `log1pAuto`; whether its rows ever hit this has not been checked.
 
+*Update after the run:* chemistry has now been checked. Over its 7,982 rows, 3 folds and 15 log1p columns per fold, no validation
+row falls below −1, so its nightly scores are unaffected. A new molecule could still hit the bug at prediction time. It is still not
+fixed in the shared trainer (LES-024).
+
+#### Result (run 2026-12-10, 06:22 to 07:35 UTC, CPU; DEC-038)
+
+All 88 individuals finished (76 unique; the two arms share generation 0), and none failed. The numbers are in
+`gpu/evolve_tabular_result_2026-12-10.json`. The run folder is git-ignored.
+
+| Model | Search CV MAE (736 rows) | TEST MAE (236 rows, 50 groups) |
+|---|---|---|
+| Evolved network (256x128, lr 0.008, decay 0.001, huber, 100 epochs, batch 16, clip 3, no fingerprints) | 4.516 | 4.697 |
+| Random-search winner (128x64, lr 0.004, decay 0.001, squared, 100 epochs, batch 32, clip 3, all inputs) | **4.389** | 5.430 |
+| Current settings | 4.702 | 5.922 |
+| Trees (histgb, lr 0.05, 15 leaves) | 4.402 | 4.800 |
+| Blend (0.5 evolved + 0.5 trees) | n/a | **4.624** |
+| Ridge (alpha 100) | 5.587 | 5.770 |
+| Training mean | 5.720 | 5.369 |
+
+The rule's lines (TEST MAE difference, 95% interval from 2,000 group resamples):
+
+| Line | Difference | 95% interval | Verdict | Guess before the run |
+|---|---|---|---|---|
+| **Primary:** evolved − trees | −0.103 | −0.705 to +0.497 | not distinguishable | 10% for "clearly better" |
+| evolved − current settings | −1.224 | −2.010 to −0.383 | evolved clearly better | 30% |
+| evolved − random-search winner | −0.733 | −1.305 to −0.141 | evolved clearly better | 10% |
+| blend − trees | −0.176 | −0.498 to +0.143 | not distinguishable | 15% |
+| current settings − trees | +1.122 | +0.371 to +1.764 | trees clearly better | (not guessed) |
+
+How to read it:
+- **The primary line fails.** The evolved network does not replace the trees. The smoke run's interval guess (±0.3 to ±0.4) was too
+  narrow: the real interval is about ±0.6 mN/m, because the TEST has only 50 groups.
+- **Evolution did not out-search random search.** On its own fitness, the random arm found the better individual (4.389 against 4.516).
+  Evolution improved on generation 0's best (4.528) by only 0.012. The "evolved clearly better than random" line is real for these
+  two finalists, but it does not show that evolution searches better.
+- **The search score did not predict TEST.** The individual with the best search score (the random winner) was 0.73 worse than
+  the evolved one on TEST, a winner's-curse pattern (compare LES-006). On this family, the search CV cannot rank settings separated by
+  about 0.1 mN/m. One fold is the hardest for all 76 individuals (validation MAE 6.0 to 10.8, against 3.2 to 5.8 for the
+  other folds). Its values are higher and wider (mean 41.0, sd 8.7 mN/m, against 34.0 to 37.8 and sd 5.6 to 6.5), and 92% of its rows
+  carry a halogen (47 to 82% elsewhere).
+- **The fingerprint story is not supported.** Both TEST-strong networks drop the fingerprints, and both TEST-weak ones use all inputs.
+  But in the search CV, the three feature sets have similar medians (all inputs 4.73, no fingerprints 4.75, core descriptors 4.66).
+  Three finalists cannot separate a feature effect from luck.
+- **Post hoc (added after the result; decides nothing):** no model is clearly better than the training mean on these 50 groups.
+  - evolved − mean: −0.671, 95% interval −1.748 to +0.224
+  - blend − mean: −0.745, −1.655 to +0.006
+  - trees − mean: −0.569, −1.367 to +0.077
+  - current settings − mean: +0.553, −0.720 to +1.655
+
+  The largest TEST group (16 rows) carries 11% of the evolved network's error.
+
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
 Each atom's neighbour list is cut at 12. Until this fix, when several neighbours sat at the same distance as the 12th (equal to within rounding), the
