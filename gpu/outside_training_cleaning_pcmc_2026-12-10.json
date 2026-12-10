@@ -1,0 +1,270 @@
+{
+ "family": "cleaning_pcmc",
+ "rule": "outside training when fewer than 2 measurement-reference groups have measured a compound with count-Morgan (radius 2, 512 bits) Tanimoto similarity >= 0.5",
+ "rule_version": 1,
+ "recommended_model": "trees",
+ "pass_rule": "adopt only if MAE(flagged) - MAE(unflagged) has its whole 95% group-bootstrap interval above 0 for the recommended model and 5% to 50% of rows are flagged",
+ "verdict": "adopted",
+ "n_rows": 1395,
+ "n_groups": 115,
+ "share_flagged": 0.14336917562724014,
+ "n_flagged": 200,
+ "n_groups_with_a_flagged_row": 33,
+ "n_sources_distribution": {
+  "0": 82,
+  "1": 118,
+  "2": 133,
+  "3": 126,
+  "4": 99,
+  "5": 106,
+  "6": 62,
+  "7": 51,
+  "8": 43,
+  "9": 46,
+  "10": 40,
+  "11": 33,
+  "12": 38,
+  "13": 27,
+  "14": 31,
+  "15": 30,
+  "16": 23,
+  "17": 13,
+  "18": 11,
+  "19": 13,
+  "20": 16,
+  "21": 11,
+  "22": 12,
+  "23": 15,
+  "24": 11,
+  "25": 18,
+  "26": 8,
+  "27": 18,
+  "28": 10,
+  "29": 19,
+  "30": 19,
+  "31": 20,
+  "32": 5,
+  "33": 7,
+  "34": 11,
+  "35": 8,
+  "36": 22,
+  "37": 19,
+  "38": 13,
+  "39": 4,
+  "42": 1,
+  "43": 2,
+  "45": 1
+ },
+ "nearest_similarity_quartiles": [
+  0.6256868131868132,
+  0.7363636363636363,
+  0.850438596491228
+ ],
+ "models": {
+  "trees": {
+   "mae_flagged": 0.689643620065,
+   "mae_unflagged": 0.49932425859079493,
+   "flagged_minus_unflagged": {
+    "diff": 0.19031936147420508,
+    "ci95": [
+     0.06170742170239156,
+     0.3440817154259723
+    ],
+    "resamples_used": 2000
+   },
+   "interval90_half_width": 1.242,
+   "coverage_flagged": 0.82,
+   "coverage_unflagged": 0.9129707112970711
+  },
+  "network": {
+   "mae_flagged": 0.775073236805,
+   "mae_unflagged": 0.5527289759380754,
+   "flagged_minus_unflagged": {
+    "diff": 0.2223442608669246,
+    "ci95": [
+     0.0528229975204487,
+     0.4277708437427887
+    ],
+    "resamples_used": 2000
+   },
+   "interval90_half_width": 1.281,
+   "coverage_flagged": 0.805,
+   "coverage_unflagged": 0.9179916317991632
+  },
+  "blend": {
+   "mae_flagged": 0.7045815615150001,
+   "mae_unflagged": 0.5015228115866108,
+   "flagged_minus_unflagged": {
+    "diff": 0.20305874992838924,
+    "ci95": [
+     0.0615804963911588,
+     0.3791102025591639
+    ],
+    "resamples_used": 2000
+   },
+   "interval90_half_width": 1.219,
+   "coverage_flagged": 0.815,
+   "coverage_unflagged": 0.9146443514644351
+  }
+ },
+ "grid_decides_nothing": [
+  {
+   "sim": 0.4,
+   "min_sources": 1,
+   "share_flagged": 0.017921146953405017,
+   "mae_diff": 0.1378645525547444
+  },
+  {
+   "sim": 0.4,
+   "min_sources": 2,
+   "share_flagged": 0.052329749103942655,
+   "mae_diff": 0.24988449496423004
+  },
+  {
+   "sim": 0.4,
+   "min_sources": 3,
+   "share_flagged": 0.09175627240143369,
+   "mae_diff": 0.18301088360092121
+  },
+  {
+   "sim": 0.5,
+   "min_sources": 1,
+   "share_flagged": 0.05878136200716846,
+   "mae_diff": 0.2054048695408207
+  },
+  {
+   "sim": 0.5,
+   "min_sources": 2,
+   "share_flagged": 0.14336917562724014,
+   "mae_diff": 0.19031936147420508
+  },
+  {
+   "sim": 0.5,
+   "min_sources": 3,
+   "share_flagged": 0.23870967741935484,
+   "mae_diff": 0.11227567110327269
+  },
+  {
+   "sim": 0.6,
+   "min_sources": 1,
+   "share_flagged": 0.18853046594982079,
+   "mae_diff": 0.24138171116622215
+  },
+  {
+   "sim": 0.6,
+   "min_sources": 2,
+   "share_flagged": 0.3763440860215054,
+   "mae_diff": 0.1549904651592447
+  },
+  {
+   "sim": 0.6,
+   "min_sources": 3,
+   "share_flagged": 0.5598566308243728,
+   "mae_diff": 0.09527402118196227
+  },
+  {
+   "sim": 0.7,
+   "min_sources": 1,
+   "share_flagged": 0.40860215053763443,
+   "mae_diff": 0.22377968753113242
+  },
+  {
+   "sim": 0.7,
+   "min_sources": 2,
+   "share_flagged": 0.6688172043010753,
+   "mae_diff": 0.17850637726448676
+  },
+  {
+   "sim": 0.7,
+   "min_sources": 3,
+   "share_flagged": 0.8530465949820788,
+   "mae_diff": 0.1307920764294937
+  }
+ ],
+ "groups_with_most_flagged_rows": {
+  "7": {
+   "rows_flagged": 42,
+   "rows": 150,
+   "refs": [
+    "10.1021/ie4016232"
+   ]
+  },
+  "4": {
+   "rows_flagged": 28,
+   "rows": 80,
+   "refs": [
+    "10.1016/j.molliq.2018.01.037"
+   ]
+  },
+  "80": {
+   "rows_flagged": 18,
+   "rows": 66,
+   "refs": [
+    "10.1111/cbdd.12236"
+   ]
+  },
+  "1": {
+   "rows_flagged": 16,
+   "rows": 137,
+   "refs": [
+    "10.1002/9781118228920.ch3",
+    "10.1007/s11743-001-0184-2",
+    "10.1016/0021-9797(76)90178-8"
+   ]
+  },
+  "11": {
+   "rows_flagged": 9,
+   "rows": 50,
+   "refs": [
+    "10.1021/ci600462d"
+   ]
+  },
+  "22": {
+   "rows_flagged": 9,
+   "rows": 56,
+   "refs": [
+    "10.1002/9781119075691.ch43"
+   ]
+  },
+  "5": {
+   "rows_flagged": 8,
+   "rows": 67,
+   "refs": [
+    "10.1006/jcis.1996.4680"
+   ]
+  },
+  "94": {
+   "rows_flagged": 8,
+   "rows": 8,
+   "refs": [
+    "10.1007/s11743-005-346-2"
+   ]
+  },
+  "9": {
+   "rows_flagged": 7,
+   "rows": 9,
+   "refs": [
+    "10.1016/j.jfluchem.2003.08.007"
+   ]
+  },
+  "2": {
+   "rows_flagged": 6,
+   "rows": 111,
+   "refs": [
+    "10.1002/9781118228920"
+   ]
+  }
+ },
+ "inputs": {
+  "export": "public/pipeline/tab_cleaning_pcmc.json",
+  "export_sha256": "204ee17af8cffad94b29aae44f40c05715b14aa01255b011fd9c5cfd6e07b4f3",
+  "export_generated": "2026-12-10 01:17:34",
+  "export_trained": "2026-11-27 07:49:16",
+  "fingerprint_bits_checked_against_model_inputs": 496
+ },
+ "git": {
+  "commit": "a5edd646088e789d6588ec605480fa20c06e34d2",
+  "branch": "main",
+  "dirty": false
+ }
+}

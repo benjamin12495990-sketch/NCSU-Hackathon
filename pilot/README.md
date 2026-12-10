@@ -17,6 +17,19 @@ or outside the repository. `commit_predictions.mjs` refuses a predictions file t
    - the prediction and its 90% interval;
    - the simple rule's prediction (for example, the Fox equation);
    - `outside_training`: `yes` for samples outside the model's training data, declared now.
+
+     For surfactants (surface tension at the CMC or pCMC), use the rule adopted in DEC-040. A sample is outside when fewer than two
+     independent sources have measured a similar compound. Put `sample_code,smiles` in a private CSV and copy its `outside_training`
+     column across:
+     ```bash
+     python -m gpu.outside_training flag --family cleaning_tension --input pilot/private/<batch>/candidates.csv \
+       --out pilot/private/<batch>/outside_training.csv
+     ```
+     The command needs RDKit, which is not in the GPU environment, and it refuses to write anywhere git would commit.
+
+     Flagged surfactant predictions miss the nightly's 90% interval much more often: in cross-validation, surface tension covered 70%
+     of flagged rows against 94% of the rest. Decide each flagged sample's interval before sealing.
+
    Delete the EXAMPLE rows.
 3. **Seal and commit:**
    ```bash

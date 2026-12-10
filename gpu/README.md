@@ -766,6 +766,33 @@ python -m gpu.outside_training evaluate --family cleaning_pcmc --out gpu/outside
 python -m gpu.tests.test_outside_training
 ```
 
+#### Result (2026-12-10; DEC-040): adopted for both families
+
+The rule was committed in a5edd64 before either check ran; both result files record that commit with a clean working tree. The numbers are in `gpu/outside_training_cleaning_tension_2026-12-10.json` and
+`gpu/outside_training_cleaning_pcmc_2026-12-10.json`.
+
+| Family | Flagged | Trees MAE flagged | Unflagged | Difference (95% interval) | Nightly 90% interval holds: flagged / unflagged | Verdict |
+|---|---|---|---|---|---|---|
+| Surface tension (mN/m) | 15.6% (152 rows, 42 groups) | 8.24 | 4.22 | **+4.02 (+0.36 to +7.98)** | 70% / 94% | adopted |
+| pCMC | 14.3% (200 rows, 33 groups) | 0.690 | 0.499 | **+0.190 (+0.062 to +0.344)** | 82% / 91% | adopted |
+
+- **Same for every model.** The network and the blend show the same pattern (surface tension +4.01 for both; pCMC +0.22 and +0.20;
+  every interval above 0).
+- **pCMC is the stronger evidence.** Its errors were not examined before the rule was written. Both guesses (65% and 50%) came out
+  "adopted", and the share flagged was a little below the guessed 25%.
+- **Not just the paper behind the rule (post hoc; decides nothing).** Leave out the 70 rows of Pałkowski et al. (group 119) and surface
+  tension still separates: flagged 5.52 against unflagged 4.10, +1.42 (+0.17 to +3.21). pCMC without that paper's group:
+  +0.170 (+0.042 to +0.353).
+- **The grid (decides nothing).**
+  - Stricter similarity flags more rows but separates less: at 0.7 with 2 sources, 66% of surface-tension rows are flagged and the
+    difference is +1.89.
+  - Looser similarity flags fewer rows, with a bigger gap: at 0.4 with 2 sources, 6% flagged and +7.37.
+  - The fixed 0.5 with 2 sources sits between these.
+- **What it means for intervals.** The nightly's single 90% half-width covers flagged predictions badly, 70% for surface tension. The
+  90th percentile of a flagged surface-tension error is 20.0 mN/m, against 8.8 unflagged and the nightly's ±10.2. A flagged prediction
+  needs a wider interval than the page gives. A split (flagged/unflagged) interval would need its own pre-registered check before the
+  pilot uses it.
+
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
 Each atom's neighbour list is cut at 12. Until this fix, when several neighbours sat at the same distance as the 12th (equal to within rounding), the
