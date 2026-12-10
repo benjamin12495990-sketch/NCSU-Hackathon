@@ -1,0 +1,247 @@
+{
+ "about": "Pre-registered trial of the DEC-038 evolved settings on the nightly's folds (gpu/README.md, \"Evolved settings on the nightly's folds\"; gpu/trial_evolved_tension.py).",
+ "family": "cleaning_tension",
+ "scored": "2026-12-10T21:23:13+00:00",
+ "git_at_scoring": {
+  "commit": "b7b1b3c98c0de776788670683bc935052719267e",
+  "branch": "main",
+  "dirty": false
+ },
+ "rule": {
+  "primary": "MAE(evolved) - MAE(nightly network) on the 236 rows of the 50 TEST groups of DEC-038; whole 95% interval below 0 (paired group bootstrap, 2,000 resamples, seed 909), and the same difference on all 972 rows at most 0",
+  "recommended_model": "not decided by this trial"
+ },
+ "primary": {
+  "diff": -0.4240862804172707,
+  "ci95": [
+   -1.0229687267417926,
+   0.2770699146979267
+  ],
+  "share_groups_first_better": 0.5,
+  "verdict": "no clear difference"
+ },
+ "all_rows_guard": {
+  "diff": -0.38177572884954636,
+  "ci95": [
+   -0.9586718251440125,
+   0.10427932018918945
+  ],
+  "share_groups_first_better": 0.4842105263157895,
+  "verdict": "no clear difference"
+ },
+ "verdict": "no change",
+ "subsets": {
+  "test_groups": {
+   "rows": 236,
+   "groups": 50,
+   "mae": {
+    "evolved": 5.477269651786119,
+    "nightly network": 5.901355932203389,
+    "trees": 5.178389830508475,
+    "nightly blend": 5.43957627118644,
+    "blend with evolved": 5.104739260647032,
+    "training mean (per fold)": 5.3941476670515165
+   },
+   "lines": {
+    "evolved - nightly network": {
+     "diff": -0.4240862804172707,
+     "ci95": [
+      -1.0229687267417926,
+      0.2770699146979267
+     ],
+     "share_groups_first_better": 0.5,
+     "verdict": "no clear difference"
+    },
+    "evolved - trees": {
+     "diff": 0.29887982127764406,
+     "ci95": [
+      -0.3043002280078111,
+      1.0181890864373966
+     ],
+     "share_groups_first_better": 0.44,
+     "verdict": "no clear difference"
+    },
+    "blend with evolved - trees": {
+     "diff": -0.07365056986144297,
+     "ci95": [
+      -0.4341126042837991,
+      0.3396192214589337
+     ],
+     "share_groups_first_better": 0.5,
+     "verdict": "no clear difference"
+    },
+    "blend with evolved - nightly blend": {
+     "diff": -0.3348370105394095,
+     "ci95": [
+      -0.7404943576617495,
+      0.06502905004148828
+     ],
+     "share_groups_first_better": 0.52,
+     "verdict": "no clear difference"
+    }
+   }
+  },
+  "all_rows": {
+   "rows": 972,
+   "groups": 190,
+   "mae": {
+    "evolved": 4.837874476911772,
+    "nightly network": 5.219650205761317,
+    "trees": 4.843888888888889,
+    "nightly blend": 4.935740740740742,
+    "blend with evolved": 4.666308876816033,
+    "training mean (per fold)": 5.546816369422291
+   },
+   "lines": {
+    "evolved - nightly network": {
+     "diff": -0.38177572884954636,
+     "ci95": [
+      -0.9586718251440125,
+      0.10427932018918945
+     ],
+     "share_groups_first_better": 0.4842105263157895,
+     "verdict": "no clear difference"
+    },
+    "evolved - trees": {
+     "diff": -0.006014411977118617,
+     "ci95": [
+      -0.6599148971845062,
+      0.5270066459321353
+     ],
+     "share_groups_first_better": 0.45789473684210524,
+     "verdict": "no clear difference"
+    },
+    "blend with evolved - trees": {
+     "diff": -0.17758001207285617,
+     "ci95": [
+      -0.546092192482883,
+      0.11600707806295431
+     ],
+     "share_groups_first_better": 0.5,
+     "verdict": "no clear difference"
+    },
+    "blend with evolved - nightly blend": {
+     "diff": -0.26943186392470775,
+     "ci95": [
+      -0.608242212471356,
+      0.005887218417999765
+     ],
+     "share_groups_first_better": 0.48947368421052634,
+     "verdict": "no clear difference"
+    }
+   }
+  },
+  "search_groups": {
+   "rows": 736,
+   "groups": 140,
+   "mae": {
+    "evolved": 4.632851024098801,
+    "nightly network": 5.001059782608695,
+    "trees": 4.736630434782609,
+    "nightly blend": 4.774184782608696,
+    "blend with evolved": 4.525725221131093,
+    "training mean (per fold)": 5.595769920725964
+   }
+  }
+ },
+ "per_fold_mae": {
+  "evolved": [
+   5.981938871112956,
+   4.395974150253521,
+   4.41339573987319,
+   5.629483987595091,
+   3.764960233314084
+  ],
+  "nightly network": [
+   7.328,
+   4.303589743589744,
+   4.371288659793814,
+   5.741134020618558,
+   4.348092783505154
+  ],
+  "trees": [
+   7.276307692307694,
+   4.3481538461538465,
+   3.9735051546391746,
+   4.728298969072165,
+   3.8831958762886596
+  ]
+ },
+ "single_seed_mae": {
+  "all_rows": [
+   5.172729457211149,
+   5.151172877505064,
+   5.020483728347387,
+   5.3369694847360405,
+   5.150091323295837
+  ],
+  "test_groups": [
+   5.833272877209481,
+   5.392231719486712,
+   5.517058881691114,
+   5.847190487303806,
+   6.089356648727422
+  ]
+ },
+ "interval90_cross_conformal": {
+  "evolved": {
+   "half_width": 9.85372346169889,
+   "coverage": 0.9022633744855967
+  },
+  "nightly (export)": {
+   "network": {
+    "half_width": 11.3,
+    "coverage": 0.893
+   },
+   "trees": {
+    "half_width": 10.23,
+    "coverage": 0.9
+   },
+   "blend": {
+    "half_width": 10.33,
+    "coverage": 0.895
+   }
+  }
+ },
+ "run": {
+  "folder": "gpu/runs/trials/cleaning_tension/20261210T212028Z_evolved",
+  "device": "cpu",
+  "wall_seconds": 160.148858067,
+  "train_git": {
+   "commit": "b7b1b3c98c0de776788670683bc935052719267e",
+   "branch": "main",
+   "dirty": false
+  },
+  "config": {
+   "hidden": [
+    256,
+    128
+   ],
+   "epochs": 100,
+   "batch": 16,
+   "lr": 0.008,
+   "decay": 0.001,
+   "loss": "huber",
+   "inputClip": 3,
+   "clampOutput": false,
+   "logTarget": false,
+   "log1pAuto": false,
+   "features": "no_fingerprint"
+  },
+  "seeds": [
+   11,
+   112,
+   213,
+   314,
+   415
+  ],
+  "predictions_sha256": "b5b8cd6866980ca549b1ce65f85da6b07c231009addd7743223a1227bd3e41fb"
+ },
+ "inputs": {
+  "export": "public/pipeline/tab_cleaning_tension.json",
+  "export_trained": "2026-11-27 07:49:16",
+  "export_generated": "2026-12-10 01:17:34",
+  "export_sha256": "3b3a2c8cddba9ccf9c37bdcf4b0650369b5c62d383f3e0503b112caa9fe70a4a",
+  "data_sha256": "b7ef5acaae26ec74adcc63ff3f9af55ceec46aeacd6f10b902a4adab4842de12"
+ }
+}

@@ -899,6 +899,31 @@ python -m gpu.trial_evolved_tension run
 python -m gpu.trial_evolved_tension score --run gpu/runs/trials/cleaning_tension/<folder> --out gpu/trial_evolved_tension_2026-12-10.json
 ```
 
+**Result (DEC-043): no change.** Run on CPU in 160 s from commit b7b1b3c (clean tree), after the rule above was pushed. Full record:
+`gpu/trial_evolved_tension_2026-12-10.json`.
+
+| Line | Rows | MAE, mN/m | Difference (95% interval) | Verdict |
+| --- | --- | --- | --- | --- |
+| **Primary:** evolved vs nightly network | 50 TEST groups, 236 rows | 5.477 vs 5.901 | -0.424 (-1.023 to +0.277) | not clear: **no change** |
+| Guard: evolved vs nightly network | all 972 rows | 4.838 vs 5.220 | -0.382 (-0.959 to +0.104) | not clear |
+| Evolved vs trees | TEST groups | 5.477 vs 5.178 | +0.299 (-0.304 to +1.018) | not clear |
+| Evolved vs trees | all rows | 4.838 vs 4.844 | -0.006 (-0.660 to +0.527) | not clear |
+| Blend with evolved vs trees | TEST groups | 5.105 vs 5.178 | -0.074 (-0.434 to +0.340) | not clear |
+| Blend with evolved vs nightly blend | TEST groups | 5.105 vs 5.440 | -0.335 (-0.740 to +0.065) | not clear |
+| Blend with evolved vs nightly blend | all rows | 4.666 vs 4.936 | -0.269 (-0.608 to +0.006) | not clear |
+
+- **The guesses:** a pass was put at about 40%, and a TEST difference of about -0.5 (it was -0.42). The guess that the all-row line
+  would look clearly better was wrong: even with 726 of its rows used to choose the settings, its interval crosses 0.
+- **The evolved network's 90% interval:** ±9.85 mN/m with 90.2% coverage (cross-conformal), against ±11.3 and 89.3% for the nightly
+  network. Reported only.
+- **Seed noise is large:** single evolved networks score 5.39 to 6.09 on the TEST groups; the 5-seed average 5.48.
+- **Post hoc, deciding nothing.** On the 50 TEST groups the training mean of each fold scores 5.394. The nightly network (5.901) and
+  the evolved network (5.477) are no better than it; trees (5.178) and the blend with the evolved network (5.105) are only slightly
+  better. DEC-038 saw the same on these groups. Evolved minus trees on the TEST groups was -0.10 in DEC-038 and is +0.30 here: the
+  only change is which rows trained the models. So the order of these models moves with the fold split, and more settings search is
+  unlikely to help this family. The lever is data: more independent sources, especially for the series that dominate the hard fold
+  (DEC-039).
+
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
 Each atom's neighbour list is cut at 12. Until this fix, when several neighbours sat at the same distance as the 12th (equal to within rounding), the
