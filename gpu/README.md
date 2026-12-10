@@ -580,6 +580,49 @@ original rows in both runs, and the outcome under the rule (adopt unless the ble
 (`LAST_ONEOFF.txt`) and never counts as the main run. Recompute the result at any time with `python -m gpu.pipeline.ab --pipeline <folder>`.
 Adopting is then a reviewed commit (the default of `load_insulators`), never automatic.
 
+### Evolution on the weakest family (one-off, rule fixed 2026-12-10, before the full run)
+
+The weakest family is `cleaning_tension` (air-water surface tension at the CMC, SURFPRO). In the 2026-12-09 nightly
+(`public/pipeline/index.json`) its models add least over predicting the training mean: trees 4.84, network 5.22, blend 4.94, mean
+5.55 mN/m (13% better than the mean; every other task is 26% or more). It is also the only task where trees are clearly better than
+the network (+0.38 mN/m, 95% interval +0.15 to +0.60). Its network settings were never tuned ("no agent choice yet").
+
+`gpu/evolve_tabular.py` runs generations of networks on it. Each individual is one setting of eight traits: layers, learning rate,
+weight decay, loss, epochs, batch, input clip and the feature set (all 670 inputs; without the 481 fingerprint counts; also without
+the fragment counts). The best two so far survive as parents, and each child changes two of their traits. The script's docstring has
+the full rule. In short:
+
+- **TEST:** 25% of the measurement-reference groups, chosen by hash (236 rows in 50 groups). TEST chooses nothing until the search is
+  frozen in `search_done.json`.
+- **Fitness:** grouped 5-fold CV on the other 736 rows, 2 seeds per fold.
+- **Search:** generation 0 is the current settings plus 11 random individuals, followed by 4 generations of 8 children.
+- **Control:** a random search of the same size (44 individuals; DEC-007).
+- **Finalists:** the evolution winner, the random-search winner and the current settings are retrained on 5 fresh seeds and scored once
+  on TEST. They are compared with the strongest tree model, which is also chosen by the search CV.
+- **Primary line:** evolved network against trees. It counts as better only if the whole 95% interval of the TEST MAE difference is
+  below 0 (2,000 resamples of whole groups).
+- **Secondary lines:** evolved against the current settings; evolved against the random-search winner; the blend against trees.
+- **Recipes:** nothing changes `gpu/recipes.json` automatically.
+
+```bash
+python -m gpu.evolve_tabular --family cleaning_tension --quick   # smoke test, under a minute, its own folder
+python -m gpu.evolve_tabular --family cleaning_tension           # the run: CPU, 4 worker processes; rerun the same command to resume
+```
+
+Guesses written before the run (no data behind them):
+- evolved clearly better than trees: about 10%;
+- evolved clearly better than the current settings: about 30%;
+- evolved clearly better than the random-search winner: about 10%;
+- blend clearly better than trees: about 15%.
+
+The smoke run's intervals (2 seeds, 3 epochs, numbers that decide nothing) were about ±0.3 to ±0.4 mN/m wide. A difference smaller than
+that will read "not distinguishable".
+
+**Found while building it (not fixed here):** `gpu.train_tabular.Prep` with `log1pAuto` takes log1p of a column whose training values are
+all ≥ 0. A validation or test value below −1 in that column becomes NaN, and so does that row's prediction. On `cleaning_tension`, 14
+descriptor columns have values below −1. Both smoke individuals with `log1pAuto` gave 6 NaN predictions, so the trait is fixed to
+`False` in this search. The chemistry family uses `log1pAuto`; whether its rows ever hit this has not been checked.
+
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
 Each atom's neighbour list is cut at 12. Until this fix, when several neighbours sat at the same distance as the 12th (equal to within rounding), the
