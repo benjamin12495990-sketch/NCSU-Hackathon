@@ -8,6 +8,7 @@ out of the repository).
   python -m gpu.pipeline.publish --pipeline gpu/runs/pipeline/<folder>     # by hand, for a night that ran before this existed
 """
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -64,9 +65,17 @@ def _changed(repo, paths):
     return [line[3:].strip().strip('"') for line in out.splitlines() if line.strip()]
 
 
+def _planned(pipe):
+    """The tasks the night planned to train or grow (plan.json nightly.retrain), or None when that cannot be read."""
+    try:
+        return list(json.loads((Path(pipe) / 'plan.json').read_text())['nightly']['retrain'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def publish(pipe, repo=REPO, export=None, push=False, log=print, env=None):
-    """Export, copy the report, commit. Returns a short word for what happened: 'committed', 'pushed', 'nothing to commit', 'refused'
-    or 'failed'. `export` is a callable that writes public/pipeline/ (the default runs gpu/export_site.py on the registry beside `pipe`)."""
+    """Export, copy the report, commit. Returns a short word for what happened: 'committed', 'pushed', 'nothing to commit',
+    'nothing new' (nothing planned and no site file changed: no commit at all), 'refused' or 'failed'. `export` is a callable that writes public/pipeline/ (the default runs gpu/export_site.py on the registry beside `pipe`)."""
     pipe, repo = Path(pipe), Path(repo)
     report = pipe / 'REPORT.md'
     if not report.exists():
@@ -88,6 +97,13 @@ def publish(pipe, repo=REPO, export=None, push=False, log=print, env=None):
     except Exception as e:  # noqa: BLE001 - the night's results are safe in its folder either way
         log(f'publish: the site export failed ({e!r}); nothing committed')
         return 'failed'
+    # A night that planned nothing and changed no site file commits nothing: from 2026-12-06 to 12-10 every such night committed 19
+    # files whose only change was the export time (gpu/export_site.py write() now leaves those files alone). A night that planned a
+    # retrain still commits its report even when the retrain failed, so a failure is seen. The report stays in the night's folder.
+    site_changed = _changed(repo, [SITE])
+    if site_changed == [] and _planned(pipe) == []:
+        log(f'publish: nothing was planned tonight and no site file changed; nothing committed (the report stays in {pipe.name})')
+        return 'nothing new'
     dest = repo / RESULTS / f'{pipe.name}_REPORT.md'
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(report, dest)
@@ -142,7 +158,7 @@ def main(argv=None):
     if not pipe.is_absolute():
         pipe = (REPO / pipe) if (REPO / pipe).exists() else (RUNS / 'pipeline' / pipe)
     result = publish(pipe, push=a.push)
-    return 0 if result in ('committed', 'pushed', 'nothing to commit') else 1
+    return 0 if result in ('committed', 'pushed', 'nothing to commit', 'nothing new') else 1
 
 
 if __name__ == '__main__':

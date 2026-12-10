@@ -47,11 +47,8 @@ it never trained on (R² 0.91). Data: **306** lab-tested mixes, Yeh (1998), UCI.
 
 **Do:** click the three bars at the top left. Point at the list. Press **Escape**.
 
-> This is a menu of simulations. Eight families of materials. Four are live: concrete, alloys,
-> insulators and polymers. Three are marked Trained offline: we trained and scored models for them
-> away from this page, but nothing for them runs here. General chemistry is marked Planned. I'll
-> show you what that looks like at the end. We'd rather show four things that work than eight that
-> don't.
+> This is a menu of simulations: nine families of materials, all live, and an overview of every model
+> the nightly pipeline trains. Concrete is the one with a lab user in mind; it is what I'll show.
 
 ### Beat 3: design a mix (1:00 to 2:15)
 

@@ -1,10 +1,7 @@
 # Scope: a general engine for proposing physical formulations
 
-> **Status: four families are live: concrete, alloys (hardness), insulators (dielectric constant) and
-> polymers (glass transition).** General chemistry (solubility) has a model trained and checked
-> offline; its scripts, results and source data are in `domains/chemistry/`, but it is not on the site.
-> Cleaning (SURFPRO), corrosion (NIST CORR-DATA) and solid electrolytes (OBELiX) now have source data;
-> see `domains/README.md` for each family's status. The remaining domains are plans.
+> **Status: all nine families in the menu are live** (the list, written from `src/lib/domains.js`, is in the README under "The
+> page"). The other domain folders in `domains/` hold a README only; they are plans.
 
 ## The grand challenge
 

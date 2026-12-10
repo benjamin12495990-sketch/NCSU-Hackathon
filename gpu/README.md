@@ -555,6 +555,9 @@ Since DEC-026 every crystal of those crystals' chemical systems is left out too 
 `public/pipeline/` and `docs/results/<folder>_REPORT.md`, and nothing else. In the morning, `git push origin main` publishes them.
 Register the task with `.\gpu\schedule_nightly.ps1 -PushResults` to have it push as well. It never commits a file that contains this
 computer's home folder or user name. By hand, for a night that ran before this existed: `python -m gpu.pipeline.publish --pipeline <folder>`.
+**A night with nothing to say commits nothing (DEC-045).** The export leaves a site file as it is when only its `generated` time
+would change, and a night that planned nothing (no retrain, no growth) and changed no site file makes no commit; its report stays in
+its folder. A night that planned a retrain commits its report even when the retrain failed, so a failure is seen on GitHub.
 
 **Sleep, and the scheduled start.** The task can wake a sleeping laptop; keep the laptop plugged in with the lid open and set
 Settings > System > Power > "When plugged in, put my device to sleep after: Never". On 2026-11-27 and 2026-11-28 the 01:17 scheduled run

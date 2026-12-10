@@ -337,11 +337,28 @@ def surfactant_table(seed=0):
             'surfactants': out}
 
 
+def same_but_time(old, new):
+    """True when two exported objects differ at most in their top-level 'generated' time."""
+    return isinstance(old, dict) and isinstance(new, dict) and 'generated' in old and 'generated' in new \
+        and {**old, 'generated': None} == {**new, 'generated': None}
+
+
 def write(path, obj):
+    """Writes one export file. A file whose content would change only in its 'generated' time is left as it is, so a night that changed
+    nothing writes nothing and the nightly has nothing to commit (gpu/pipeline/publish.py). Its 'generated' then says when its content
+    was last exported. Returns whether the file was written."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(obj, separators=(',', ':'), ensure_ascii=False)
+    if path.exists():
+        try:
+            if same_but_time(json.loads(path.read_text(encoding='utf-8')), json.loads(text)):
+                return False
+        except (OSError, ValueError):
+            pass   # unreadable or not JSON: write it
     tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(obj, separators=(',', ':'), ensure_ascii=False), encoding='utf-8')
+    tmp.write_text(text, encoding='utf-8')
     tmp.replace(path)
+    return True
 
 
 def write_browser_models(out, generated, index):

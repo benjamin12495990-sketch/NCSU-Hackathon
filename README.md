@@ -10,18 +10,25 @@ embodied CO2. Built from scratch at TRIANGULATE, an AI hackathon at NC State.
 
 ## The page
 
-The page is titled **Formulation Designer**. The three-bar button at the top left opens a menu of
-eight simulations (families of materials). **Four are live: concrete, alloys (hardness), insulators
-(dielectric constant) and polymers (glass transition).** Each trained family has its own page with a
-"Train the network" button (see "The trained families" below). Corrosive solutions, cleaning
-products and crystals (DFT-calculated) are marked "Trained offline": models for them were trained and scored in the
-GPU pipeline, and their card shows those numbers (from `public/model/<id>/pipeline.json`, taken from
-`docs/results/20261122T014943Z_overnight_REPORT_20261126T2001.md`), says that nothing on the page is generated from them,
-and lists what a design page would predict, vary and rank by; crystals have no plan in `docs/SCOPE.md` yet. General
-chemistry is marked "Planned": choosing it shows what it would predict, vary and rank by. General chemistry (water solubility)
-has a model that was trained and checked offline; its scripts, results and source data (AqSolDB) are in
-`domains/chemistry/`, but it is not on the site. Its card says so and shows
-its verified numbers. The switch at the
+The page is titled **Formulation Designer**. The three-bar button at the top left opens the menu. The list below is written
+from `src/lib/domains.js` by `node scripts/readme_live_list.mjs --write`, and `npm test` fails when the two disagree.
+
+<!-- live-list:start (written by scripts/readme_live_list.mjs from src/lib/domains.js; do not edit by hand) -->
+The menu has 9 simulations (families of materials), 9 of them live, plus 1 overview page.
+
+- **All simulations: nightly results** (overview): Every task the nightly pipeline trains, with its current accuracy: nothing is generated here.
+- **Concrete**: Proposes new concrete mixes for a strength you choose, ranked by embodied CO₂. Live: its own page; the designer runs gradient-boosted trees in your browser.
+- **Polymers (glass transition)**: Trains a small model in your browser on measured glass-transition data, then proposes new copolymer pairs and ratios for a Tg you choose. Live: trains a small network in your browser (`FamilyPage.jsx`, files in `public/model/polymers/`).
+- **Corrosive solutions**: Predicts the corrosion rate of materials in a solution you describe, and ranks them against the limit you accept. Live: models trained in the GPU pipeline, read from `public/pipeline/`.
+- **Cleaning products (surfactants)**: Filters measured surfactants by their critical micelle concentration and surface tension; predictions are marked. Live: models trained in the GPU pipeline, read from `public/pipeline/`.
+- **Crystals (DFT-calculated)**: Screens existing DFT-calculated crystals by modulus, formation energy and band gap. Live: models trained in the GPU pipeline, read from `public/pipeline/`.
+- **Insulators (dielectric constant)**: Trains a small model in your browser on DFT-calculated dielectric constants, then proposes new compounds by swapping one element of a known crystal. Live: trains a small network in your browser (`FamilyPage.jsx`, files in `public/model/insulators/`).
+- **Alloys (hardness)**: Trains a network in your browser, then proposes new alloy compositions for a hardness you choose. Live: trains a small network in your browser (`FamilyPage.jsx`, files in `public/model/materials/`).
+- **Solid electrolytes (Li-ion conductivity)**: Proposes new lithium solid-electrolyte compositions for a conductivity you choose, with the nearest measured ones. Live: models trained in the GPU pipeline, read from `public/pipeline/`.
+- **General chemistry (water solubility)**: Screens existing compounds by water solubility and lets you inspect the picks that missed the measured target. Live: a model trained and checked offline (`domains/chemistry/`).
+<!-- live-list:end -->
+
+The switch at the
 top right turns dark mode on and off; it starts from the system setting and remembers the choice.
 The page follows the visual rules in [`taste.md`](taste.md).
 
@@ -304,6 +311,13 @@ About the same. We tried to make it better and report what we found, not what we
 - Per-split numbers are in `research/nn_vs_trees.json`; the scripts are in `scripts/experiments/`
   (`make_splits.mjs`, `networks_on_splits.mjs`, `network_cross_validation.mjs`). The ensemble
   takes about 15 seconds to train in a browser, so the page trains the single network.
+- **Why the nightly report shows 12.06 MPa for concrete, not 3.29.** It is a different question. The page's 3.29 MPa is the
+  designer's trees on held-out mixes, with results of every curing age in training. The nightly's concrete task ("Concrete strength
+  (14-28 d from 1-7 d)" on the dashboard; `gpu/data.py` `load_concrete`) trains on results at 1 to 7 days only and predicts
+  14- to 28-day strength, a forecast beyond the ages it saw. There the trees score 12.06 MPa, the network average 6.25 and the
+  blend 8.14 (the 2026-12-10 export), probably because trees cannot predict beyond the strengths in their training rows. The task is
+  marked exploratory (its rows informed earlier decisions), its recipe still names the trees (`gpu/recipes.json`, decided on
+  2026-11-22 when single networks were unstable), and no page uses it.
 
 ### Giving it the textbook laws (the switch under the button)
 
@@ -468,9 +482,9 @@ pre-registered champion lost to a straight-line fit on log(age) (RMSE 11.50 agai
 | `public/model/nn_data.json` | The training and held-out rows the network uses, the same split as the trees. |
 | `train/export_nn_data.py` | Writes `nn_data.json` from the same loading, features and split as `train/train.py`. |
 | `src/lib/formula.js` | Estimates the paste's chemical formula per silicon atom from oxide analyses. |
-| `src/lib/domains.js` | The eight families of materials: which ones are live, trained offline (`trainedOffline`, `pipeline`) or planned. |
+| `src/lib/domains.js` | The menu: the nightly overview and the families of materials, with which are live (`live`), trained in the GPU pipeline (`pipeline`) or offline (`trainedOffline`); the README's list under "The page" is written from it. |
 | `src/components/Formula.jsx` | Shows the formula with subscripts. |
-| `src/components/Planned.jsx` | The card for the four families that are not live: "Planned, not built" for general chemistry, which also shows the verified numbers of its model trained offline (`public/model/chemistry/family.json`), and "Trained offline, not on this page" for the three families scored in the GPU pipeline, with their numbers from `public/model/<id>/pipeline.json`. |
+| `src/components/Planned.jsx` | The card for a family that is not live (none since every family went live; kept for new ones). As written for the four families that were not live: "Planned, not built" for general chemistry, which also shows the verified numbers of its model trained offline (`public/model/chemistry/family.json`), and "Trained offline, not on this page" for the three families scored in the GPU pipeline, with their numbers from `public/model/<id>/pipeline.json`. |
 | `public/model/oxides.json` | Oxide analyses of cement, slag and fly ash, with an evidence label each. |
 | `src/lib/loadModel.js` | Downloads the JSON files when the page opens. |
 | `public/model/exposure.json` | ACI 318 exposure limits used by the sliders, with an evidence label per class. |

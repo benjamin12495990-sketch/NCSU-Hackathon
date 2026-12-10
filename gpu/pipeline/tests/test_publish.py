@@ -103,3 +103,41 @@ def test_no_report_no_commit(tmp_path):
     remote, work, pipe = setup(tmp_path)
     (pipe / 'REPORT.md').unlink()
     assert publish(pipe, repo=work, export=exporter(work), env=FAKE_ENV, log=lambda m: None) == 'failed'
+
+
+def _plan(pipe, retrain):
+    (pipe / 'plan.json').write_text(json.dumps({'nightly': {'retrain': retrain}}))
+
+
+def test_a_night_that_planned_nothing_and_changed_nothing_commits_nothing(tmp_path):
+    remote, work, pipe = setup(tmp_path)
+    _plan(pipe, [])
+    head = git(work, 'rev-parse', 'HEAD')
+    logs = []
+    assert publish(pipe, repo=work, export=lambda: None, env=FAKE_ENV, log=logs.append) == 'nothing new'
+    assert git(work, 'rev-parse', 'HEAD') == head and git(work, 'status', '--porcelain') == ''   # no report copied either
+    assert any('nothing committed' in m for m in logs)
+
+
+def test_a_planned_retrain_that_failed_still_commits_its_report(tmp_path):
+    remote, work, pipe = setup(tmp_path)
+    _plan(pipe, ['tab:alloys'])
+    assert publish(pipe, repo=work, export=lambda: None, env=FAKE_ENV, log=lambda m: None) == 'committed'
+    assert git(work, 'show', '--name-only', '--format=', 'HEAD').splitlines() == ['docs/results/20261202T061700Z_nightly_REPORT.md']
+
+
+def test_a_changed_site_file_is_committed_even_when_nothing_was_planned(tmp_path):
+    remote, work, pipe = setup(tmp_path)
+    _plan(pipe, [])
+    assert publish(pipe, repo=work, export=exporter(work), env=FAKE_ENV, log=lambda m: None) == 'committed'
+
+
+def test_the_export_leaves_a_file_alone_when_only_its_time_would_change(tmp_path):
+    from gpu.export_site import write
+    f = tmp_path / 'tab_x.json'
+    assert write(f, {'generated': '2026-12-08 01:17:35', 'mae': 1.5, 'rows': [1, 2]})
+    before = f.read_text()
+    assert not write(f, {'generated': '2026-12-09 01:47:47', 'mae': 1.5, 'rows': [1, 2]})     # only the time differs: not written
+    assert f.read_text() == before
+    assert write(f, {'generated': '2026-12-10 01:17:34', 'mae': 1.4, 'rows': [1, 2]})        # content changed: written, new time
+    assert json.loads(f.read_text())['generated'] == '2026-12-10 01:17:34'
