@@ -793,6 +793,45 @@ The rule was committed in a5edd64 before either check ran; both result files rec
   needs a wider interval than the page gives. A split (flagged/unflagged) interval would need its own pre-registered check before the
   pilot uses it.
 
+### Split 90% interval for the surfactant families (v1, fixed 2026-12-10 before evaluating it)
+
+`gpu/split_interval.py` gives each SURFPRO prediction one of two half-widths:
+- one fitted on the flagged rows of the DEC-040 rule;
+- one fitted on the unflagged rows.
+
+Each is the nightly's split-conformal quantile (`gpu.pipeline.analyze._q`) of the absolute out-of-fold residuals. A stratum with fewer
+than 30 calibration rows falls back to the single width.
+
+**Check, fixed before running it.**
+- **Method:** the nightly's own cross-conformal over its five reference-group folds, with two strata. Each fold's widths come only from
+  the other folds' residuals.
+- **Plumbing check (result-blind):** the unsplit version reproduces the nightly's published intervals exactly. Surface tension:
+  10.23 mN/m, 90.0%. pCMC: 1.242, 89.9%.
+- **Primary model:** trees.
+
+**Adopted for a family only if all three hold:**
+1. flagged coverage ≥ 0.85;
+2. unflagged coverage ≥ 0.85;
+3. neither stratum is clearly below 90%: the upper end of each stratum's 95% coverage interval (2,000 resamples of whole groups) is
+   ≥ 0.90.
+
+"Better than the single interval on flagged rows" is reported, not tested, because a wider interval can only hold more of them.
+
+Reported but deciding nothing:
+- the network and the blend;
+- the widths fitted on all rows, which a pilot batch would use;
+- the chance that a 10-sample batch of flagged compounds fails the pilot's coverage gate.
+
+Guesses before the run: surface tension adopted about 55%, pCMC about 65%. The likeliest failure is criterion 1 for surface tension.
+Flagged errors are concentrated in a few sources (one paper holds 34 of the 152 flagged rows). When the fold holding that paper is
+tested, the other folds' flagged rows may not hold errors that large, so the flagged width can come out too narrow.
+
+```bash
+python -m gpu.split_interval --family cleaning_tension --out gpu/split_interval_cleaning_tension_2026-12-10.json
+python -m gpu.split_interval --family cleaning_pcmc --out gpu/split_interval_cleaning_pcmc_2026-12-10.json
+python -m gpu.tests.test_split_interval
+```
+
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
 Each atom's neighbour list is cut at 12. Until this fix, when several neighbours sat at the same distance as the 12th (equal to within rounding), the
