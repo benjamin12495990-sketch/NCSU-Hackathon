@@ -532,8 +532,22 @@ the 2026-11-26 report (the three newest table families took 53-96 minutes each, 
 The nightly stops starting jobs after 8 hours; a task that did not finish is not recorded as done and is retrained the next night (or
 continue it with `.\gpu\run_overnight.ps1 -Resume -Nightly`). **A night with nothing new still improves the crystal ensembles** (DEC-023): each crystal
 property whose key did not change gets 2 new network seeds, added to the seeds it already has (carried from the registry's folder, with its
-tree baseline), until it holds 10; that is about 2.7 GPU hours on an unchanged night. Table families with an unchanged key are not retrained:
-their sweep is deterministic, so a retrain would repeat the same numbers (the 2026-11-27 night reproduced the 2026-11-26 table results exactly).
+tree baseline), until it holds 10; that is about 2.7 GPU hours on an unchanged night. Table families with an unchanged key are not retrained
+(their sweep is deterministic, so a retrain would repeat the same numbers: the 2026-11-27 night reproduced the 2026-11-26 table results exactly).
+**They grow instead (DEC-044).** One night adds 5 new network seeds of the same sweep (every setting of the grid, the same grouped folds),
+seeds 516, 617, 718, 819 and 920, which continue the trainer's own sequence 11 + 101 i, in a job `tabgrow_<family>_s516`; the family's
+sweep and baselines are carried in beside it, and it then holds 10 seeds. The analysis, report, intervals and site export pool the seeds
+(`gpu/pipeline/analyze.py` `tab_sweep`, which refuses to pool runs that differ in data, settings or prediction sets, or that repeat a
+seed), and the registry takes the family only when every seed is there. Five at a time, not two: the trainer trains every seed of a
+setting together in one batched bank on the GPU, so two seeds would likely cost nearly as much GPU time as five, and five cost one standard
+sweep (measured). A night spends about 180 estimated GPU minutes at most on table growth (`TAB_GROW_MINUTES` in `gpu/pipeline/nightly.py`):
+the families whose recommended model uses the network go first (polymers, insulators, chemistry), then the cheapest. With the measured
+sweep times the first unchanged night grows eight families (about 171 GPU minutes) and the next one surface pCMC (about 96). What changes:
+the network-average and blend numbers and intervals in the report, the registry and `public/pipeline/`, and so the recommended model of the
+three blend families. The trees, the six trees-recommended families' recommended numbers and the site's in-browser predictors (gradient-boosted
+trees built by `gpu/export_site.py`) do not change. A data or recommendation change retrains the family with 5 seeds; it grows again on a later
+night. In a CPU check, seeds trained by a later run are bit-identical to the same seeds trained in one run (`gpu/pipeline/tests/test_nightly_tab_grow.py`);
+on the GPU the batch shapes are the same as the sweep's, and a seed is in any case a draw from the same training procedure.
 The TBmBJ task leaves out the 53 crystals of the JARVIS-Leaderboard measured band-gap benchmark that have a TBmBJ value
 (`gpu/structure/bandgap_benchmark_holdout.json`), so its models can later be scored against measured gaps on crystals they never saw.
 Since DEC-026 every crystal of those crystals' chemical systems is left out too (455 more), so no polymorph or near-copy stays in training.

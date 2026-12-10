@@ -87,28 +87,83 @@ def fairness(y, grp, net_ens, singles, trees, trees_top=None):
     return out
 
 
+def tab_runs(pipe, family):
+    """The finished network runs of a table family in a pipeline folder, the main sweep first: [(job name, result.json path)]. The main
+    sweep is job tab_<family>; seeds a nightly added later are jobs tabgrow_<family>_s<first seed> (DEC-044). A run counts when its
+    result.json and predictions.npz are both there; a job holding more than one run gives its newest, as _first does."""
+    out = []
+    jobs = Path(pipe) / 'jobs'
+    for job in [jobs / f'tab_{family}'] + sorted(jobs.glob(f'tabgrow_{family}_s[0-9]*')):
+        hits = [r for r in sorted(job.glob('*/*/result.json')) if (r.parent / 'predictions.npz').exists()]
+        if hits:
+            out.append((job.name, hits[-1]))
+    return out
+
+
+def tab_sweep(pipe, family):
+    """A table family's network predictions with every seed the folder holds: the main sweep pooled with the seeds added later
+    (DEC-044). Returns None when the main sweep did not finish, else {'result': the main sweep's result.json, 'P': {npz key: array
+    [settings, seeds, rows]}, 'seeds': [the seed of each slice along axis 1, ascending], 'runs': [job names], 'wall_seconds': [per run]}.
+    Runs are pooled only when they are the same experiment: the same data hash, the same settings in the same order, the same
+    prediction sets with the same rows, and no seed twice. Anything else raises ValueError: a family's numbers never mix seeds trained
+    on different data or settings. Each seed's network has its own random generator (gpu/bank.py), so seeds trained in different runs
+    are draws from the same training procedure; on the CPU they are bit-identical to the same seeds trained in one run."""
+    from gpu.train_tabular import normalized_config
+    runs = tab_runs(pipe, family)
+    if not runs or runs[0][0] != f'tab_{family}':
+        return None
+    parts = []
+    for job, r in runs:
+        res = json.loads(r.read_text())
+        with np.load(r.parent / 'predictions.npz') as z:
+            P = {k: z[k] for k in z.files}
+        parts.append((job, res, P))
+    job0, res0, P0 = parts[0]
+    cfg0, keys0 = [normalized_config(c) for c in res0['configs']], sorted(P0)
+    seeds, walls = [], []
+    for job, res, P in parts:
+        s = [int(x) for x in res['seeds']]
+        if res['data']['data_sha256'] != res0['data']['data_sha256']:
+            raise ValueError(f'{family}: {job} was trained on other data than {job0}; its seeds are not pooled')
+        if [normalized_config(c) for c in res['configs']] != cfg0:
+            raise ValueError(f'{family}: {job} was trained with other network settings than {job0}; its seeds are not pooled')
+        if sorted(P) != keys0:
+            raise ValueError(f'{family}: {job} holds other prediction sets ({sorted(P)}) than {job0} ({keys0})')
+        for k in keys0:
+            if P[k].ndim != 3 or P[k].shape[1] != len(s) or P[k].shape[0] != P0[k].shape[0] or P[k].shape[2] != P0[k].shape[2]:
+                raise ValueError(f'{family}: {job} {k} has shape {P[k].shape}, which does not fit {job0} {P0[k].shape} with {len(s)} seeds')
+        if set(s) & set(seeds) or len(set(s)) != len(s):
+            raise ValueError(f'{family}: seed(s) {sorted(set(s) & set(seeds)) or s} occur twice across the runs; nothing is pooled')
+        seeds += s
+        walls.append(res.get('wall_seconds'))
+    order = np.argsort(seeds, kind='stable')
+    pooled = {k: np.concatenate([P[k] for _, _, P in parts], axis=1)[:, order] for k in keys0}
+    return {'result': res0, 'P': pooled, 'seeds': [seeds[i] for i in order], 'runs': [j for j, _, _ in parts], 'wall_seconds': walls}
+
+
 def _cfg_text(c):
     return f'hidden {c["hidden"]}, {c["epochs"]} epochs, lr {c["lr"]:g}, decay {c["decay"]:g}, {c["loss"]} loss'
 
 
 def analyze_tabular(pipe, family):
     from gpu.data import load
-    sweep = _first(pipe, f'tab_{family}', '*/*/result.json')
+    sw = tab_sweep(pipe, family)
     base = _first(pipe, f'base_{family}', 'baselines.json')
-    if sweep is None or base is None:
-        return {'family': family, 'status': 'missing', 'reason': ('the network sweep' if sweep is None else 'the baselines') + ' did not finish'}
+    if sw is None or base is None:
+        return {'family': family, 'status': 'missing', 'reason': ('the network sweep' if sw is None else 'the baselines') + ' did not finish'}
     ds = load(family)
-    res = json.loads(sweep.read_text())
+    res = sw['result']
     bj = json.loads(base.read_text())
     if res['data']['data_sha256'] != ds.data_sha256 or bj['data_sha256'] != ds.data_sha256:
         return {'family': family, 'status': 'error', 'reason': 'the sweep, the baselines and the current data files disagree (data hashes differ)'}
-    P = np.load(sweep.parent / 'predictions.npz')
+    P = sw['P']
     B = np.load(base.with_name('baselines_predictions.npz'))
     names, groups_of = bj['model_names'], bj['groups']
     cfgs = res['configs']
     out = {'family': family, 'status': 'ok', 'target': ds.target, 'rows': int(len(ds.y)), 'groups': int(len(set(map(str, ds.groups)))),
-           'n_network_settings': len(cfgs), 'n_seeds': int(P[[k for k in P.files if k.startswith(('cv_', 'fixed_'))][0]].shape[1]),
-           'sweep_seconds': res.get('wall_seconds'), 'baseline_seconds': bj.get('wall_seconds'), 'device': res.get('device')}
+           'n_network_settings': len(cfgs), 'n_seeds': len(sw['seeds']), 'seeds': sw['seeds'], 'network_runs': sw['runs'],
+           'sweep_seconds': res.get('wall_seconds'), 'grow_seconds': sum(w or 0 for w in sw['wall_seconds'][1:]) if len(sw['runs']) > 1 else None,
+           'baseline_seconds': bj.get('wall_seconds'), 'device': res.get('device')}
     gi = lambda g: [i for i, n in enumerate(names) if groups_of[n] == g]  # noqa: E731
     if bj['mode'] == 'cv':
         y, folds, grp = ds.y, ds.folds, np.array([str(g) for g in ds.groups], dtype=object)
@@ -552,10 +607,9 @@ def analyze_intervals(pipe, plan, res):
             continue
         fam = t['family']
         try:
-            sweep = _first(pipe, f'tab_{fam}', '*/*/result.json')
             base = _first(pipe, f'base_{fam}', 'baselines.json')
             ds = load(fam)
-            P = np.load(sweep.parent / 'predictions.npz')
+            P = tab_sweep(pipe, fam)['P']   # every seed the folder holds, as analyze_tabular pools them (DEC-044)
             B = np.load(base.with_name('baselines_predictions.npz'))
             bj = json.loads(base.read_text())
             names, groups_of = bj['model_names'], bj['groups']
@@ -617,7 +671,9 @@ def analyze_intervals(pipe, plan, res):
 
 def analyze_all(pipe, plan):
     order = [j['target'] for j in plan['jobs'] if j.get('target')]
-    fams = [j['family'] for j in plan['jobs'] if j['id'].startswith('tab_')]
+    # a family is analysed when tonight trains its sweep (tab_) or adds seeds to it (tabgrow_, with the sweep carried in: DEC-044)
+    fams = list(dict.fromkeys([j['family'] for j in plan['jobs'] if j['id'].startswith(('tab_', 'tabgrow_'))]
+                              + [c['family'] for c in plan.get('carry', []) if c.get('family')]))
     res = {'tabular': [], 'structure': []}
     for f in fams:
         try:
@@ -629,7 +685,7 @@ def analyze_all(pipe, plan):
         pat = SPLIT_SPECS[split][0]
         targets = {j['target'] for j in plan['jobs'] if j.get('target') and fnmatch.fnmatch(j['id'], pat.format(t=j['target']))}
         if split == 'system':   # a property re-registered with no new seeds (DEC-028) has no jobs tonight, only carried runs
-            targets |= {c['target'] for c in plan.get('carry', [])}
+            targets |= {c['target'] for c in plan.get('carry', []) if not c.get('family')}   # table-family carries name a family
         targets = sorted(targets, key=lambda t: (order.index(t) if t in order else len(order), t))
         res[key] = []
         for t in targets:

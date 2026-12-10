@@ -63,6 +63,13 @@ def feature_mask(names, choice):
     raise ValueError(f'features must be one of {FEATURE_SETS}, got {choice!r}')
 
 
+def normalized_config(c):
+    """A setting as a result.json records it, with any option added to BASE since that run filled in by its default (each new option's
+    default reproduces the old behaviour, e.g. features='all'), so runs written by different versions of this trainer compare field by
+    field. Used before pooling seeds from different runs (gpu/pipeline/analyze.py tab_sweep)."""
+    return {**BASE, **c, 'hidden': [int(h) for h in c['hidden']]}
+
+
 def metrics(p, y):
     p, y = np.asarray(p, float), np.asarray(y, float)
     e = p - y

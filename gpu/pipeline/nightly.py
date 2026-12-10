@@ -21,7 +21,16 @@ A crystal property whose key did NOT change is not left idle (DEC-023): the nigh
 ensemble holds MAX_SEEDS. The seeds already trained are carried into tonight's folder from the registry's folder (only the files the
 analysis reads, plus the trained model; hard links where the disk allows), so the night's analysis, report and site export see the whole
 ensemble and every folder stays self-contained. The tree baseline is carried too: it is deterministic and would give the same numbers.
-Seeds are pooled only under an unchanged key: same data, same recipe, same code, same test split. The table families are not grown yet.
+Seeds are pooled only under an unchanged key: same data, same recipe, same code, same test split.
+
+A table family whose key did not change is grown the same way (DEC-044): one night adds TAB_GROW_SEEDS seeds of the very same sweep
+(every setting of the grid, each new seed trained on the same grouped folds) in a job tabgrow_<family>_s<first new seed>, until the
+family holds TAB_MAX_SEEDS. Its sweep, baselines and any earlier growth runs are carried in as above, and the analysis, report and
+export pool the seeds (gpu/pipeline/analyze.py tab_sweep, which refuses runs that differ in data or settings). The seeds are the
+trainer's own sequence 11 + 101 i, so seed i is the same network whichever night trains it. A night spends at most about
+TAB_GROW_MINUTES estimated GPU minutes on table growth; families whose recommended model uses the network (the blend) go first, then the
+cheapest. A family's recommendation is part of its key (TRAINING_FIELDS), so changing it in recipes.json retrains five seeds and the
+family grows again on a later night.
 """
 import glob
 import hashlib
@@ -44,7 +53,15 @@ NIGHTLY_EXTRA_TARGETS = ['mbj_bandgap']
 # the task key, so writing the growth settings there would retrain every property from scratch.
 GROW_SEEDS = 2
 MAX_SEEDS = 10
-CARRY_FILES = {'result.json', 'predictions.npz', 'run_config.json', 'split.json', 'best_model.pt', 'trees.json', 'trees_predictions.npz'}
+CARRY_FILES = {'result.json', 'predictions.npz', 'run_config.json', 'split.json', 'best_model.pt', 'trees.json', 'trees_predictions.npz',
+               'baselines.json', 'baselines_predictions.npz'}
+# Seed growth for unchanged table families (DEC-044), also kept out of recipes.json. Five at a time: the trainer trains every seed of
+# a setting together in one batched network bank on the GPU, so two new seeds would likely cost nearly as much GPU time as five, while
+# five cost one standard sweep (gpu/pipeline/plan.py TAB_EST_MIN, measured). TAB_GROW_SEEDS = 0 turns table growth off.
+TAB_GROW_SEEDS = 5
+TAB_MAX_SEEDS = 10
+TAB_GROW_MINUTES = 180
+TAB_SEED0, TAB_SEED_STEP = 11, 101   # gpu/train_tabular.py: the seeds of a run are --seed + 101 i, and the sweep uses --seed 11
 
 
 def load_recipes():
@@ -234,6 +251,60 @@ def expected_config(t, recipe, *, smoke, small_ram):
     return out
 
 
+def expected_tab_configs(f, smoke):
+    """The settings tonight's sweep or growth run of table family f trains, as its result.json will record them (train_tabular.build_plan
+    applied to the nightly's grid, gpu/pipeline/plan.py tabular_grid)."""
+    from gpu.pipeline.plan import tabular_grid
+    from gpu.train_tabular import BASE, FAMILY_DEFAULTS, normalized_config
+    return [normalized_config({**BASE, **FAMILY_DEFAULTS[f], **g}) for g in tabular_grid(f, 'smoke' if smoke else 'standard')]
+
+
+def tab_grow_plan(f, entry, *, expect_configs, expect_sha, cap=TAB_MAX_SEEDS, step=TAB_GROW_SEEDS):
+    """For a table family whose key did not change: ((carried seeds, new seeds, source folder, jobs to carry), None), or (None, reason)
+    when it cannot grow, or (None, None) when it is full. Every run in the source folder must hold the data and settings tonight's growth
+    run will use, and the seeds must be the trainer's sequence 11 + 101 i with none missing, so the pooled ensemble is exactly what
+    one run with that many seeds would have trained (up to the GPU's rounding)."""
+    from gpu.pipeline.analyze import tab_runs
+    from gpu.train_tabular import normalized_config
+    folder = Path(entry['folder']) if entry.get('folder') else None
+    if folder is None or not folder.is_dir():
+        return None, f'tab:{f} was not grown: its last folder ({folder.name if folder else "none"}) is not on this computer'
+    runs = tab_runs(folder, f)
+    if not runs or runs[0][0] != f'tab_{f}':
+        return None, f'tab:{f} was not grown: its network sweep did not finish in {folder.name}'
+    if not all((folder / 'jobs' / f'base_{f}' / n).exists() for n in ('baselines.json', 'baselines_predictions.npz')):
+        return None, f'tab:{f} was not grown: its baselines are missing in {folder.name}'
+    have = []
+    for job, r in runs:
+        try:
+            res = json.loads(r.read_text())
+        except (OSError, ValueError):
+            return None, f'tab:{f} was not grown: {job} in {folder.name} has no readable result.json'
+        if res.get('data', {}).get('data_sha256') != expect_sha:
+            return None, f'tab:{f} was not grown: {job} in {folder.name} was trained on other data than tonight\'s'
+        if [normalized_config(c) for c in res.get('configs', [])] != expect_configs:
+            return None, f'tab:{f} was not grown: {job} in {folder.name} was trained with other network settings than tonight\'s grid'
+        have += [int(sd) for sd in res.get('seeds', [])]
+    if sorted(have) != [TAB_SEED0 + TAB_SEED_STEP * i for i in range(len(have))]:
+        return None, f'tab:{f} was not grown: its seeds in {folder.name} ({sorted(have)}) are not the sequence 11 + 101 i'
+    if len(have) >= cap or step <= 0:
+        return None, None   # full (or growth turned off): nothing to say every night
+    n = len(have)
+    new = [TAB_SEED0 + TAB_SEED_STEP * i for i in range(n, n + min(step, cap - n))]
+    return (sorted(have), new, folder, [job for job, _ in runs] + [f'base_{f}']), None
+
+
+def tab_grow_job(f, new, *, device, smoke):
+    """The job that trains seeds `new` of family f's nightly sweep: the tab_<f> job of gpu/pipeline/plan.py with --seed and --members."""
+    from gpu.pipeline.plan import TAB_EST_MIN
+    mode = 'fixed' if f == 'concrete' else 'cv'
+    return {'id': f'tabgrow_{f}_s{new[0]}', 'queue': 'gpu', 'group': 'tabular', 'family': f,
+            'argv': ['-m', 'gpu.train_tabular', '--family', f, '--mode', mode, '--device', device, '--members', str(len(new)), '--seed', str(new[0]),
+                     '--grid', '{PIPE_DIR}/grids/' + f + '.json', '--runs-root', '{JOB_DIR}', '--tag', 'grow', '--checkpoint-every', '25'],
+            'expect': ['*/*/result.json', '*/*/predictions.npz'], 'resumable': True, 'resume_glob': '*/*/run_config.json',
+            'timeout_s': 5 * 3600, 'est_minutes': 1 if smoke else max(1, round(TAB_EST_MIN.get(f, 10) * len(new) / 5))}
+
+
 def build_nightly_plan(*, device, smoke, ram_gb, cpu_threads, registry_path, force=False, families=None, targets=None):
     """Returns (plan, keys, skipped): plan with only the tasks whose key changed."""
     from gpu.common import sha256_file
@@ -268,7 +339,34 @@ def build_nightly_plan(*, device, smoke, ram_gb, cpu_threads, registry_path, for
             beside = folder.resolve().parent == Path(registry_path).resolve().parent
             carry.append({'target': t, 'from': folder.name if beside else str(folder),
                           'jobs': [f'struct_{t}_sys_s{sd}' for sd in have] + [f'trees_{t}_sys']})
-    skipped = [k for k in keys if (k.startswith('tab:') and k[4:] not in todo_f) or (k.startswith('crystal:') and k[8:] not in todo_t and k[8:] not in grow)]
+    tab_grow, tab_waiting = {}, []
+    if not force:
+        from gpu.data import load
+        from gpu.pipeline.plan import TAB_EST_MIN
+        cands = []
+        for f in families:
+            if f in todo_f:
+                continue
+            g, why = tab_grow_plan(f, reg.get(f'tab:{f}', {}), expect_configs=expected_tab_configs(f, smoke), expect_sha=load(f).data_sha256)
+            if why:
+                grow_notes.append(why)
+            if g:
+                cands.append((f, g))
+        uses_network = lambda f: recipes['tabular'].get(f, {}).get('recommended') in ('blend', 'network')  # noqa: E731
+        cands.sort(key=lambda x: (not uses_network(x[0]), TAB_EST_MIN.get(x[0], 10), x[0]))
+        spent = 0
+        for f, g in cands:   # the first family always fits; the others while the night's table-growth minutes last
+            est = tab_grow_job(f, g[1], device=device, smoke=smoke)['est_minutes']
+            if tab_grow and spent + est > TAB_GROW_MINUTES:
+                tab_waiting.append(f)
+                continue
+            spent += est
+            tab_grow[f] = g
+            have, new, folder, jobs = g
+            beside = folder.resolve().parent == Path(registry_path).resolve().parent
+            carry.append({'target': f'tab:{f}', 'family': f, 'from': folder.name if beside else str(folder), 'jobs': jobs})
+    skipped = [k for k in keys if (k.startswith('tab:') and k[4:] not in todo_f and k[4:] not in tab_grow)
+               or (k.startswith('crystal:') and k[8:] not in todo_t and k[8:] not in grow)]
     plan = {'profile': 'nightly-smoke' if smoke else 'nightly', 'device': device, 'members': 2 if smoke else 5, 'jobs': [], 'grids': {}, 'notes': []}
     if todo_f:
         tab = build_plan('smoke' if smoke else 'standard', device=device, families=todo_f, structure=False, ram_gb=ram_gb, cpu_threads=cpu_threads)
@@ -280,6 +378,11 @@ def build_nightly_plan(*, device, smoke, ram_gb, cpu_threads, registry_path, for
     for t, g in grow.items():
         plan['jobs'] += crystal_jobs(t, recipes['crystal'][t], device=device, smoke=smoke, small_ram=ram_gb is not None and ram_gb < 24, cpu_threads=cpu_threads,
                                      seeds=g['new_seeds'], trees=False)
+    if tab_grow:   # last in the queue: a night's real retrains finish first
+        from gpu.pipeline.plan import tabular_grid
+        for f, (have, new, folder, jobs) in tab_grow.items():
+            plan['jobs'].append(tab_grow_job(f, new, device=device, smoke=smoke))
+            plan['grids'][f] = tabular_grid(f, 'smoke' if smoke else 'standard')
     if carry:
         plan['carry'] = carry
     plan['notes'].append(f'Nightly: {len(todo_f)} table famil{"y" if len(todo_f) == 1 else "ies"} and {len(todo_t)} crystal propert{"y" if len(todo_t) == 1 else "ies"} changed and are retrained; '
@@ -293,6 +396,12 @@ def build_nightly_plan(*, device, smoke, ram_gb, cpu_threads, registry_path, for
             plan['notes'].append(f'crystal:{t}: the recommended model changed in gpu/recipes.json ({g["refresh"][0]} -> {g["refresh"][1]}); its {n0} seeds '
                                  f'and tree baseline are carried from {g["from_folder"]} and re-registered under the new recommendation'
                                  + (' with no training' if not g['new_seeds'] else '') + ' (DEC-028).')
+    for f, (have, new, folder, jobs) in tab_grow.items():
+        plan['notes'].append(f'Growing tab:{f} (data, recipe and code unchanged): {len(have)} -> {len(have) + len(new)} network seeds of the same '
+                             f'{len(plan["grids"][f])}-setting sweep; its runs ({", ".join(jobs)}) carried from {folder.name}, new seeds {new} trained tonight (DEC-044).')
+    if tab_waiting:
+        plan['notes'].append(f'Not grown tonight, to keep the night short (about {TAB_GROW_MINUTES} estimated GPU minutes of table growth a night): '
+                             f'{", ".join("tab:" + f for f in tab_waiting)}. They grow on a later night (DEC-044).')
     if migrate:
         plan['notes'].append(f'{len(migrate)} registry entr{"y" if len(migrate) == 1 else "ies"} written before DEC-028 '
                              'will be given the new kind of key at the end of tonight; nothing is retrained for it.')
@@ -303,8 +412,12 @@ def build_nightly_plan(*, device, smoke, ram_gb, cpu_threads, registry_path, for
     if smoke:
         plan['notes'].append('Smoke sizes: the numbers mean nothing.')
     plan['nightly'] = {'keys': keys, 'legacy_keys': legacy, 'migrate': migrate,
-                       'retrain': [f'tab:{f}' for f in todo_f] + [f'crystal:{t}' for t in todo_t] + [f'crystal:{t}' for t in grow],
-                       'grow': {f'crystal:{t}': g for t, g in grow.items()}, 'skipped': skipped,
+                       'retrain': [f'tab:{f}' for f in todo_f] + [f'crystal:{t}' for t in todo_t] + [f'crystal:{t}' for t in grow]
+                       + [f'tab:{f}' for f in tab_grow],
+                       'grow': {**{f'crystal:{t}': g for t, g in grow.items()},
+                                **{f'tab:{f}': {'carried_seeds': have, 'new_seeds': new, 'from_folder': folder.name, 'refresh': None}
+                                   for f, (have, new, folder, jobs) in tab_grow.items()}},
+                       'tab_waiting': tab_waiting, 'skipped': skipped,
                        'registry': str(registry_path), 'recipes_version': recipes.get('version')}
     return plan
 
@@ -354,11 +467,15 @@ def update_registry(pipe, plan, analysis):
             continue
         if newer_registered(k):
             continue
+        g = (nightly.get('grow') or {}).get(k)
+        if g and t.get('seeds') != sorted(g['carried_seeds'] + g['new_seeds']):
+            continue   # a carried or new run is missing (or the analysis refused to pool): keep last night's entry and grow again next night
         rec = recipes['tabular'].get(t['family'], {}).get('recommended', 'trees')
         name, mae = _recommended_tab(t, rec)
         model_iv = (ivt.get(t['family'], {}).get('models') or {}).get(name, {}).get('0.90', {})
         reg['tasks'][k] = {'key': nightly['keys'][k], 'folder': str(pipe), 'date': stamp, 'recommended': name, 'mae': mae, 'unit': t['target'],
-                           'trees_mae': t['methods']['trees']['mae'], 'interval90_half_width': model_iv.get('half_width'), 'interval90_coverage': model_iv.get('coverage')}
+                           'trees_mae': t['methods']['trees']['mae'], 'interval90_half_width': model_iv.get('half_width'), 'interval90_coverage': model_iv.get('coverage'),
+                           'seeds': t.get('seeds')}
     for s in analysis.get('structure_system', []):
         k = f'crystal:{s["target"]}'
         g = (nightly.get('grow') or {}).get(k)
@@ -416,7 +533,8 @@ def registry_lines(plan, pipe=None):
          f'Retrained tonight: {", ".join(ok) or ("nothing" if not_ok else "nothing (no data or recipe changed)")}. '
          + (f'**Planned but NOT finished (will be retried next night): {", ".join(not_ok)}.** ' if not_ok else '')
          + f'Unchanged: {", ".join(nightly["skipped"]) or "none"}.'
-         + ''.join(f' {k} grew from {len(g["carried_seeds"])} to {len(g["carried_seeds"]) + len(g["new_seeds"])} network seeds (same data, recipe and code; DEC-023).'
+         + ''.join(f' {k} grew from {len(g["carried_seeds"])} to {len(g["carried_seeds"]) + len(g["new_seeds"])} network seeds '
+                   f'(same data, recipe and code; {"DEC-044" if k.startswith("tab:") else "DEC-023"}).'
                    for k, g in (nightly.get('grow') or {}).items() if k in ok and g.get('new_seeds'))
          + ''.join(f' {k} was re-registered as {g["refresh"][1]} (was {g["refresh"][0]}) without retraining (DEC-028).'
                    for k, g in (nightly.get('grow') or {}).items() if k in ok and g.get('refresh')), '',

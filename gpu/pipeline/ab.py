@@ -28,16 +28,16 @@ def oof_models(pipe, family):
     """Out-of-fold predictions of the nightly's three table-family models: {'network average', 'trees', 'blend'}, and the dataset.
     Chosen as analyze_tabular chooses them: the network setting and the tree model per fold from the other folds (cross-fitted)."""
     from gpu.data import load
-    from gpu.pipeline.analyze import _first, crossfit
-    sweep = _first(pipe, f'tab_{family}', '*/*/result.json')
+    from gpu.pipeline.analyze import _first, crossfit, tab_sweep
+    sw = tab_sweep(pipe, family)   # the sweep with any seeds added later (DEC-044), as the nightly's analysis pools them
     base = _first(pipe, f'base_{family}', 'baselines.json')
-    if sweep is None or base is None:
-        raise FileNotFoundError(f'{family}: ' + ('the network sweep' if sweep is None else 'the baselines') + ' did not finish')
+    if sw is None or base is None:
+        raise FileNotFoundError(f'{family}: ' + ('the network sweep' if sw is None else 'the baselines') + ' did not finish')
     ds = load(family)
-    res, bj = json.loads(sweep.read_text()), json.loads(base.read_text())
+    res, bj = sw['result'], json.loads(base.read_text())
     if res['data']['data_sha256'] != ds.data_sha256 or bj['data_sha256'] != ds.data_sha256:
         raise ValueError(f'{family}: the sweep, the baselines and the current data files disagree (data hashes differ)')
-    P = np.load(sweep.parent / 'predictions.npz')
+    P = sw['P']
     B = np.load(base.with_name('baselines_predictions.npz'))
     names, groups_of = bj['model_names'], bj['groups']
     net, _ = crossfit(P['cv_val'].mean(axis=1), ds.y, ds.folds)

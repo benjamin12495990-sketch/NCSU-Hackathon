@@ -95,11 +95,11 @@ def tabular_task(pipe, family, cap):
     """Out-of-fold predictions of the network average (settings cross-fitted), the strongest trees (cross-fitted) and their 50/50 blend,
     the same quantities the report's intervals section uses. Returns (summary entry, rows file or None)."""
     from gpu.data import load
-    from gpu.pipeline.analyze import _first, _m, _paired, analyze_tabular, crossfit, verdict
+    from gpu.pipeline.analyze import _first, _m, _paired, analyze_tabular, crossfit, tab_sweep, verdict
     t = analyze_tabular(pipe, family)
     if t.get('status') != 'ok':
         return {'status': t.get('status'), 'reason': _no_paths(t.get('reason'))}, None
-    entry = {'status': 'ok', 'unit': t['target'], 'rows': t['rows'], 'groups': t['groups'], 'mode': t['mode'],
+    entry = {'status': 'ok', 'unit': t['target'], 'rows': t['rows'], 'groups': t['groups'], 'mode': t['mode'], 'n_seeds': t['n_seeds'],
              'mae': {'network': _r(t['methods']['network']['mae']), 'trees': _r(t['methods']['trees']['mae']), 'mean': _r(t['methods']['mean']['mae'])},
              'network_vs_trees': _ci(t.get('network_vs_trees'), 'network', 'trees'),
              'single_network': _single(t.get('fairness'))}
@@ -109,8 +109,8 @@ def tabular_task(pipe, family, cap):
         entry['blend_vs_trees'] = _ci(f['blend'].get('vs_trees'), 'blend', 'trees')
         entry['blend_vs_network'] = _ci(f['blend'].get('vs_network_average'), 'blend', 'network')
     ds = load(family)
-    sweep, base = _first(pipe, f'tab_{family}', '*/*/result.json'), _first(pipe, f'base_{family}', 'baselines.json')
-    P, B = np.load(sweep.parent / 'predictions.npz'), np.load(base.with_name('baselines_predictions.npz'))
+    base = _first(pipe, f'base_{family}', 'baselines.json')
+    P, B = tab_sweep(pipe, family)['P'], np.load(base.with_name('baselines_predictions.npz'))   # every seed the folder holds (DEC-044)
     bj = json.loads(base.read_text())
     tree_idx = [i for i, n in enumerate(bj['model_names']) if bj['groups'][n] == 'trees']
     if t['mode'] != 'cv':
