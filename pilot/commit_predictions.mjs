@@ -66,6 +66,7 @@ function main() {
     batch: a.batch, phase: a.phase, property: a.property, unit: a.unit, model_commit: a['model-commit'],
     predictions_sha256: sha256(sealed), n_samples: rows.length, samples_per_arm: arms,
     n_flagged_outside_training: rows.filter((r) => r.outsideTraining).length,
+    n_interval_not_validated: rows.filter((r) => !r.intervalValidated).length, // scored, but outside the coverage test (DEC-042)
     scoring_code_sha256: scoringCodeHashes(), created_utc: new Date().toISOString(),
     note: 'The predictions file stays private until the lab has measured every sample. The lab then recomputes its SHA-256 '
       + '(PowerShell: Get-FileHash -Algorithm SHA256 <file>; macOS or Linux: shasum -a 256 <file>) and checks it equals predictions_sha256.',

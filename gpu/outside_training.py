@@ -20,11 +20,12 @@ EVALUATION (pre-registered; `evaluate`)
   cleaning_tension is not an independent test: the rule was written after looking at its errors. cleaning_pcmc is the cleaner check
   (same compounds, different property; its errors by source were not examined before this rule was fixed).
 
-FLAGGING NEW COMPOUNDS (`flag`; fills the pilot's outside_training column)
+FLAGGING NEW COMPOUNDS (`flag`; fills the pilot's outside_training and interval_validated columns)
   Input: a CSV with sample_code and smiles columns. Support counts use every row of the family (what the final model trains on). Output: a
-  new CSV with sample_code, outside_training (yes/no), n_sources, nearest_similarity and the nearest sources' references, plus the 90%
-  half-width a pilot batch uses for the recommended model's prediction (gpu/split_interval.py, DEC-041; for surface tension a flagged
-  sample's width is marked NOT VALIDATED, because the split interval was not adopted there). The output must
+  new CSV with sample_code, outside_training (yes/no), interval_validated (yes/no), n_sources, nearest_similarity and the nearest sources'
+  references, plus the 90% half-width a pilot batch uses for the recommended model's prediction (gpu/split_interval.py, DEC-041; for
+  surface tension a flagged sample's width is marked NOT VALIDATED and its interval_validated is no, because the split interval was not
+  adopted there, so the pilot leaves it out of the coverage test, DEC-042). The output must
   sit outside the repository or in a git-ignored folder (pilot/private/), because lab samples must never be committed. Needs RDKit
   (not part of the GPU environment; the cloud container has it).
 
@@ -236,7 +237,7 @@ def flag(family, inp, out):
     model, w_flag, note_flag, w_in, note_in = pilot_widths(family)
     with open(out, 'x', encoding='utf-8', newline='') as fh:
         w = csv.writer(fh, lineterminator='\n')
-        w.writerow(['sample_code', 'outside_training', 'n_sources', 'nearest_similarity', 'nearest_sources', 'rule',
+        w.writerow(['sample_code', 'outside_training', 'interval_validated', 'n_sources', 'nearest_similarity', 'nearest_sources', 'rule',
                     'interval90_model', 'interval90_half_width', 'interval90_note'])
         for i, r in enumerate(cand):
             order = np.argsort(-S[i])
@@ -248,8 +249,10 @@ def flag(family, inp, out):
                     near_groups.append(int(groups[j]))
             names = '; '.join('/'.join(refs.get(g, [f'group {g}'])) for g in near_groups) or 'none'
             out_tr = n_src[i] < MIN_SOURCES
-            w.writerow([r['sample_code'], 'yes' if out_tr else 'no', int(n_src[i]), f'{near[i]:.2f}', names, f'v1 {family}',
-                        model, f'{w_flag if out_tr else w_in:.4g}', note_flag if out_tr else note_in])
+            # The pilot leaves a sample out of its coverage test when its interval is not validated (DEC-042).
+            validated = not (out_tr and note_flag.startswith('NOT VALIDATED'))
+            w.writerow([r['sample_code'], 'yes' if out_tr else 'no', 'yes' if validated else 'no', int(n_src[i]), f'{near[i]:.2f}', names,
+                        f'v1 {family}', model, f'{w_flag if out_tr else w_in:.4g}', note_flag if out_tr else note_in])
     n_yes = int((n_src < MIN_SOURCES).sum())
     print(f'{len(cand)} samples: {n_yes} outside training ({RULE}); wrote {out}')
 

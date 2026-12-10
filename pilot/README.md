@@ -33,8 +33,14 @@ or outside the repository. `commit_predictions.mjs` refuses a predictions file t
      - **Surface tension:** ±10.2 for every sample. A flagged sample is marked NOT VALIDATED: this interval held only 68% of flagged
        rows in cross-validation, and the split interval narrowly failed its check.
 
-     **Open decision before any surface-tension batch:** leave flagged samples out of scored batches, or score them separately and
-     outside the coverage gate. Write the choice into the protocol before the first batch.
+     It also fills `interval_validated` (next item): `no` for flagged surface-tension samples, `yes` for everything else.
+   - `interval_validated`: `yes` or `no`, never blank (DEC-042). Write `no` only when a recorded decision says the 90% interval does
+     not hold for samples of this kind. Today there is one such case: surface-tension samples flagged outside training (DEC-041).
+     Every other sample gets `yes`, including flagged pCMC samples, whose split interval passed its check.
+
+     A `no` sample is still predicted, sealed and measured, and it still counts in the error comparison against the simple rule. It
+     is left out of the coverage test, and its coverage is reported separately. The coverage test needs at least 8 measured samples
+     with `yes`, so plan at least 10 `yes` samples per batch (room for two drops) and add any `no` samples on top of those.
 
    Delete the EXAMPLE rows.
 3. **Seal and commit:**
@@ -66,16 +72,22 @@ or outside the repository. `commit_predictions.mjs` refuses a predictions file t
 
 | Test | Rule |
 | --- | --- |
-| Interval coverage | Count the measured values inside their 90% interval. The batch fails when the count is so low that a calibrated model would show it less than 2% of the time. With 10 samples, 6 or fewer fails; with 20, 14 or fewer. |
+| Interval coverage | Uses only samples with `interval_validated` = `yes`. Count the measured values inside their 90% interval. The batch fails when the count is so low that a calibrated model would show it less than 2% of the time. With 10 samples, 6 or fewer fails; with 8, 4 or fewer; with 20, 14 or fewer. With fewer than 8 such samples, coverage is not assessable. |
 | Error against the simple rule | Mean absolute error of the model minus that of the rule, on the same samples. "No worse" means the difference is 0 or below. |
 | Claim "better than the rule" | Made only if the whole 95% interval of that difference is below 0. The interval comes from 2,000 resamples of the samples (seed 42). |
-| Gate 1 (phase 1) | Passes when coverage passes and the model is no worse than the rule. |
+| Gate 1 (phase 1) | Fails when the model is worse than the rule (all scored samples). Otherwise it is not assessable when coverage is not assessable, and passes or fails with coverage. "Not assessable" is not a pass: the batch is repeated with more samples. |
 | Gate 2 (phase 2) | Passes when our best measured sample is at least as good as the lab's best, within the method's repeatability, and the lab wants to continue (the script cannot record that). Hits on target are reported for both arms. |
 
-Samples flagged `outside_training` count like every other sample. Their coverage is also shown separately.
+Samples with `interval_validated` = `no` count in the error comparison but not in the coverage test; their coverage is shown
+separately. Samples flagged `outside_training` with a validated interval count like every other sample, and their coverage is also
+shown separately. The commitment records how many samples of each kind a batch holds, before anything is measured, so neither label
+can be added after a result is known.
 
 **What 10 samples can show:**
 - The coverage test catches intervals whose true coverage is 60% about 62% of the time. With 20 samples, that rises to 87%.
+  With 8 it falls to 41%. The minimum of 8 is a judgment call: because counts are whole numbers, this chance does not rise
+  steadily with the sample count (6 samples: 46%; 7: 29%; 12: 56%). 8 keeps a planned batch of 10 scoreable after two drops,
+  and it stops a tiny test from passing (with 3 samples, 1 inside would pass).
 - Only a large advantage over the simple rule clears the "better" test.
 - Phase 2's 5 against 5 is a sanity check, not proof.
 

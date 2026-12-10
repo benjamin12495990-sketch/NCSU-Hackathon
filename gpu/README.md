@@ -858,6 +858,9 @@ cross-conformal:
   - pCMC: the split widths;
   - surface tension: the single ±10.2 for every sample, with flagged samples marked NOT VALIDATED.
 
+  The pilot then scores those NOT VALIDATED samples against the simple rule but leaves them out of its coverage test
+  (`interval_validated` = `no`; DEC-042, pilot/README.md).
+
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
 Each atom's neighbour list is cut at 12. Until this fix, when several neighbours sat at the same distance as the 12th (equal to within rounding), the

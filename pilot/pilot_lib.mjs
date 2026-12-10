@@ -5,9 +5,11 @@ import { createHash } from 'node:crypto'
 
 export const COVERAGE_NOMINAL = 0.9 // the intervals are 90% intervals
 export const COVERAGE_FALSE_FAIL = 0.02 // fail when a calibrated model would show so few hits less than 2% of the time
+export const COVERAGE_MIN_SAMPLES = 8 // fewer measured samples with a validated interval: coverage is not assessable (DEC-042)
+export const COVERAGE_POWER_AT = 0.6 // the output says how often the test catches intervals that truly hold 60%
 export const BOOT_RESAMPLES = 2000
 export const BOOT_SEED = 42
-export const PRED_COLUMNS = ['sample_code', 'arm', 'prediction', 'low90', 'high90', 'rule_prediction', 'outside_training', 'note']
+export const PRED_COLUMNS = ['sample_code', 'arm', 'prediction', 'low90', 'high90', 'rule_prediction', 'outside_training', 'interval_validated', 'note']
 export const MEAS_COLUMNS = ['sample_code', 'measured', 'measured_on', 'method', 'dropped', 'drop_reason']
 export const ARMS = { 1: ['planned'], 2: ['ours', 'lab'] }
 
@@ -53,6 +55,12 @@ const num = (v, what) => {
   return x
 }
 const yes = (v) => ['yes', 'y', 'true', '1'].includes(String(v).trim().toLowerCase())
+// Strict: a blank or unknown value is refused, so no sample enters the coverage test by default.
+const yesNo = (v, what) => {
+  const x = String(v).trim().toLowerCase()
+  if (x === 'yes' || x === 'no') return x === 'yes'
+  throw new Error(`${what}: must be yes or no, got "${v}"`)
+}
 
 export function validatePredictions(parsed, phase) {
   const missing = PRED_COLUMNS.filter((c) => !parsed.header.includes(c))
@@ -70,7 +78,7 @@ export function validatePredictions(parsed, phase) {
     const p = num(r.prediction, `${at} prediction`), lo = num(r.low90, `${at} low90`), hi = num(r.high90, `${at} high90`)
     if (!(lo <= p && p <= hi)) throw new Error(`${at}: needs low90 <= prediction <= high90`)
     return { code: r.sample_code, arm: r.arm, prediction: p, low90: lo, high90: hi, rule: num(r.rule_prediction, `${at} rule_prediction`),
-      outsideTraining: yes(r.outside_training), note: r.note }
+      outsideTraining: yes(r.outside_training), intervalValidated: yesNo(r.interval_validated, `${at} interval_validated`), note: r.note }
   })
   if (!rows.length) throw new Error('predictions: no rows')
   if (phase === 2 && !arms.every((a) => rows.some((r) => r.arm === a))) throw new Error('phase 2 needs rows for both arms, ours and lab')
@@ -161,18 +169,31 @@ export function score(preds, meas, { phase, goal, target, repeatability } = {}) 
   })
   const n = rows.length
   if (!n) throw new Error('no measured, undropped samples to score')
-  const inside = rows.filter((r) => r.inside).length
-  const failAt = coverageFailAtOrBelow(n)
-  const coverage = { n, inside, failAtOrBelow: failAt, pass: inside > failAt,
-    falseFailChanceIfCalibrated: binomCdf(failAt, n, COVERAGE_NOMINAL),
-    flaggedOutsideTraining: { n: rows.filter((r) => r.outsideTraining).length, inside: rows.filter((r) => r.outsideTraining && r.inside).length } }
+  // The coverage test uses only samples whose 90% interval was validated (interval_validated = yes, DEC-042). The others are
+  // scored against the rule like every sample, and their coverage is reported, but they cannot pass or fail the coverage test.
+  const gated = rows.filter((r) => r.intervalValidated)
+  const nGate = gated.length
+  const inside = gated.filter((r) => r.inside).length
+  const failAt = coverageFailAtOrBelow(nGate)
+  const assessable = nGate >= COVERAGE_MIN_SAMPLES
+  const part = (f) => ({ n: rows.filter(f).length, inside: rows.filter((r) => f(r) && r.inside).length })
+  const coverage = { n: nGate, inside, failAtOrBelow: failAt, minSamples: COVERAGE_MIN_SAMPLES, assessable,
+    pass: assessable && inside > failAt,
+    falseFailChanceIfCalibrated: binomCdf(failAt, nGate, COVERAGE_NOMINAL),
+    catchChanceIfTrue60: binomCdf(failAt, nGate, COVERAGE_POWER_AT),
+    notValidated: part((r) => !r.intervalValidated),
+    flaggedOutsideTraining: part((r) => r.outsideTraining) }
   const maeModel = mean(rows.map((r) => r.errModel)), maeRule = mean(rows.map((r) => r.errRule))
   const boot = pairedBootstrap(rows.map((r) => r.errModel), rows.map((r) => r.errRule))
   const vsRule = { maeModel, maeRule, diff: boot.diff, ci95: boot.ci95, notWorse: boot.diff <= 0, betterClaim: boot.ci95[1] < 0 }
   const out = { phase, n_predicted: preds.length, n_scored: n, notMeasured, dropped, coverage, vsRule, rows }
   if (phase === 1) {
-    out.gate1 = { pass: coverage.pass && vsRule.notWorse,
-      why: `${inside} of ${n} inside (fail at ${failAt} or fewer); model MAE ${maeModel.toFixed(3)} vs rule ${maeRule.toFixed(3)}` }
+    // Worse than the rule fails on all scored samples; otherwise too few validated intervals leave the gate undecided, not passed.
+    const status = !vsRule.notWorse ? 'fail' : !assessable ? 'not assessable' : coverage.pass ? 'pass' : 'fail'
+    const cov = assessable ? `${inside} of ${nGate} validated intervals hold the measured value (fail at ${failAt} or fewer)`
+      : `only ${nGate} measured samples have a validated interval, the coverage test needs ${COVERAGE_MIN_SAMPLES}`
+    out.gate1 = { pass: status === 'pass', status,
+      why: `${cov}; model MAE ${maeModel.toFixed(3)} vs rule ${maeRule.toFixed(3)} on all ${n} scored samples` }
   }
   if (phase === 2) {
     if (!['max', 'min'].includes(goal)) throw new Error('phase 2 needs --goal max or --goal min')

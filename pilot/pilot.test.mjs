@@ -9,11 +9,12 @@ import { binomCdf, coverageFailAtOrBelow, pairedBootstrap, parseCsv, score, seal
 import { scoreBatch } from './score_pilot.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const HEAD = 'sample_code,arm,prediction,low90,high90,rule_prediction,outside_training,note'
+const HEAD = 'sample_code,arm,prediction,low90,high90,rule_prediction,outside_training,interval_validated,note'
 const MHEAD = 'sample_code,measured,measured_on,method,dropped,drop_reason'
 
-// 10 planned samples, prediction 100 +- 5; the rule always says 103. measuredFor(i) sets the outcome.
-const predCsv = (n = 10) => [HEAD, ...Array.from({ length: n }, (_, i) => `S${i + 1},planned,100,95,105,103,no,`)].join('\n') + '\n'
+// n planned samples, prediction 100 +- 5; the rule always says 103. Samples at the indexes in notValidated have interval_validated = no.
+const predCsv = (n = 10, notValidated = []) => [HEAD, ...Array.from({ length: n }, (_, i) =>
+  `S${i + 1},planned,100,95,105,103,${notValidated.includes(i) ? 'yes,no' : 'no,yes'},`)].join('\n') + '\n'
 const measCsv = (ys, dropped = {}) => [MHEAD, ...ys.map((y, i) => (dropped[i] ? `S${i + 1},,2027-01-02,DSC,yes,${dropped[i]}` : `S${i + 1},${y},2027-01-02,DSC,no,`))].join('\n') + '\n'
 
 test('CSV: quotes, commas, comments and CRLF', () => {
@@ -30,11 +31,11 @@ test('coverage threshold matches the protocol: 10 samples fail at 6 or fewer, 20
 })
 
 test('predictions are refused when an interval is inverted, a code repeats, or an example row is left in', () => {
-  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nA,planned,100,101,105,99,no,\n`), 1), /low90 <= prediction/)
-  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nA,planned,100,95,105,99,no,\nA,planned,100,95,105,99,no,\n`), 1), /duplicate/)
-  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nEXAMPLE-01,planned,100,95,105,99,no,\n`), 1), /example/)
-  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nA,ours,100,95,105,99,no,\n`), 1), /arm/)
-  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nA,ours,100,95,105,99,no,\n`), 2), /both arms/)
+  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nA,planned,100,101,105,99,no,yes,\n`), 1), /low90 <= prediction/)
+  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nA,planned,100,95,105,99,no,yes,\nA,planned,100,95,105,99,no,yes,\n`), 1), /duplicate/)
+  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nEXAMPLE-01,planned,100,95,105,99,no,yes,\n`), 1), /example/)
+  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nA,ours,100,95,105,99,no,yes,\n`), 1), /arm/)
+  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nA,ours,100,95,105,99,no,yes,\n`), 2), /both arms/)
 })
 
 test('a dropped sample needs a reason', () => {
@@ -73,7 +74,7 @@ test('dropped and unmeasured samples are listed and left out; a measurement for 
 })
 
 test('gate 2 compares the best measured value of each arm within the repeatability', () => {
-  const csv = [HEAD, 'O1,ours,100,95,105,100,no,', 'O2,ours,100,95,105,100,no,', 'L1,lab,100,95,105,100,no,', 'L2,lab,100,95,105,100,no,'].join('\n')
+  const csv = [HEAD, 'O1,ours,100,95,105,100,no,yes,', 'O2,ours,100,95,105,100,no,yes,', 'L1,lab,100,95,105,100,no,yes,', 'L2,lab,100,95,105,100,no,yes,'].join('\n')
   const preds = validatePredictions(parseCsv(csv), 2)
   const meas = validateMeasurements(parseCsv([MHEAD, 'O1,104,d,m,no,', 'O2,97,d,m,no,', 'L1,105,d,m,no,', 'L2,99,d,m,no,'].join('\n')))
   const max = score(preds, meas, { phase: 2, goal: 'max', target: 103, repeatability: 2 })
@@ -85,6 +86,43 @@ test('gate 2 compares the best measured value of each arm within the repeatabili
   assert.equal(score(preds, meas, { phase: 2, goal: 'min', target: 98, repeatability: 0 }).gate2.pass, true) // 97 <= 99
 })
 
+test('interval_validated must be yes or no; a blank is refused', () => {
+  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nA,planned,100,95,105,99,no,,\n`), 1), /interval_validated: must be yes or no/)
+  assert.throws(() => validatePredictions(parseCsv(`${HEAD}\nA,planned,100,95,105,99,no,maybe,\n`), 1), /yes or no/)
+  assert.equal(validatePredictions(parseCsv(`${HEAD}\nA,planned,100,95,105,99,yes,NO,\n`), 1)[0].intervalValidated, false)
+})
+
+test('samples without a validated interval count against the rule but stay out of the coverage test', () => {
+  // 12 samples; the last two (not validated) land far outside their interval and far from the rule too.
+  const preds = validatePredictions(parseCsv(predCsv(12, [10, 11])), 1)
+  const ys = [100, 101, 99, 102, 98, 104, 96, 110, 90, 111, 130, 70]
+  const r = score(preds, validateMeasurements(parseCsv(measCsv(ys))), { phase: 1 })
+  assert.equal(r.n_scored, 12)
+  assert.deepEqual([r.coverage.n, r.coverage.inside], [10, 7]) // the gate sees the 10 validated samples only
+  assert.deepEqual(r.coverage.notValidated, { n: 2, inside: 0 })
+  assert.deepEqual(r.coverage.flaggedOutsideTraining, { n: 2, inside: 0 })
+  assert.equal(r.coverage.pass, true)
+  assert.equal(r.rows.length, 12) // the error comparison uses all 12
+  assert.ok(Math.abs(r.vsRule.maeModel - ys.reduce((s, y) => s + Math.abs(100 - y), 0) / 12) < 1e-12)
+  assert.equal(r.gate1.status, 'pass')
+})
+
+test('fewer than 8 validated samples: coverage is not assessable and gate 1 cannot pass; worse than the rule still fails', () => {
+  const preds = validatePredictions(parseCsv(predCsv(10, [7, 8, 9])), 1)
+  const good = [100, 101, 99, 102, 98, 104, 96, 100, 100, 100] // all inside, closer than the rule
+  const r = score(preds, validateMeasurements(parseCsv(measCsv(good))), { phase: 1 })
+  assert.equal(r.coverage.n, 7)
+  assert.equal(r.coverage.assessable, false)
+  assert.equal(r.coverage.pass, false)
+  assert.equal(r.gate1.status, 'not assessable')
+  assert.equal(r.gate1.pass, false)
+  const worse = [110, 111, 109, 112, 108, 114, 106, 110, 110, 110] // the rule (103) is closer than the model (100)
+  assert.equal(score(preds, validateMeasurements(parseCsv(measCsv(worse))), { phase: 1 }).gate1.status, 'fail')
+  // exactly 8 validated samples are enough
+  const r8 = score(validatePredictions(parseCsv(predCsv(10, [8, 9])), 1), validateMeasurements(parseCsv(measCsv(good))), { phase: 1 })
+  assert.deepEqual([r8.coverage.n, r8.coverage.assessable, r8.coverage.failAtOrBelow, r8.gate1.status], [8, true, 4, 'pass'])
+})
+
 test('end to end: commit, then score; a re-saved (changed) sealed file is refused', () => {
   const dir = mkdtempSync(join(tmpdir(), 'pilot-test-'))
   const pf = join(dir, 'predictions.csv')
@@ -94,6 +132,7 @@ test('end to end: commit, then score; a re-saved (changed) sealed file is refuse
   const sealedPath = join(dir, 'predictions.sealed.csv')
   const rec = JSON.parse(readFileSync(join(dir, 'test-b1.json'), 'utf8'))
   assert.equal(rec.predictions_sha256, sha256(readFileSync(sealedPath)))
+  assert.equal(rec.n_interval_not_validated, 0)
   assert.match(readFileSync(sealedPath, 'utf8'), /^# pilot predictions, batch test-b1\n# salt [0-9a-f]{32}\n/)
   const mf = join(dir, 'measurements.csv')
   writeFileSync(mf, measCsv([100, 101, 99, 102, 98, 104, 96, 110, 90, 111]))

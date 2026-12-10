@@ -61,12 +61,19 @@ function report(r) {
   if (r.dropped.length) lines.push(`  dropped: ${r.dropped.map((d) => `${d.code} (${d.reason})`).join('; ')}`)
   if (r.notMeasured.length) lines.push(`  not measured: ${r.notMeasured.join(', ')}`)
   const c = r.coverage
-  lines.push(`  coverage: ${c.inside} of ${c.n} measured values inside their 90% interval; fail at ${c.failAtOrBelow} or fewer -> ${c.pass ? 'PASS' : 'FAIL'}`)
-  if (c.flaggedOutsideTraining.n) lines.push(`    (flagged in advance as outside training: ${c.flaggedOutsideTraining.inside} of ${c.flaggedOutsideTraining.n} inside)`)
+  const pct = (x) => `${Math.round(100 * x)}%`
+  if (c.assessable) {
+    lines.push(`  coverage: ${c.inside} of ${c.n} measured values inside their validated 90% interval; fail at ${c.failAtOrBelow} or fewer -> ${c.pass ? 'PASS' : 'FAIL'}`)
+    lines.push(`    a calibrated interval fails this test ${pct(c.falseFailChanceIfCalibrated)} of the time; one that truly holds 60% fails it ${pct(c.catchChanceIfTrue60)} of the time`)
+  } else {
+    lines.push(`  coverage: NOT ASSESSABLE: ${c.n} measured samples have a validated interval, the test needs ${c.minSamples} (${c.inside} of ${c.n} inside)`)
+  }
+  if (c.notValidated.n) lines.push(`    interval not validated, outside the coverage test: ${c.notValidated.inside} of ${c.notValidated.n} inside (reported only)`)
+  if (c.flaggedOutsideTraining.n) lines.push(`    flagged in advance as outside training: ${c.flaggedOutsideTraining.inside} of ${c.flaggedOutsideTraining.n} inside`)
   const v = r.vsRule
   lines.push(`  error: model ${f(v.maeModel)} vs simple rule ${f(v.maeRule)} ${r.unit}; difference ${f(v.diff)} (95% ${f(v.ci95[0])} to ${f(v.ci95[1])})`)
   lines.push(`    ${v.betterClaim ? 'the model is better than the rule (whole interval below 0)' : 'no claim that the model is better than the rule'}`)
-  if (r.gate1) lines.push(`  GATE 1: ${r.gate1.pass ? 'PASS' : 'FAIL'} (${r.gate1.why})`)
+  if (r.gate1) lines.push(`  GATE 1: ${r.gate1.status.toUpperCase()} (${r.gate1.why})`)
   if (r.gate2) lines.push(`  GATE 2: ${r.gate2.pass ? 'PASS' : 'FAIL'} (${r.gate2.why}); ${r.gate2.note}`)
   return lines.join('\n')
 }
