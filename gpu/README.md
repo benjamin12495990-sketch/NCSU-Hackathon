@@ -832,6 +832,32 @@ python -m gpu.split_interval --family cleaning_pcmc --out gpu/split_interval_cle
 python -m gpu.tests.test_split_interval
 ```
 
+#### Result (2026-12-10; DEC-041): adopted for pCMC, not for surface tension
+
+The rule was committed in 986138a before either check ran; both result files record that commit with a clean tree. Trees,
+cross-conformal:
+
+| Family | Flagged rows: split interval (95%) | Unflagged: split (95%) | Flagged rows: single interval | Widths on all rows (flagged / unflagged / single) | Verdict |
+|---|---|---|---|---|---|
+| Surface tension | **84.9%** (64.1 to 100.0) | 90.0% (86.9 to 92.8) | 68.4% | ±20.2 / ±8.77 / ±10.2 mN/m | **not adopted** (criterion 1: 84.9% < 85%) |
+| pCMC | 89.5% (79.8 to 95.6) | 89.8% (84.2 to 94.1) | 81.5% | ±1.41 / ±1.18 / ±1.24 | adopted |
+
+- **The rule decides on a near miss**, as in DEC-036. The network and the blend would pass on surface tension (91.4%, 86.2%), but the
+  primary model is the trees. Picking another model now would be choosing the outcome.
+- **The predicted failure is what happened (post hoc, decides nothing):**
+  - The fold holding Pałkowski et al. (34 of its 47 flagged rows) got a flagged width of ±14.1 from the other folds, and covered 51%.
+  - The other four folds got ±21.6 to ±24.6, inflated by that paper's errors, and covered 100%.
+  - Overall: 35% of that paper's flagged rows inside, 99% of the other flagged rows.
+
+  So no single width serves flagged surface-tension compounds: their error depends on which unmeasured series they belong to.
+- **Pilot gate, 10 flagged samples (reported only).** The chance of failing the coverage gate on calibration alone:
+  - surface tension: 39% with the single interval, 5% with the split interval, if 84.9% coverage held;
+  - pCMC: 10% and 2%.
+- **Where the widths go.** `python -m gpu.outside_training flag` now also writes each sample's 90% half-width for the trees prediction
+  (`gpu.split_interval.pilot_widths`):
+  - pCMC: the split widths;
+  - surface tension: the single ±10.2 for every sample, with flagged samples marked NOT VALIDATED.
+
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
 Each atom's neighbour list is cut at 12. Until this fix, when several neighbours sat at the same distance as the 12th (equal to within rounding), the

@@ -22,7 +22,9 @@ EVALUATION (pre-registered; `evaluate`)
 
 FLAGGING NEW COMPOUNDS (`flag`; fills the pilot's outside_training column)
   Input: a CSV with sample_code and smiles columns. Support counts use every row of the family (what the final model trains on). Output: a
-  new CSV with sample_code, outside_training (yes/no), n_sources, nearest_similarity and the nearest sources' references. The output must
+  new CSV with sample_code, outside_training (yes/no), n_sources, nearest_similarity and the nearest sources' references, plus the 90%
+  half-width a pilot batch uses for the recommended model's prediction (gpu/split_interval.py, DEC-041; for surface tension a flagged
+  sample's width is marked NOT VALIDATED, because the split interval was not adopted there). The output must
   sit outside the repository or in a git-ignored folder (pilot/private/), because lab samples must never be committed. Needs RDKit
   (not part of the GPU environment; the cloud container has it).
 
@@ -230,9 +232,12 @@ def flag(family, inp, out):
     S = tanimoto(qfp, tfp)
     groups = np.asarray(ds.groups)
     n_src, near = support(S, groups)
+    from gpu.split_interval import pilot_widths   # here, not at the top: split_interval imports this module
+    model, w_flag, note_flag, w_in, note_in = pilot_widths(family)
     with open(out, 'x', encoding='utf-8', newline='') as fh:
         w = csv.writer(fh, lineterminator='\n')
-        w.writerow(['sample_code', 'outside_training', 'n_sources', 'nearest_similarity', 'nearest_sources', 'rule'])
+        w.writerow(['sample_code', 'outside_training', 'n_sources', 'nearest_similarity', 'nearest_sources', 'rule',
+                    'interval90_model', 'interval90_half_width', 'interval90_note'])
         for i, r in enumerate(cand):
             order = np.argsort(-S[i])
             near_groups = []
@@ -242,7 +247,9 @@ def flag(family, inp, out):
                 if int(groups[j]) not in near_groups:
                     near_groups.append(int(groups[j]))
             names = '; '.join('/'.join(refs.get(g, [f'group {g}'])) for g in near_groups) or 'none'
-            w.writerow([r['sample_code'], 'yes' if n_src[i] < MIN_SOURCES else 'no', int(n_src[i]), f'{near[i]:.2f}', names, f'v1 {family}'])
+            out_tr = n_src[i] < MIN_SOURCES
+            w.writerow([r['sample_code'], 'yes' if out_tr else 'no', int(n_src[i]), f'{near[i]:.2f}', names, f'v1 {family}',
+                        model, f'{w_flag if out_tr else w_in:.4g}', note_flag if out_tr else note_in])
     n_yes = int((n_src < MIN_SOURCES).sum())
     print(f'{len(cand)} samples: {n_yes} outside training ({RULE}); wrote {out}')
 

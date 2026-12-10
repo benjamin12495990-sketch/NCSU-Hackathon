@@ -32,8 +32,15 @@ def test_cross_conformal_uses_only_the_other_folds():
     assert np.all(w_split[folds == 0] == _q(np.abs(res[folds == 1]), 0.9))
 
 
+def test_pilot_widths_follow_the_committed_verdicts():
+    m, wf, nf, wu, nu = SI.pilot_widths('cleaning_pcmc')                 # adopted: two widths
+    assert m == 'trees' and wf > wu and 'DEC-041' in nf
+    m, wf, nf, wu, nu = SI.pilot_widths('cleaning_tension')              # not adopted: one width, flagged marked
+    assert m == 'trees' and wf == wu and nf.startswith('NOT VALIDATED')
+
+
 if __name__ == '__main__':
     for t in (test_gate_fail_probability_matches_the_pilot_threshold, test_widths_per_stratum_and_fallback,
-              test_cross_conformal_uses_only_the_other_folds):
+              test_cross_conformal_uses_only_the_other_folds, test_pilot_widths_follow_the_committed_verdicts):
         t()
-    print('3/3 passed')
+    print('4/4 passed')

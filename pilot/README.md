@@ -27,8 +27,14 @@ or outside the repository. `commit_predictions.mjs` refuses a predictions file t
      ```
      The command needs RDKit, which is not in the GPU environment, and it refuses to write anywhere git would commit.
 
-     Flagged surfactant predictions miss the nightly's 90% interval much more often: in cross-validation, surface tension covered 70%
-     of flagged rows against 94% of the rest. Decide each flagged sample's interval before sealing.
+     The same file gives the 90% half-width for the trees prediction (DEC-041):
+     - **pCMC:** ±1.41 for flagged samples, ±1.18 for the rest. This split interval covered both groups at about 90% in
+       cross-validation.
+     - **Surface tension:** ±10.2 for every sample. A flagged sample is marked NOT VALIDATED: this interval held only 68% of flagged
+       rows in cross-validation, and the split interval narrowly failed its check.
+
+     **Open decision before any surface-tension batch:** leave flagged samples out of scored batches, or score them separately and
+     outside the coverage gate. Write the choice into the protocol before the first batch.
 
    Delete the EXAMPLE rows.
 3. **Seal and commit:**

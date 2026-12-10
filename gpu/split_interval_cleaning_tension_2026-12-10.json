@@ -1,0 +1,179 @@
+{
+ "family": "cleaning_tension",
+ "rule_version": 1,
+ "level": 0.9,
+ "recommended_model": "trees",
+ "strata": "flagged / unflagged by the DEC-040 outside-training rule, each row against the other folds",
+ "pass_rule": "adopt only if, for the recommended model, flagged coverage >= 0.85, unflagged coverage >= 0.85, and the upper end of each stratum's 95% group-bootstrap coverage interval is >= 0.90 (cross-conformal over the nightly folds)",
+ "checks": {
+  "flagged_coverage_at_least_0.85": false,
+  "unflagged_coverage_at_least_0.85": true,
+  "no_stratum_clearly_below_0.90": true
+ },
+ "verdict": "not adopted",
+ "n_rows": 972,
+ "n_flagged": 152,
+ "models": {
+  "trees": {
+   "flagged": {
+    "coverage": 0.8486842105263158,
+    "ci95": [
+     0.641398406374502,
+     1.0
+    ],
+    "n_rows": 152,
+    "n_groups": 42
+   },
+   "unflagged": {
+    "coverage": 0.9,
+    "ci95": [
+     0.8688105156334449,
+     0.9280178732065312
+    ],
+    "n_rows": 820,
+    "n_groups": 181
+   },
+   "all_rows": 0.8919753086419753,
+   "single_interval": {
+    "flagged": {
+     "coverage": 0.6842105263157895,
+     "ci95": [
+      0.41998850574712643,
+      0.9207948760977793
+     ],
+     "n_rows": 152,
+     "n_groups": 42
+    },
+    "unflagged": 0.9402439024390243,
+    "all_rows": 0.9002057613168725
+   },
+   "mean_half_width": {
+    "flagged": 20.429078947368417,
+    "unflagged": 8.832158536585368,
+    "single": 10.227006172839506
+   },
+   "fallbacks": [],
+   "half_width_fitted_on_all_rows": {
+    "flagged": 20.229999999999997,
+    "unflagged": 8.77,
+    "single": 10.169999999999998,
+    "fallbacks": []
+   },
+   "pilot_gate_fail_probability_10_flagged_samples": {
+    "single": 0.3929190084753755,
+    "split": 0.051388654069211344
+   }
+  },
+  "network": {
+   "flagged": {
+    "coverage": 0.9144736842105263,
+    "ci95": [
+     0.8109663710273467,
+     0.990746996996997
+    ],
+    "n_rows": 152,
+    "n_groups": 42
+   },
+   "unflagged": {
+    "coverage": 0.9036585365853659,
+    "ci95": [
+     0.8602548025613661,
+     0.9396199980070015
+    ],
+    "n_rows": 820,
+    "n_groups": 181
+   },
+   "all_rows": 0.9053497942386831,
+   "single_interval": {
+    "flagged": {
+     "coverage": 0.7105263157894737,
+     "ci95": [
+      0.45255039972193256,
+      0.9448289437958186
+     ],
+     "n_rows": 152,
+     "n_groups": 42
+    },
+    "unflagged": 0.926829268292683,
+    "all_rows": 0.8930041152263375
+   },
+   "mean_half_width": {
+    "flagged": 20.204605263157898,
+    "unflagged": 9.581219512195123,
+    "single": 11.301327160493829
+   },
+   "fallbacks": [],
+   "half_width_fitted_on_all_rows": {
+    "flagged": 19.72,
+    "unflagged": 9.340000000000003,
+    "single": 11.169999999999995,
+    "fallbacks": []
+   },
+   "pilot_gate_fail_probability_10_flagged_samples": {
+    "single": 0.3225358751587318,
+    "split": 0.007369362961700254
+   }
+  },
+  "blend": {
+   "flagged": {
+    "coverage": 0.8618421052631579,
+    "ci95": [
+     0.7017543859649122,
+     0.9921290361960569
+    ],
+    "n_rows": 152,
+    "n_groups": 42
+   },
+   "unflagged": {
+    "coverage": 0.9073170731707317,
+    "ci95": [
+     0.8699530541113137,
+     0.9392600229095074
+    ],
+    "n_rows": 820,
+    "n_groups": 181
+   },
+   "all_rows": 0.9002057613168725,
+   "single_interval": {
+    "flagged": {
+     "coverage": 0.6842105263157895,
+     "ci95": [
+      0.4298203922353412,
+      0.9204545454545454
+     ],
+     "n_rows": 152,
+     "n_groups": 42
+    },
+    "unflagged": 0.9353658536585366,
+    "all_rows": 0.8960905349794238
+   },
+   "mean_half_width": {
+    "flagged": 19.777171052631576,
+    "unflagged": 9.129780487804878,
+    "single": 10.331131687242799
+   },
+   "fallbacks": [],
+   "half_width_fitted_on_all_rows": {
+    "flagged": 20.17,
+    "unflagged": 9.009999999999998,
+    "single": 10.239999999999998,
+    "fallbacks": []
+   },
+   "pilot_gate_fail_probability_10_flagged_samples": {
+    "single": 0.3929190084753755,
+    "split": 0.03826918601549772
+   }
+  }
+ },
+ "inputs": {
+  "export": "public/pipeline/tab_cleaning_tension.json",
+  "export_sha256": "3b3a2c8cddba9ccf9c37bdcf4b0650369b5c62d383f3e0503b112caa9fe70a4a",
+  "export_generated": "2026-12-10 01:17:34",
+  "export_trained": "2026-11-27 07:49:16"
+ },
+ "git": {
+  "commit": "986138a7ac4cc432a7ca792635fd7c2865b2a065",
+  "branch": "main",
+  "dirty": false
+ }
+}

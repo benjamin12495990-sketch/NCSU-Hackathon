@@ -38,6 +38,23 @@ from gpu.pipeline.analyze import _q
 LEVEL = 0.9
 MIN_ROWS = 30
 REPO = O.REPO
+# The committed results (DEC-041). The flag command reads the widths a pilot batch should use from these.
+RESULTS = {'cleaning_tension': 'gpu/split_interval_cleaning_tension_2026-12-10.json', 'cleaning_pcmc': 'gpu/split_interval_cleaning_pcmc_2026-12-10.json'}
+
+
+def pilot_widths(family):
+    """The 90% half-widths for the recommended model's predictions, fitted on all rows (DEC-041), as
+    (model, flagged width, flagged note, unflagged width, unflagged note). Where the split interval was not adopted, every sample gets the
+    single width and a flagged sample's note says that its interval is not validated."""
+    r = json.loads((REPO / RESULTS[family]).read_text())
+    model = r['recommended_model']
+    m = r['models'][model]
+    w = m['half_width_fitted_on_all_rows']
+    if r['verdict'] == 'adopted':
+        return model, w['flagged'], 'split interval, flagged width (DEC-041)', w['unflagged'], 'split interval, unflagged width (DEC-041)'
+    cov = m['single_interval']['flagged']['coverage']
+    return (model, w['single'], f'NOT VALIDATED: the single interval held {cov:.0%} of flagged rows in cross-validation (DEC-041)',
+            w['single'], 'single interval (the nightly method)')
 
 
 def oof(family):
