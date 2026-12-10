@@ -861,6 +861,44 @@ cross-conformal:
   The pilot then scores those NOT VALIDATED samples against the simple rule but leaves them out of its coverage test
   (`interval_validated` = `no`; DEC-042, pilot/README.md).
 
+### Evolved settings on the nightly's folds, surface tension (one-off, rule fixed 2026-12-10 before the run)
+
+DEC-038 left the evolved network settings as a candidate for this family's nightly recipe, "which would need its own pre-registered
+check on the nightly's grouped CV". This is that check. `gpu/trial_evolved_tension.py` trains the settings the way the nightly trains
+(`gpu.train_tabular`, cv mode, the family's GroupKFold(5) over reference groups, 5 seeds 11 + 101 i). It then compares them with the
+nightly's own out-of-fold predictions in `public/pipeline/tab_cleaning_tension.json` (trained 2026-11-27 on the same data).
+
+**What is compared.**
+- **Evolved:** 256x128, lr 0.008, decay 0.001, huber, 100 epochs, batch 16, input clip 3, the 481 fingerprint counts left out (189
+  inputs). The settings are read from `gpu/evolve_tabular_result_2026-12-10.json`. The trainer gained a `features` option for this;
+  its default (`all`) gives bit-identical predictions to the trainer before it (checked on a 3-epoch run).
+- **Nightly network:** its sweep of 288 settings, each fold's setting chosen on the other folds only (cross-fitted).
+- **Trees and the nightly blend**, also as exported.
+
+**Rule, fixed before the run.**
+- **Primary:** MAE(evolved) minus MAE(nightly network), on the 236 rows of the 50 TEST groups of DEC-038. These rows played no part
+  in choosing the settings. Paired bootstrap over groups with the nightly's own function (2,000 resamples, seed 909).
+- **Adopt only if** the whole 95% interval is below 0 **and** the same difference on all 972 rows is at most 0.
+- **If adopted:** a separate reviewed commit makes the nightly train these settings as this family's network, in place of its sweep.
+- **If not:** nothing changes. The settings stay a candidate until there is data the search has not seen (new sources, a pilot batch).
+- **Not decided here:** the recommended model (trees). The TEST groups already compared the evolved network with the trees once
+  (DEC-038), and the other 726 rows chose the settings, so no line against the trees here is a clean test.
+- **Reported, deciding nothing:** evolved vs trees, and the blend with the evolved network vs trees and vs the nightly blend, on TEST
+  rows and on all rows; per-fold MAE; each seed alone; the 90% cross-conformal half-width and coverage. The all-row lines are
+  optimistic for the evolved settings, because 726 of the 972 rows are the rows the search ranked settings on.
+
+**Guesses, written before the run.**
+- The primary passes: about 40% [Speculative]. On TEST groups the evolved network beats the nightly network by about 0.5 mN/m, with an
+  interval about as wide as that [Speculative].
+- On all rows the evolved network looks clearly better than the nightly network [Likely]; that line is optimistic.
+- Evolved vs trees on TEST groups: no clear difference [Likely, about 75%].
+
+**Run:** in the cloud container on CPU (a 256x128 network on 972 rows needs no GPU), never during the laptop's nightly.
+```bash
+python -m gpu.trial_evolved_tension run
+python -m gpu.trial_evolved_tension score --run gpu/runs/trials/cleaning_tension/<folder> --out gpu/trial_evolved_tension_2026-12-10.json
+```
+
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
 Each atom's neighbour list is cut at 12. Until this fix, when several neighbours sat at the same distance as the 12th (equal to within rounding), the

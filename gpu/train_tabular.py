@@ -30,7 +30,10 @@ import numpy as np
 from gpu.common import REPO, RUNS, git_info, hardware, new_run_dir, now_iso, peak_memory_mb, pick_device, sync, write_json_new
 
 BASE = dict(hidden=[64, 32], epochs=300, batch=32, lr=0.004, decay=1e-3, loss='squared', inputClip=0,
-            clampOutput=False, logTarget=False, log1pAuto=False)
+            clampOutput=False, logTarget=False, log1pAuto=False, features='all')
+# features: 'all' (every input column), or 'no_fingerprint' (leave out the Morgan fingerprint counts, columns named mfp_*; only
+# for families that have them). Added for the evolved surface-tension settings (DEC-038); 'all' is what every run before it used.
+FEATURE_SETS = ('all', 'no_fingerprint')
 FAMILY_DEFAULTS = {  # the settings each family agent chose (domains/<family>/work/result.json)
     'concrete': dict(),  # nnFamily.js defaults; lab/README "plain" baseline uses nn.js inputs instead
     'alloys': dict(hidden=[32, 16], epochs=300, lr=0.004, decay=0.01, loss='squared', inputClip=3, clampOutput=True),
@@ -44,8 +47,20 @@ FAMILY_DEFAULTS = {  # the settings each family agent chose (domains/<family>/wo
     'cleaning_tension': dict(hidden=[128, 64], epochs=200, lr=0.002, decay=0.01, loss='huber', inputClip=5),
     'corrosion': dict(hidden=[128, 64], epochs=60, lr=0.002, decay=0.01, loss='huber', inputClip=5),
 }
-BANK_KEYS = ('hidden', 'epochs', 'batch', 'inputClip', 'clampOutput', 'logTarget', 'log1pAuto')
+BANK_KEYS = ('hidden', 'epochs', 'batch', 'inputClip', 'clampOutput', 'logTarget', 'log1pAuto', 'features')
 MEMBER_KEYS = ('lr', 'decay', 'loss')
+
+
+def feature_mask(names, choice):
+    """Boolean mask of the input columns a feature set keeps."""
+    fp = np.array([str(n).startswith('mfp_') for n in names])
+    if choice == 'all':
+        return np.ones(len(names), bool)
+    if choice == 'no_fingerprint':
+        if not fp.any():
+            raise ValueError('features=no_fingerprint: this family has no fingerprint columns (mfp_*) to leave out')
+        return ~fp
+    raise ValueError(f'features must be one of {FEATURE_SETS}, got {choice!r}')
 
 
 def metrics(p, y):
@@ -124,6 +139,8 @@ def build_plan(a):
         c['hidden'] = [int(h) for h in c['hidden']]
         if c['loss'] not in ('squared', 'huber'):
             sys.exit(f"loss must be squared or huber, got {c['loss']}")
+        if c['features'] not in FEATURE_SETS:
+            sys.exit(f"features must be one of {FEATURE_SETS}, got {c['features']}")
         configs.append(c)
     seeds = [a.seed + 101 * i for i in range(a.members)]
     banks = {}
@@ -362,8 +379,9 @@ def main(argv=None):
                 for k in evals:
                     naive[k][:] = ytr.mean()
             for bi, spec in enumerate(banks):
-                p, hist, sec, cached = train_unit(f'{uname}-bank{bi}', spec, configs, Xtr, ytr, evals, device, dtype,
-                                                  ckpt_dir, ident, a.checkpoint_every, a.stop_after_epochs)
+                m = feature_mask(ds.features, spec['shared']['features'])   # every column for features='all'
+                p, hist, sec, cached = train_unit(f'{uname}-bank{bi}', spec, configs, Xtr[:, m], ytr, {k: v[:, m] for k, v in evals.items()},
+                                                  device, dtype, ckpt_dir, ident, a.checkpoint_every, a.stop_after_epochs)
                 seconds += sec
                 print(f'  {mode} {uname} bank{bi}: {len(spec["members"])} members, {spec["shared"]["epochs"]} epochs, '
                       f'{sec:.2f} s{" (from checkpoint)" if cached else ""}', flush=True)
