@@ -77,8 +77,12 @@ class Prep:
         self.clamp = cfg['clampOutput']
 
     def _log(self, X):
+        # Signed log1p: sign(x) * log1p(|x|). For x >= 0 it is log1p(x) exactly, so every training value (a column is chosen only if
+        # its training minimum is >= 0) and every result trained before this change is unchanged. Plain log1p gave NaN for a new
+        # value below -1 and a very large negative input just above -1; this stays finite and increasing everywhere (LES-024).
         X = np.array(X, float)
-        X[:, self.log1p] = np.log1p(X[:, self.log1p])
+        v = X[:, self.log1p]
+        X[:, self.log1p] = np.sign(v) * np.log1p(np.abs(v))
         return X
 
     def x(self, X):

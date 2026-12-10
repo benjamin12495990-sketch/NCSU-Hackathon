@@ -624,8 +624,15 @@ descriptor columns have values below −1. Both smoke individuals with `log1pAut
 `False` in this search. The chemistry family uses `log1pAuto`; whether its rows ever hit this has not been checked.
 
 *Update after the run:* chemistry has now been checked. Over its 7,982 rows, 3 folds and 15 log1p columns per fold, no validation
-row falls below −1, so its nightly scores are unaffected. A new molecule could still hit the bug at prediction time. It is still not
-fixed in the shared trainer (LES-024).
+row falls below −1, so its nightly scores are unaffected. A new molecule could still hit the bug at prediction time (LES-024).
+
+*Fixed the same day (LES-025):* `Prep` now uses a signed log, sign(x)·log1p(|x|), on the chosen columns. On x ≥ 0 this is exactly
+log1p(x), and a column is chosen only if all its training values are ≥ 0. So no training value and no stored result changes. In
+chemistry, no row in those columns is negative at all, in any fold or in the all-rows fit, so the nightly's chemistry scores are
+bit-identical. `CODE_VERSION['tabular']` is not bumped, so nothing retrains. A value below −1 now gives a finite, ordered input instead of
+NaN: on the surface-tension search folds with `log1pAuto`, 6 non-finite inputs (6 rows) before the fix, 0 after.
+`python -m gpu.tests.test_prep_log1p` checks both properties. The evolution script still fixes the trait to `False`, because it records
+what ran.
 
 #### Result (run 2026-12-10, 06:22 to 07:35 UTC, CPU; DEC-038)
 
@@ -672,7 +679,50 @@ How to read it:
   - trees − mean: −0.569, −1.367 to +0.077
   - current settings − mean: +0.553, −0.720 to +1.655
 
-  The largest TEST group (16 rows) carries 11% of the evolved network's error.
+  The TEST group with the most error (16 rows) carries 11% of the evolved network's error.
+
+#### Where the hard fold's error comes from (post hoc, 2026-12-10; DEC-039)
+
+Run with `python -m gpu.evolve_tabular_hard_fold <new json>`; the numbers are in `gpu/evolve_tabular_hard_fold_2026-12-10.json`. It
+uses only the 736 SEARCH rows and their saved out-of-fold predictions, so the evolution TEST is not used again.
+
+- **One paper.** Group 119 is one source: Pałkowski et al. 2013, *Chem. Biol. Drug Des.* 83, 278 (10.1111/cbdd.12236), 70 newly
+  synthesised 3,3'-(α,ω-dioxaalkyl)bis(1-alkylimidazolium) chlorides, all measured at 25 °C. It is the family's largest group. It
+  carries 61% of the hard fold's error and 17% of all search error, with 10% of the rows.
+- **A series nobody else covers.** Its alkyl tails run from methyl to C16. The short-tail members barely lower the surface tension:
+  26 of the family's 34 values above 50 mN/m come from this paper, against 1% of the other gemini rows.
+- **The halogen is the counter-ion.** The hard fold's "halogen" is mostly the chloride or bromide counter-ion of cationic and gemini
+  surfactants (91% of rows), not fluorinated tails (1%).
+- **The values look real.** The abstract says the compounds were synthesised and measured. Within the series, the surface tension
+  falls steadily with chain length (r = −0.89 against carbon count), as expected for a homologous series.
+  - [Speculative] For methyl to propyl tails, "at the CMC" may mark an aggregation break rather than true micelles. Only the paper's
+    methods section, which is closed access, can say.
+- **The models miss the trend, not just the ends.** With the paper held out, the evolved network predicts 38.9 to 53.0 for values of
+  26.4 to 61.9 (r = 0.18):
+  - +12 too high on the long-tail members below 40 mN/m;
+  - −9 too low on the short-tail members above 50.
+
+  Trees do worse here (MAE 9.5 against 8.0) because they cannot predict outside the training range.
+- **Sources differ more than molecules.** 58% of the label variance (all 972 rows) lies between reference groups. Within other
+  references, the carbon-count trend is inconsistent (median r = +0.10 over 59 groups of 5 or more). Grouped CV here mostly asks the
+  model to predict a new paper's chemotype.
+- **Without the paper** (sensitivity only; the paper stays in the data, DEC-039), the search out-of-fold MAE is:
+
+  | Model | With the paper | Without |
+  |---|---|---|
+  | Evolved | 4.52 | 4.15 |
+  | Random winner | 4.39 | 3.81 |
+  | Current settings | 4.70 | 4.09 |
+  | Trees | 4.40 | 3.87 |
+  | Mean | 5.72 | 5.10 |
+
+  On the paper itself the evolved network does best (8.05 against 9.89, 10.49 and 9.5). That is where its edge over the random winner
+  comes from; elsewhere it is worse.
+  - [Speculative] This may be why it led on the TEST: smoother extrapolation to an unseen chemotype.
+
+What this means for the product: a prediction for a new homologous series, or for a weakly surface-active compound (above about
+50 mN/m), rests on at most one source and should be marked outside the training data. More series measured by more labs would do more
+for this family than more settings search.
 
 ## 9. The neighbour rule (fixed 2026-11-26) and how to measure what the fix changed
 
