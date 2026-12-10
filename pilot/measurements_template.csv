@@ -1,0 +1,5 @@
+# The lab fills this in after measuring. One row per sample code from the predictions. measured: the value in the batch's unit.
+# dropped: yes only for a reason the lab states without having seen our predictions (failed run, sample lost); give drop_reason.
+sample_code,measured,measured_on,method,dropped,drop_reason
+EXAMPLE-01,383.0,2027-01-20,"DSC, 10 K/min, second heating, midpoint",no,
+EXAMPLE-02,,2027-01-21,"DSC, 10 K/min, second heating, midpoint",yes,"pan leaked during the run"

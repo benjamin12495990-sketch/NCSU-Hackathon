@@ -1,0 +1,7 @@
+# Copy this file to pilot/private/<batch>/predictions.csv and replace the EXAMPLE rows (they are refused at commit).
+# One row per sample. sample_code: the lab's code only, no composition. arm: planned (phase 1); ours or lab (phase 2).
+# prediction, low90, high90: the model's value and its 90% interval. rule_prediction: the simple rule's value (e.g. the Fox equation).
+# outside_training: yes when the sample is outside what the model was trained on, declared before measuring. Lines starting with # are ignored.
+sample_code,arm,prediction,low90,high90,rule_prediction,outside_training,note
+EXAMPLE-01,planned,381.2,372.0,390.4,379.5,no,
+EXAMPLE-02,planned,402.7,390.1,415.3,398.0,yes,"monomer B not in training data"

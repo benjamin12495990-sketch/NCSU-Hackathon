@@ -40,3 +40,6 @@ gpu/data_cache/
 .venv/
 .venv-gpu/
 venv/
+
+# Lab pilot: lab data and sealed predictions never enter git (pilot/README.md)
+pilot/private/

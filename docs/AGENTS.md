@@ -13,6 +13,7 @@ Several agents work this repo in parallel. Read this before editing so we don't 
 | `research/` | literature grounding, MCP usage, citations | adding or checking sources |
 | `domains/` | scope beyond concrete (materials and chemistry; no biology). Plans only | expanding scope |
 | `docs/` | project context, scope, these notes | documenting |
+| `pilot/` | lab pilot: prediction templates, sealing and scoring scripts; lab data only in the git-ignored `pilot/private/` | running a lab pilot |
 
 To avoid merge pain: keep new work in `research/`, `domains/`, and `docs/` (added by the
 scope-expansion effort) separate from the app directories above. Prefer a branch per task.
