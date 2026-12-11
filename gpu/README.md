@@ -548,6 +548,10 @@ three blend families. The trees, the six trees-recommended families' recommended
 trees built by `gpu/export_site.py`) do not change. A data or recommendation change retrains the family with 5 seeds; it grows again on a later
 night. In a CPU check, seeds trained by a later run are bit-identical to the same seeds trained in one run (`gpu/pipeline/tests/test_nightly_tab_grow.py`);
 on the GPU the batch shapes are the same as the sweep's, and a seed is in any case a draw from the same training procedure.
+**Table growth is turned off (DEC-046)**, before its first night: `TAB_GROW_SEEDS = 0` in `gpu/pipeline/nightly.py`. The expected gain was
+about 0.3% on the three blend families, inside the noise, for about 4.5 GPU hours over two nights, and an outside review (2026-12-10) put
+nightly work on unchanged data in the waste column. An unchanged table family is skipped again, as before DEC-044. The code stays, and its
+tests run with growth switched on; setting the constant back to 5 restores it, as a new decision.
 The TBmBJ task leaves out the 53 crystals of the JARVIS-Leaderboard measured band-gap benchmark that have a TBmBJ value
 (`gpu/structure/bandgap_benchmark_holdout.json`), so its models can later be scored against measured gaps on crystals they never saw.
 Since DEC-026 every crystal of those crystals' chemical systems is left out too (455 more), so no polymorph or near-copy stays in training.

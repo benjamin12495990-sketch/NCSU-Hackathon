@@ -31,6 +31,10 @@ trainer's own sequence 11 + 101 i, so seed i is the same network whichever night
 TAB_GROW_MINUTES estimated GPU minutes on table growth; families whose recommended model uses the network (the blend) go first, then the
 cheapest. A family's recommendation is part of its key (TRAINING_FIELDS), so changing it in recipes.json retrains five seeds and the
 family grows again on a later night.
+
+Table growth is turned off (DEC-046: TAB_GROW_SEEDS = 0) before its first night: the expected gain was about 0.3% on the three blend
+families, inside the noise, for about 4.5 GPU hours over two nights. An unchanged table family is then skipped, as before DEC-044, and
+the night says nothing about it. The code stays and is tested with growth switched on; setting TAB_GROW_SEEDS back to 5 restores it.
 """
 import glob
 import hashlib
@@ -57,8 +61,9 @@ CARRY_FILES = {'result.json', 'predictions.npz', 'run_config.json', 'split.json'
                'baselines.json', 'baselines_predictions.npz'}
 # Seed growth for unchanged table families (DEC-044), also kept out of recipes.json. Five at a time: the trainer trains every seed of
 # a setting together in one batched network bank on the GPU, so two new seeds would likely cost nearly as much GPU time as five, while
-# five cost one standard sweep (gpu/pipeline/plan.py TAB_EST_MIN, measured). TAB_GROW_SEEDS = 0 turns table growth off.
-TAB_GROW_SEEDS = 5
+# five cost one standard sweep (gpu/pipeline/plan.py TAB_EST_MIN, measured). TAB_GROW_SEEDS = 0 turns table growth off, and it is off
+# (DEC-046); 5 is the setting DEC-044 describes.
+TAB_GROW_SEEDS = 0
 TAB_MAX_SEEDS = 10
 TAB_GROW_MINUTES = 180
 TAB_SEED0, TAB_SEED_STEP = 11, 101   # gpu/train_tabular.py: the seeds of a run are --seed + 101 i, and the sweep uses --seed 11
@@ -259,13 +264,16 @@ def expected_tab_configs(f, smoke):
     return [normalized_config({**BASE, **FAMILY_DEFAULTS[f], **g}) for g in tabular_grid(f, 'smoke' if smoke else 'standard')]
 
 
-def tab_grow_plan(f, entry, *, expect_configs, expect_sha, cap=TAB_MAX_SEEDS, step=TAB_GROW_SEEDS):
+def tab_grow_plan(f, entry, *, expect_configs, expect_sha, cap=TAB_MAX_SEEDS, step=None):
     """For a table family whose key did not change: ((carried seeds, new seeds, source folder, jobs to carry), None), or (None, reason)
-    when it cannot grow, or (None, None) when it is full. Every run in the source folder must hold the data and settings tonight's growth
-    run will use, and the seeds must be the trainer's sequence 11 + 101 i with none missing, so the pooled ensemble is exactly what
-    one run with that many seeds would have trained (up to the GPU's rounding)."""
+    when it cannot grow, or (None, None) when it is full or growth is off. Every run in the source folder must hold the data and settings
+    tonight's growth run will use, and the seeds must be the trainer's sequence 11 + 101 i with none missing, so the pooled ensemble is
+    exactly what one run with that many seeds would have trained (up to the GPU's rounding). step None reads TAB_GROW_SEEDS when called."""
     from gpu.pipeline.analyze import tab_runs
     from gpu.train_tabular import normalized_config
+    step = TAB_GROW_SEEDS if step is None else step
+    if step <= 0:
+        return None, None   # growth turned off (DEC-046): nothing to say every night
     folder = Path(entry['folder']) if entry.get('folder') else None
     if folder is None or not folder.is_dir():
         return None, f'tab:{f} was not grown: its last folder ({folder.name if folder else "none"}) is not on this computer'
@@ -340,7 +348,7 @@ def build_nightly_plan(*, device, smoke, ram_gb, cpu_threads, registry_path, for
             carry.append({'target': t, 'from': folder.name if beside else str(folder),
                           'jobs': [f'struct_{t}_sys_s{sd}' for sd in have] + [f'trees_{t}_sys']})
     tab_grow, tab_waiting = {}, []
-    if not force:
+    if not force and TAB_GROW_SEEDS > 0:   # off since DEC-046
         from gpu.data import load
         from gpu.pipeline.plan import TAB_EST_MIN
         cands = []

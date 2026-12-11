@@ -17,6 +17,14 @@ from gpu.structure.train_structure import DEFAULT_ZIP
 
 SHA = 'data-sha-of-the-family'
 ROWS = 7
+SHIPPED_GROW_SEEDS = N.TAB_GROW_SEEDS   # read before the fixture below switches growth on
+
+
+@pytest.fixture(autouse=True)
+def growth_on(monkeypatch):
+    """Table growth is off in the shipped nightly (DEC-046). These tests switch it on with DEC-044's five seeds, so the code that stays
+    keeps working; test_the_shipped_nightly_grows_no_table_family checks the shipped setting."""
+    monkeypatch.setattr(N, 'TAB_GROW_SEEDS', 5)
 
 
 def _seeds(first, n):
@@ -228,6 +236,20 @@ def test_force_retrains_instead_of_growing(tmp_path):
     plan = N.build_nightly_plan(device='cuda', smoke=False, ram_gb=64, cpu_threads=1, registry_path=reg, families=['alloys'], targets=[T], force=True)
     assert 'tab_alloys' in [j['id'] for j in plan['jobs']] and not any(j['id'].startswith('tabgrow_') for j in plan['jobs'])
     assert not any(c.get('family') for c in plan.get('carry', []))
+
+
+def test_the_shipped_nightly_grows_no_table_family(tmp_path, monkeypatch):
+    # DEC-046: turning growth back on is a new decision, so this test is meant to be changed with it
+    assert SHIPPED_GROW_SEEDS == 0
+    monkeypatch.setattr(N, 'TAB_GROW_SEEDS', SHIPPED_GROW_SEEDS)
+    reg, _, T = _registry_with(tmp_path, ['alloys', 'polymers'])
+    plan = N.build_nightly_plan(device='cuda', smoke=False, ram_gb=64, cpu_threads=1, registry_path=reg, families=['alloys', 'polymers'], targets=[T])
+    assert not any(j['id'].startswith(('tab_', 'tabgrow_', 'base_')) for j in plan['jobs'])
+    assert not any(c.get('family') for c in plan.get('carry', []))
+    n = plan['nightly']
+    assert {'tab:alloys', 'tab:polymers'} <= set(n['skipped']) and not any(k.startswith('tab:') for k in n['retrain'])
+    assert not n.get('tab_waiting') and not any('tab:' in k for k in n.get('grow', {}))
+    assert not any('grow' in x.lower() and 'tab:' in x for x in plan['notes'])
 
 
 def test_the_registry_takes_a_grown_family_only_with_every_seed(tmp_path):
