@@ -6,7 +6,9 @@ known**. Nothing here is a laboratory result, and no comparison on laboratory da
 
 ## What was fixed before any run was looked at
 
-Written in the header of `scripts/rival_simulation.mjs` before the first full run, and not changed afterwards:
+By the author's account, fixed before the first full run. The repository cannot show that order: the script, the first run's
+results and this file were first committed together. The header of `scripts/rival_simulation.mjs` lists the design; its
+"post-hoc" line was added after the first results, and its usage line shows `--runs 200` where the study used 400.
 
 - Six scenarios: a true law, the rival laws listed, six (in one case five) starting measurements in a narrow part of the range,
   bell-shaped scatter. In five scenarios the true law is on the list; in the sixth it is not.
@@ -27,32 +29,33 @@ first run exactly (same seeds), so the two summaries differ only by the added fi
 ## Results
 
 The tables in this section are from the **first run**. After it, a code review found faults in the page's code, they were
-corrected, and the study was run a second time with the script unchanged. The page and the how-to guide quote the second run,
-because that is the code they ship; it is in "Run again after the review" below. The two runs agree to within 0.2 percentage
+corrected, and the study was run a second time with the script unchanged. A third run followed a change to the fitter's starting
+points (DEC-049). The page and the how-to guide quote the third run, because that is the code they ship; the second and third are
+in "Run again after the review" below, and they give the same figures. The two runs agree to within 0.2 percentage
 points on every pooled figure.
 
 Share of runs correctly decided:
 
 | Scenario (simulated, 400 runs each) | Added | Proposed | Evenly spaced | Random |
 | --- | --- | --- | --- | --- |
-| First-order growth (true) against second-order | 0 | 1% | 1% | 1% |
+| First-order growth (true) against second-order | 0 | 0.5% | 0.5% | 0.5% |
 |  | 1 | 92% | 55% | 56% |
 |  | 2 | 99% | 87% | 77% |
 |  | 4 | 100% | 99% | 95% |
 | Gordon-Taylor (true) against Fox and the linear rule | 0 | 13% | 13% | 13% |
 |  | 1 | 48% | 26% | 16% |
 |  | 2 | 93% | 44% | 21% |
-|  | 4 | 100% | 95% | 38% |
+|  | 4 | 99.5% | 95% | 38% |
 | Hall-Petch (true) against inverse grain size | 0 | 52% | 52% | 52% |
 |  | 1 | 100% | 78% | 68% |
 |  | 2 | 100% | 87% | 75% |
 |  | 4 | 100% | 100% | 86% |
 | Langmuir (true) against Freundlich | 0 | 78% | 78% | 78% |
 |  | 1 | 100% | 99% | 98% |
-|  | 2 | 100% | 100% | 100% |
+|  | 2 | 100% | 100% | 99.5% |
 |  | 4 | 100% | 100% | 100% |
 | VFT (true) against Arrhenius, log scale | 0 | 27% | 27% | 27% |
-|  | 1 | 100% | 64% | 53% |
+|  | 1 | 99.5% | 64% | 53% |
 |  | 2 | 100% | 89% | 73% |
 |  | 4 | 100% | 100% | 93% |
 
@@ -91,26 +94,39 @@ Share of runs correctly decided:
 ## What this does and does not show
 
 - **Clearly better early, nearly level later.** Pooled over the five scenarios, the proposed measurements are clearly better than
-  evenly spaced ones after one and after two added measurements; one scenario at a time, in five of five after one and in four of
-  five after two (in the fifth, Langmuir against Freundlich, both had reached 100%). After four added measurements the pooled
-  difference is about one percentage point: four evenly spaced points with both ends included nearly catch up. The gain is in how
-  few measurements are needed, not in where one ends up.
+  evenly spaced ones taken in a random order (limit 3) after one and after two added measurements; one scenario at a time, in
+  five of five after one and in four of five after two (in the fifth, Langmuir against Freundlich, both had reached 100%). After
+  four added measurements the pooled difference is about one percentage point: four evenly spaced points with both ends included
+  nearly catch up. The gain is in how few measurements are needed, not in where one ends up.
 - **Against random points**, pooled, the proposed ones are clearly better at one, two and four added measurements; one scenario
   at a time, in five, four and four of five.
 - **When the true law is not listed, the page decides for a wrong one**, as it must: the shares add up to 100% over the list.
   The pattern-in-misses check did not flag this after one or two added measurements and did after four. The post-hoc check did
-  not help in this scenario: it fired about as rarely as it does when the true law is listed.
+  not help in this scenario: it fired about as rarely as it does when the true law is listed. Following the proposal brought the
+  wrong verdict sooner: after one added measurement in 100% of runs, against 74.5% with evenly spaced and 85% with random points.
+  The fit check fired only once ten measurements were in, under every strategy: in none of the runs with nine or fewer, and with
+  ten in 97% (proposed), 97% (evenly spaced) and 85.5% (random). Both runs of the study give these numbers.
 - **The stated "chance it decides"** was below what happened in every scenario where the two differ. The true law was fixed in each
   scenario, while that number averages over which law is true, so this is not a proper test of it.
 
 Limits a reviewer would raise first:
 
 1. The scenarios were chosen by the author of the tool. All start from a narrow range, which is where a designed point helps most.
-   Data already spread over the whole range would show a smaller gain.
+   Data already spread over the whole range would show a smaller gain. Where one listed law contains another (Arrhenius in VFT;
+   the linear rule and Fox in Gordon-Taylor), the larger law is the true one. Had the simpler one been true, it could not have
+   reached the 95% mark: with n measurements BIC lets it lead by at most the square root of n to 1 (71% with 6, 76% with 10).
 2. The scatter is bell-shaped, independent and of the stated kind. Real instruments drift and produce outliers.
-3. The baseline is "evenly spaced including both ends". A person who knows the system might choose better than that.
+3. The baseline takes four evenly spaced points, both ends included, in a random order. After two added measurements it had
+   both ends of the range in only 338 of the 2,000 runs with the true law listed, and in those runs it decided correctly as often
+   as the proposal (336 runs each, in both study runs; counted after the results were seen, so post-hoc). Measuring the two ends
+   first was not run as a baseline; those runs suggest it would do about as well as the proposal after two measurements. A
+   person who knows the system might choose better still.
 4. One "true law not listed" scenario is one case, not a rate.
 5. Nothing here has been tried in a laboratory.
+6. The lists of rivals were fixed by hand, two or three laws each. The page's own search ("Find rivals for me"), which fits every
+   equation of the library, was not part of the study. With six to ten measurements it often offers a law that fits better than
+   the true one, and once its offers are added the true law reaches 95% far less often. That was seen in exploratory runs made
+   after these results (not kept in the repository); it is not measured here.
 
 ## Run again after the review (2026-12-12)
 
@@ -137,32 +153,39 @@ blind. The post-hoc check stays post-hoc in both.
 | designed minus random after 2 | 29.3 [27.6, 31.1]; clearly better in 4 of 5 | 29.3 [27.6, 31.1]; clearly better in 4 of 5 |
 | designed minus random after 4 | 17.7 [16.4, 18.9]; clearly better in 4 of 5 | 17.7 [16.4, 18.9]; clearly better in 4 of 5 |
 
-The verdicts are the same in both runs: clearly better than evenly spaced points pooled after one and after two added
-measurements (one scenario at a time in 5 of 5 and 4 of 5), about one percentage point after four, and a wrong law reaching 95%
-in every run when the true law is not listed. All of it is simulated.
+The verdicts are the same in both runs: clearly better than evenly spaced points in a random order, pooled, after one and after
+two added measurements (one scenario at a time in 5 of 5 and 4 of 5), about one percentage point after four, and a wrong law
+reaching 95% in every run when the true law is not listed. All of it is simulated.
+
+**Third run, after the units change (DEC-049).** The fitter's random starting points were changed to follow the units of the data
+(review finding numerics-2), and the study was run once more into `after_units/`, script unchanged. Every pooled comparison above,
+every interval, every share of runs correctly decided, wrong or flagged (as printed, in whole percent) and every per-scenario
+interval is the same as in the second run. What moved: the mean share of the true law, in the fourth decimal at most; where the
+designed first point fell, in a few of the 400 runs of three scenarios; and the share of Hall-Petch runs whose leader was flagged
+after four designed points, 2.75% to 2.5%. This run, too, was made after the earlier results were seen.
 
 Second run in full:
 
 | Scenario (simulated, 400 runs each) | Added | Proposed | Evenly spaced | Random |
 | --- | --- | --- | --- | --- |
-| First-order growth (true) against second-order | 0 | 1% | 1% | 1% |
+| First-order growth (true) against second-order | 0 | 0.5% | 0.5% | 0.5% |
 |  | 1 | 92% | 55% | 56% |
 |  | 2 | 99% | 87% | 77% |
 |  | 4 | 100% | 99% | 95% |
 | Gordon-Taylor (true) against Fox and the linear rule | 0 | 12% | 12% | 12% |
 |  | 1 | 48% | 26% | 16% |
 |  | 2 | 93% | 44% | 21% |
-|  | 4 | 100% | 95% | 38% |
+|  | 4 | 99.5% | 95% | 38% |
 | Hall-Petch (true) against inverse grain size | 0 | 52% | 52% | 52% |
 |  | 1 | 100% | 78% | 68% |
 |  | 2 | 100% | 87% | 75% |
 |  | 4 | 100% | 100% | 86% |
 | Langmuir (true) against Freundlich | 0 | 78% | 78% | 78% |
 |  | 1 | 100% | 99% | 98% |
-|  | 2 | 100% | 100% | 100% |
+|  | 2 | 100% | 100% | 99.5% |
 |  | 4 | 100% | 100% | 100% |
 | VFT (true) against Arrhenius, log scale | 0 | 27% | 27% | 27% |
-|  | 1 | 100% | 64% | 53% |
+|  | 1 | 99.5% | 64% | 53% |
 |  | 2 | 100% | 89% | 73% |
 |  | 4 | 100% | 100% | 93% |
 
@@ -178,7 +201,11 @@ Second run in full:
 | True law not listed (True law not listed: Sips data, Langmuir against Freundlich) | After 1 added | After 2 | After 4 |
 | --- | --- | --- | --- |
 | A wrong law holds at least 95% (proposed points) | 100% | 100% | 100% |
+| The same, evenly spaced points | 74.5% | 100% | 100% |
+| The same, random points | 85% | 98.5% | 100% |
 | The fit check flags the leader (proposed points) | 0% | 0% | 97% |
+| The same, evenly spaced points | 0% | 0% | 97% |
+| The same, random points | 0% | 0% | 85.5% |
 | Post-hoc: a result outside every 99% range, so far (proposed points) | 1% | 1% | 1% |
 
 | Post-hoc check, true law listed: share of runs in which it fired at least once in four added measurements | Proposed | Evenly spaced | Random |
@@ -202,8 +229,10 @@ Second run in full:
 
 - `simulation_summary.json`: the summary of the first run.
 - `posthoc_surprise/simulation_summary.json`: the same with the post-hoc field.
-- `after_review/simulation_summary.json`: the summary of the second run (what the page and `docs/RIVALS_GUIDE.md` quote), and
-  `after_review/sim_<scenario>.json.gz`: every run of it.
+- `after_review/simulation_summary.json`: the summary of the second run, and `after_review/sim_<scenario>.json.gz`: every run of
+  it.
+- `after_units/simulation_summary.json`: the summary of the third run (what the page and `docs/RIVALS_GUIDE.md` quote), and
+  `after_units/sim_<scenario>.json.gz`: every run of it.
 - `posthoc_surprise/sim_<scenario>.json.gz`: every run of the rerun (which contains everything the first run did). The
   uncompressed per-run files are not in git.
 
@@ -218,5 +247,5 @@ node scripts/rival_simulation.mjs --combine --out /tmp/rival_check
 ```
 
 The seeds are fixed, so the same Node version and the same code give the same numbers (checked once: the rerun into
-`posthoc_surprise/`). With the code as it is now, the commands reproduce `after_review/`, not the first run. A different Node version
+`posthoc_surprise/`). With the code as it is now, the commands reproduce `after_units/`, not the earlier runs. A different Node version
 may round differently in the last digit of a fit and change a count by a run or two; that has not been tried.

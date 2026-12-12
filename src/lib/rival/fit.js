@@ -126,6 +126,62 @@ function scales(data) {
   return out
 }
 
+// How each parameter changes when the measurements are given in other units: with every value of input v multiplied by cx and
+// every measured value by cy, the same curve has theta_j multiplied by cx^a * cy^b, where { x: [a for each input], y: b } is
+// returned for parameter j. A rate has a = -1, a time a = 1, an exponent a = b = 0, an amplitude b = 1. Differentiating
+// f(cx x; theta') = f(x; theta) at cx = 1 gives x df/dx + sum_j a_j theta_j df/dtheta_j = 0 at every row (and likewise for cy),
+// a linear least-squares problem for the powers, solved at several points. null for a parameter whose power of cy is not found:
+// the points do not agree on it, the equations do not hold (an equation with a fixed offset in y), or they do not determine it.
+function unitPowers(model, data, points) {
+  const p = model.params.length, n = data.y.length, nv = data.X[0]?.length ?? 0
+  const per = []
+  for (const theta of points) {
+    const at = rowsAt(model, data, theta)
+    if (!at) continue
+    const C = at.G.map((row) => row.map((g, j) => g * theta[j]))
+    const A = zeros(p)
+    for (const row of C) for (let a = 0; a < p; a++) for (let b = 0; b < p; b++) A[a][b] += row[a] * row[b]
+    const inv = symInverseScaled(A)
+    const resid = (t, s) => t.map((v, i) => v - C[i].reduce((acc, c, b) => acc + c * s[b], 0))
+    const solve = (t) => {
+      if (!t.every(Number.isFinite)) return null
+      const s = new Array(p).fill(0)
+      for (let pass = 0; pass < 3; pass++) { // the normal equations, then two rounds of refinement
+        const r = resid(t, s)
+        for (let a = 0; a < p; a++) for (let b = 0; b < p; b++) for (let i = 0; i < n; i++) s[a] += inv.inverse[a][b] * C[i][b] * r[i]
+      }
+      const r = resid(t, s)
+      if (!(r.reduce((acc, v) => acc + v * v, 0) <= 1e-8 * t.reduce((acc, v) => acc + v * v, 0))) return null
+      return s.map((v, j) => (inv.loose.some((u) => Math.abs(u[j]) > 1e-6) ? null : v))
+    }
+    const h = 1e-5
+    const x = Array.from({ length: nv }, (_, v) => solve(data.X.map((row) => {
+      if (row[v] === 0) return 0
+      const up = row.slice(), dn = row.slice()
+      up[v] *= 1 + h; dn[v] *= 1 - h
+      return -(model.value(up, theta) - model.value(dn, theta)) / (2 * h)
+    })))
+    per.push({ y: solve(at.f.map((f) => (model.logScale ? 1 : f))), x })
+  }
+  // The value that more than half of the points agree on, and at least two (at a point where the curve hardly depends on a
+  // parameter its power comes out inexact), rounded to a thousandth: the powers are small rational numbers.
+  const agree = (get) => {
+    const v = per.map(get).filter((q) => q !== null && q !== undefined)
+    for (const q of v) {
+      const near = v.filter((r) => Math.abs(r - q) < 1e-3).length
+      if (near >= 2 && 2 * near > v.length) return Math.round(q * 1000) / 1000
+    }
+    return null
+  }
+  return model.params.map((_, j) => {
+    const y = agree((q) => q.y?.[j])
+    const x = Array.from({ length: nv }, (_, v) => agree((q) => q.x[v]?.[j]))
+    // An unknown power of cx (an equation written for a fraction; the B in A / B^r, which becomes B^(1/cx)) is taken as zero:
+    // the parameter is then drawn around a size that does not depend on the unit of x.
+    return y === null ? null : { x: x.map((q) => q ?? 0), y }
+  })
+}
+
 // Values and derivatives of the equation at every row, or null where one of them is not finite.
 function rowsAt(model, data, theta) {
   const n = data.y.length, p = theta.length
@@ -234,28 +290,61 @@ export function fitModel(model, data, opts = {}) {
     return finish(model, data, { theta: [], S, iterations: 0, converged: true }, lower, upper, { tried: 1, agreed: 1 }, base)
   }
 
-  const rand = rng(opts.seed ?? 20261212)
   const pool = scales(data)
   const given = (opts.starts ?? []).filter((s) => Array.isArray(s) && s.length === p && s.every(Number.isFinite))
-  // Random points, drawn first so that the parameters that only scale or shift the curve can be found from points that have a
-  // value. Each is kept as drawn and, in `cands`, with those parameters solved exactly: the screening then compares the other
-  // parameters only, and no longer depends on the unit the measured values happen to be in.
-  const drawn = []
-  const nRandom = opts.random ?? 600
-  for (let k = 0; k < nRandom; k++) {
-    const t = new Array(p)
-    for (let j = 0; j < p; j++) {
-      // Around a suggested start half of the time (within a factor of 30), otherwise a size taken from the data.
-      const around = given.length && rand() < 0.5 ? Math.abs(given[Math.floor(rand() * given.length)][j]) : 0
-      const mag = (around > 0 ? around : pool[Math.floor(rand() * pool.length)]) * Math.pow(10, (rand() * 2 - 1) * 1.5)
-      const canNeg = lower[j] < 0, canPos = upper[j] > 0
-      t[j] = clamp((canNeg && (!canPos || rand() < 0.35) ? -1 : 1) * mag, lower[j], upper[j])
-    }
-    drawn.push(t)
+  // Typical sizes of each input and of the measured values (the values themselves, also when the fit is to their logarithm).
+  const sizes = (col) => {
+    const a = col.map(Math.abs).filter((v) => v > 0).sort((u, v) => u - v)
+    return [a[Math.floor(a.length / 2)], Math.max(...col) - Math.min(...col)].filter((v) => Number.isFinite(v) && v > 0)
   }
+  const xSizes = (data.X[0] ?? []).map((_, v) => sizes(data.X.map((row) => row[v])))
+  const ySizes = sizes(model.logScale ? data.y.map(Math.exp) : data.y)
+  // Random points. A parameter whose units are known (unitPowers) is drawn around a size made from the data in those units, so
+  // that the same measurements in other units give the same points, in those units; any other parameter around one of the sizes
+  // in `pool`. The first draw, made before the units are known, serves to find points where the equation has a value. Each
+  // point is kept as drawn and, in `cands`, with the parameters that only scale or shift the curve solved exactly.
+  const nRandom = opts.random ?? 600
+  const draw = (powers) => {
+    const rand = rng(opts.seed ?? 20261212)
+    const out = []
+    for (let k = 0; k < nRandom; k++) {
+      const t = new Array(p)
+      for (let j = 0; j < p; j++) {
+        // Around a suggested start half of the time (within a factor of 30), otherwise a size taken from the data.
+        const around = given.length && rand() < 0.5 ? Math.abs(given[Math.floor(rand() * given.length)][j]) : 0
+        let size = around, decades = 1.5
+        if (!(size > 0)) {
+          const u = powers?.[j]
+          if (u) {
+            size = 1
+            u.x.forEach((e, v) => { const s = xSizes[v][Math.floor(rand() * xSizes[v].length)]; if (e) size *= Math.pow(s, e) })
+            const s = ySizes[Math.floor(rand() * ySizes.length)]
+            if (u.y) size *= Math.pow(s, u.y)
+            decades = 3
+          } else size = pool[Math.floor(rand() * pool.length)]
+        }
+        const mag = size * Math.pow(10, (rand() * 2 - 1) * decades)
+        const canNeg = lower[j] < 0, canPos = upper[j] > 0
+        t[j] = clamp((canNeg && (!canPos || rand() < 0.35) ? -1 : 1) * mag, lower[j], upper[j])
+      }
+      out.push(t)
+    }
+    return out
+  }
+  let drawn = draw(null)
   const valid = (t) => !Number.isNaN(evaluate(model, data, t))
-  const probes = [...given.map((s) => s.map((v, j) => clamp(v, lower[j], upper[j]))), ...drawn].filter(valid).slice(0, 2)
-  const parts = opts.project === false ? { linear: [], scale: null } : linearParts(model, data, probes, lower, upper)
+  // Points to find those parameters and the units from: where the equation has a value, and preferably where it depends on every
+  // parameter (at a point where exp(-k t) is zero at every measurement, k would pass for a parameter that only scales the curve).
+  const usable = [...given.map((s) => s.map((v, j) => clamp(v, lower[j], upper[j]))), ...drawn].filter(valid)
+  const telling = (t) => { const at = rowsAt(model, data, t); return !!at && model.params.every((_, j) => at.G.some((row) => row[j] !== 0)) }
+  const probes = []
+  for (const t of usable) if (probes.length < 6 && telling(t)) probes.push(t)
+  for (const t of usable) if (probes.length < 6 && !probes.includes(t)) probes.push(t)
+  const parts = opts.project === false ? { linear: [], scale: null } : linearParts(model, data, probes.slice(0, 2), lower, upper)
+  if (xSizes.every((s) => s.length) && ySizes.length) {
+    const powers = unitPowers(model, data, probes)
+    if (powers?.some(Boolean)) drawn = draw(powers)
+  }
   const cands = []
   const consider = (theta, settle) => {
     const t0 = theta.map((v, j) => clamp(v, lower[j], upper[j]))

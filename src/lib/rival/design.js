@@ -41,7 +41,7 @@ export function candidateGrid(lo, hi, step = null, count = null) {
     // last one), so that a proposal is still a value the person said can be set.
     const first = Math.ceil(lo / step - 1e-9), last = Math.floor(hi / step + 1e-9)
     const stride = last - first > 2000 ? Math.ceil((last - first) / 480) : 1
-    for (let k = first; k <= last; k += stride) out.push(Number((k * step).toPrecision(12)))
+    for (let k = first; k <= last && out.length <= 2002; k += stride) out.push(Number((k * step).toPrecision(12)))
     if (out.length && stride > 1 && (last - first) % stride !== 0) out.push(Number((last * step).toPrecision(12)))
     return out.length ? out : [lo]
   }
@@ -55,7 +55,8 @@ export function candidateGrid(lo, hi, step = null, count = null) {
   // such spacing that needs no more than 241 points), so that a proposal is a value a person would set: 9.5, not 9.425.
   const st = roundStep((hi - lo) / 240)
   out.push(lo)
-  for (let k = Math.floor(lo / st) + 1; k * st < hi - 1e-9 * (hi - lo); k++) {
+  // (at most 241 values lie between the ends; the count also stops a k that no longer grows, for values near 1e16)
+  for (let k = Math.floor(lo / st) + 1, n = 0; n < 250 && k * st < hi - 1e-9 * (hi - lo); k++, n++) {
     const v = Number((k * st).toPrecision(12))
     if (v > lo + 1e-9 * (hi - lo)) out.push(v)
   }

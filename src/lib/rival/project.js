@@ -9,6 +9,7 @@ import { gridDigits } from './design.js'
 
 export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 export const MAX_MODELS = 12 // explanations that can be listed at once
+export const MAX_ROWS = 2000 // rows the table takes: a paste beyond it is cut, with a note, and a saved file keeps no more
 export const STORE_KEY = 'fd:rivals:v1'
 export const FORMAT = 'rival-explanations-project'
 
@@ -104,7 +105,8 @@ export function fromExample(ex) {
 export function autoRange(xs) {
   const v = xs.filter(Number.isFinite)
   if (v.length < 2) return null
-  const lo = Math.min(...v), hi = Math.max(...v)
+  let lo = Infinity, hi = -Infinity
+  for (const q of v) { if (q < lo) lo = q; if (q > hi) hi = q } // a loop, not Math.min(...v): a spread of many values overflows the stack
   if (!(hi > lo)) return null
   const pad = 0.25 * (hi - lo)
   let a = lo - pad, b = hi + pad
@@ -179,15 +181,15 @@ export function numbers(text) {
 // those that the block uses), a header line kept if the first line is not numbers. Returns { header, rows: [[x, y, sd?]], skipped }.
 export function parseTable(text) {
   const lines = String(text ?? '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
-  if (!lines.length) return { header: null, rows: [], skipped: 0, columns: 0 }
+  if (!lines.length) return { header: null, rows: [], skipped: 0, columns: 0, commaThree: 0 }
   // Tabs or semicolons decide when the block has them. Otherwise it is commas or runs of spaces, and a comma can also be a
   // decimal comma ("1 2,31"): the one that gives more lines with two numbers is taken (commas, when both give the same).
-  const split = (sep) => lines.map((l) => l.split(sep).map((c) => c.trim().replace(/^"|"$/g, '')))
+  const split = (sep) => lines.map((l) => (sep === ',' ? commaCells(l) : l.split(sep)).map((c) => c.trim().replace(/^"|"$/g, '')))
   const good = (cells) => cells.filter((c) => Number.isFinite(num(c[0])) && Number.isFinite(num(c[1]))).length
   let cells
   if (lines.some((l) => l.includes('\t'))) cells = split(/\t/)
   else if (lines.some((l) => l.includes(';'))) cells = split(/;/)
-  else { const byComma = split(/,/), bySpace = split(/\s+/); cells = good(bySpace) > good(byComma) ? bySpace : byComma }
+  else { const byComma = split(','), bySpace = split(/\s+/); cells = good(bySpace) > good(byComma) ? bySpace : byComma }
   // A first line that is not numbers is a header only if it has a letter in it: "1,234.5" is a number this page cannot read
   // (a thousands separator), and that line is counted as skipped, not taken for the names of the columns.
   let header = null
@@ -199,14 +201,30 @@ export function parseTable(text) {
     if (Number.isFinite(x) && Number.isFinite(y)) rows.push(Number.isFinite(sd) ? [x, y, sd] : [x, y])
     else skipped++
   }
-  // columns: the most cells found in one line, so the page can say that a fourth column and beyond were not used
-  return { header, rows, skipped, columns: cells.reduce((m, c) => Math.max(m, c.filter((v) => v !== '').length), 0) }
+  // columns: the most cells found in one line, so the page can say that a fourth column and beyond were not used;
+  // commaThree: cells like 1,200, read with a decimal comma (1.2), so the page can say how they were read
+  return { header, rows, skipped, columns: cells.reduce((m, c) => Math.max(m, c.filter((v) => v !== '').length), 0),
+    commaThree: cells.reduce((n, c) => n + c.slice(0, 3).filter((v) => /^[-+]?[1-9]\d{0,2},\d{3}$/.test(v)).length, 0) }
+}
+
+// The cells of a comma-separated line. A comma inside quotes stays in its cell: a CSV file written with decimal commas quotes
+// its numbers ("1,5","2,5").
+function commaCells(line) {
+  const cells = ['']
+  let quoted = false
+  for (const ch of line) {
+    if (ch === '"') quoted = !quoted
+    if (ch === ',' && !quoted) cells.push('')
+    else cells[cells.length - 1] += ch
+  }
+  return cells
 }
 
 // Text that a spreadsheet would run as a formula (it starts with = + - or @ and is not a number) gets an apostrophe in front.
 const csvSafe = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) && !Number.isFinite(Number(v)) ? `'${v}` : String(v))
-const csvCell = (v) => { const t = csvSafe(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
-export const toCsv = (lines) => lines.map((l) => l.map(csvCell).join(',')).join('\n') + '\n'
+const csvCell = (v) => { const t = csvSafe(v); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
+// CRLF line ends, as spreadsheet programs on Windows expect; the page adds a byte-order mark when it downloads the file
+export const toCsv = (lines) => lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n'
 
 // A sheet for the bench: one line per proposed measurement, what each explanation expects there, and an empty column for the result.
 export function labSheet(project, planning, letters) {
@@ -234,6 +252,9 @@ export function readProject(text, exampleIds = []) {
   const base = blankProject()
   const str = (v, max = 200) => (typeof v === 'string' ? v.slice(0, max) : typeof v === 'number' ? String(v) : '')
   const xName = str(p.xName, 40) || 'x'
+  // a cell longer than 40 characters is cut and marked "…", so it reads as not a number (outlined, row incomplete) and is never
+  // taken for a different number
+  const cell = (v) => { const t = str(v); return t.length > 40 ? `${t.slice(0, 39)}…` : t }
   const seen = new Set()
   const idOf = (m) => { const id = typeof m.id === 'string' && /^[\w:-]{1,60}$/.test(m.id) && !seen.has(m.id) ? m.id : newId('m'); seen.add(id); return id }
   const whole = (v, max) => Math.min(max, Math.max(1, Math.round(Number(v) || 1)))
@@ -241,12 +262,12 @@ export function readProject(text, exampleIds = []) {
     // The example a project was started from is kept (its source note, and for the simulated one its "simulated" label and
     // buttons, must survive a reload); an id this page does not know is dropped.
     ...base, title: str(p.title), exampleId: exampleIds.includes(p.exampleId) ? p.exampleId : null, xName, yName: str(p.yName, 40) || 'y', xUnit: str(p.xUnit, 40), yUnit: str(p.yUnit, 40),
-    rows: p.rows.slice(0, 2000).map((r) => ({ id: newId('r'), x: str(r?.x, 40), y: str(r?.y, 40), sd: str(r?.sd, 40), added: !!r?.added, simulated: !!r?.simulated })),
+    rows: p.rows.slice(0, MAX_ROWS).map((r) => ({ id: newId('r'), x: cell(r?.x), y: cell(r?.y), sd: cell(r?.sd), added: !!r?.added, simulated: !!r?.simulated })),
     models: p.models.slice(0, MAX_MODELS).filter((m) => m && (typeof m.eq === 'string' || lawById(m.lawId)))
       .map((m) => { const eq = str(m.eq, 400), lawId = lawById(m.lawId) ? m.lawId : undefined
         return { id: idOf(m), name: str(m.name, 80) || 'Explanation', eq, lawId, on: m.on !== false, ...(lawId ? {} : { x: symbolFor(eq, xName, str(m.x, 40)) }) } }),
     settings: { ...base.settings, ...Object.fromEntries(Object.entries(p.settings ?? {}).filter(([k]) => k in base.settings)
-      .map(([k, v]) => [k, typeof base.settings[k] === 'boolean' ? !!v : k === 'count' ? whole(v, 4) : k === 'replicates' ? whole(v, 5)
+      .map(([k, v]) => [k, typeof base.settings[k] === 'boolean' ? v === true : k === 'count' ? whole(v, 4) : k === 'replicates' ? whole(v, 5)
         : k === 'noiseMode' ? (['estimate', 'given', 'column'].includes(v) ? v : 'estimate') : str(v, 40)])) },
   }
 }

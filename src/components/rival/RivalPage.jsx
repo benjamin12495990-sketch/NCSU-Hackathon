@@ -9,8 +9,8 @@ import { FAMILIES, LAWS, lawById, lawsOf, symbolOf } from '../../lib/rival/libra
 import { EXAMPLES, exampleById, simulate } from '../../lib/rival/examples.js'
 import { CHECKED, FITTER_NOTE, REFERENCES } from '../../lib/rival/references.js'
 import { studyText } from '../../lib/rival/study.js'
-import studySummary from '../../../research/rival_models/after_review/simulation_summary.json'
-import { LETTERS, MAX_MODELS, STORE_KEY, aPct, blankProject, equationOf, fmt, fromExample, labSheet, newId, notNumber, num, numbers, odds, parseTable, pct, percent, pointsText, rangeDigits, readProject, resultRow, scatterText, toEngine, typicalError } from '../../lib/rival/project.js'
+import studySummary from '../../../research/rival_models/after_units/simulation_summary.json'
+import { LETTERS, MAX_MODELS, MAX_ROWS, STORE_KEY, aPct, blankProject, equationOf, fmt, fromExample, labSheet, newId, notNumber, num, numbers, odds, parseTable, pct, percent, pointsText, rangeDigits, readProject, resultRow, scatterText, toEngine, typicalError } from '../../lib/rival/project.js'
 import RivalPlot, { HistoryChart } from './RivalPlot.jsx'
 import { DASHES } from './dashes.js'
 import './rival.css'
@@ -33,6 +33,9 @@ function download(name, text, type) {
 const withUnit = (name, unit) => (unit ? `${name} (${unit})` : name)
 const GUIDE = 'https://github.com/benjamin12495990-sketch/NCSU-Hackathon/blob/main/docs/RIVALS_GUIDE.md'
 const stepCache = new Map() // the analysis of a given set of rows and explanations, so the history is not refitted on every keystroke
+// Added results the history follows one by one: each is a full refit of every row, so a long history, or a short one over a
+// large table, would stall every edit. At most 20, and fewer when the table is long (about 4000 rows refitted in all).
+const historyLength = (rows) => Math.max(1, Math.min(20, Math.floor(4000 / Math.max(1, rows))))
 
 // What the fit check found, worded by the test that was made: the size of the misses against the errors entered or against the
 // scatter of repeats, or their pattern along the input. [passes, doubtful (p under 0.05), fails (p under 0.01)]
@@ -105,9 +108,11 @@ function RivalPageInner({ onBack }) {
 
   // How the shares moved with each measurement added on this page: the same analysis on the rows up to that point.
   const steps = useMemo(() => {
-    const added = shown.rows.filter((r) => rowFlags.get(r.id))
-    if (!added.length || analysis.failed) return []
-    const base = shown.rows.filter((r) => !rowFlags.get(r.id))
+    const all = shown.rows.filter((r) => rowFlags.get(r.id))
+    if (!all.length || analysis.failed) return []
+    // only the last few added results are followed; any before them count with the starting measurements
+    const added = all.slice(-historyLength(shown.rows.length)), before = all.length - added.length, followed = new Set(added.map((r) => r.id))
+    const base = shown.rows.filter((r) => !followed.has(r.id))
     const at = (rows) => {
       const key = JSON.stringify([rows.map((r) => [r.x, r.y, r.sd]), shown.models, shown.settings.logScale, shown.settings.noise])
       if (!stepCache.has(key)) {
@@ -118,12 +123,12 @@ function RivalPageInner({ onBack }) {
     }
     return Array.from({ length: added.length + 1 }, (_, k) => {
       const last = k ? added[k - 1] : null
-      return { shares: Object.fromEntries(at([...base, ...added.slice(0, k)]).entries.map((e) => [e.id, e.share])), x: last?.x ?? null, y: last?.y ?? null,
+      return { n: before + k, shares: Object.fromEntries(at([...base, ...added.slice(0, k)]).entries.map((e) => [e.id, e.share])), x: last?.x ?? null, y: last?.y ?? null,
         simulated: last ? !!simFlags.get(last.id) : false,
         surprise: last ? surprise(at([...base, ...added.slice(0, k - 1)]), last.x, last.y) : null }
     })
   }, [shown, rowFlags, simFlags, analysis.failed])
-  const stepName = (k) => (steps[k]?.simulated ? `simulated value ${k}` : `added measurement ${k}`)
+  const stepName = (k) => (steps[k]?.simulated ? `simulated value ${steps[k].n}` : `added measurement ${steps[k]?.n ?? k}`)
 
   const patch = (p) => setProject((old) => ({ ...old, ...p }))
   const setting = (k, v) => setProject((old) => ({ ...old, settings: { ...old.settings, [k]: v } }))
@@ -131,8 +136,9 @@ function RivalPageInner({ onBack }) {
   const replaceAll = (next) => {
     // Ask before throwing away work: rows or explanations that are not the untouched example (or the empty start).
     const untouched = contentOf(project) === contentOf(example ? fromExample(example) : blankProject())
-    if (!untouched && !window.confirm('Replace the measurements and explanations on this page? Save the project first if you want to keep them.')) return
+    if (!untouched && !window.confirm('Replace the measurements and explanations on this page? Save the project first if you want to keep them.')) return false
     setProject(next); setFound(null); setResults({}); setResultSd(''); setPaste(''); setPasteNote(null); setCompare(''); setFileError(null); setSimNote(null); setFree({ x: '', y: '' })
+    return true
   }
   const full = project.models.length >= MAX_MODELS
   const addModel = (m) => setProject((old) => (old.models.length >= MAX_MODELS ? old : { ...old, models: [...old.models, { id: newId('m'), on: true, ...m }] }))
@@ -141,12 +147,13 @@ function RivalPageInner({ onBack }) {
   const record = (x, values, simulated) => {
     const xv = num(x), ys = [].concat(values)
     if (!Number.isFinite(xv) || !ys.length || !ys.every(Number.isFinite)) return
+    if (project.rows.filter((r) => r.x !== '' || r.y !== '').length + ys.length > MAX_ROWS) { setSimNote(`Not added: the table holds at most ${MAX_ROWS} rows. Remove rows you no longer need, then add the result again.`); return }
     setProject((old) => {
       let rows = old.rows.filter((r) => r.x !== '' || r.y !== '')
       for (const y of ys) rows = [...rows, resultRow(xv, y, { simulated, ownErrors: old.settings.noiseMode === 'column', typed: resultSd, rows })]
       return { ...old, rows }
     })
-    setPasteNote(null)
+    setPasteNote(null); setSimNote(null)
   }
   // A value drawn from the hidden law of a simulated example, once per planned repeat.
   const simulateAt = (x, times = 1) => {
@@ -159,14 +166,18 @@ function RivalPageInner({ onBack }) {
   const takePaste = (append) => {
     const t = parseTable(paste)
     if (!t.rows.length) { setPasteNote('No rows with two numbers were found in the pasted text.'); return }
-    const rows = t.rows.map(([x, y, sd]) => ({ id: newId('r'), x: String(x), y: String(y), sd: sd === undefined ? '' : String(sd) }))
+    const room = MAX_ROWS - (append ? project.rows.filter((r) => r.x !== '' || r.y !== '').length : 0)
+    if (room < 1) { setPasteNote(`Nothing was added: the table already holds ${MAX_ROWS} rows, the most it takes.`); return }
+    const rows = t.rows.slice(0, room).map(([x, y, sd]) => ({ id: newId('r'), x: String(x), y: String(y), sd: sd === undefined ? '' : String(sd) }))
     const named = t.header && !append ? { xName: t.header[0]?.slice(0, 40) || 'x', yName: t.header[1]?.slice(0, 40) || 'y', xUnit: '', yUnit: '' } : {}
     setProject((old) => ({ ...old, ...named, exampleId: append ? old.exampleId : null, title: append ? old.title : '',
       rows: append ? [...old.rows.filter((r) => r.x !== '' || r.y !== ''), ...rows] : rows,
       settings: append ? old.settings : { ...old.settings, noiseMode: t.rows.every((r) => r.length === 3) ? 'column' : old.settings.noiseMode === 'column' ? 'estimate' : old.settings.noiseMode, lo: '', hi: '', step: '' } }))
     const first = t.rows[0]
-    setPasteNote(`${rows.length} ${rows.length === 1 ? 'row' : 'rows'} read; the first as ${fmt(first[0], 8)} and ${fmt(first[1], 8)}${first.length === 3 ? ` ± ${fmt(first[2], 8)}` : ''}`
+    setPasteNote(`${t.rows.length} ${t.rows.length === 1 ? 'row' : 'rows'} read; the first as ${fmt(first[0], 8)} and ${fmt(first[1], 8)}${first.length === 3 ? ` ± ${fmt(first[2], 8)}` : ''}`
       + `${t.skipped ? `; ${t.skipped} ${t.skipped === 1 ? 'line' : 'lines'} skipped (not two numbers)` : ''}`
+      + `${rows.length < t.rows.length ? `; only the first ${rows.length} were taken, because the table holds at most ${MAX_ROWS} rows` : ''}`
+      + `${t.commaThree ? `; a comma followed by three digits was read as a decimal comma (1,200 as 1.2)` : ''}`
       + `${t.columns > 3 ? `; ${t.columns} columns were found and only the first three were used (input, value, error)` : ''}`
       + `${!append && t.rows.every((r) => r.length === 3) ? '; the third column was read as the error (±) of each row' : ''}`
       + `${!t.header ? '' : append ? '; the header line was not used, the columns keep their names' : `; columns named ${t.header.slice(0, 2).join(' and ')}`}.`)
@@ -181,7 +192,11 @@ function RivalPageInner({ onBack }) {
   }
   const openFile = async (file) => {
     if (!file) return
-    try { const p = readProject(await file.text(), EXAMPLE_IDS); setFileError(null); replaceAll(p) } catch (e) { setFileError(e.message) }
+    try {
+      const text = await file.text(), p = readProject(text, EXAMPLE_IDS), n = JSON.parse(text).rows.length
+      setFileError(null)
+      if (replaceAll(p) && n > p.rows.length) setPasteNote(`Only the first ${p.rows.length} of the ${n} rows in this file were read: the table holds at most ${MAX_ROWS} rows.`)
+    } catch (e) { setFileError({ message: e.message, project }) }
   }
 
   const customCheck = useMemo(() => {
@@ -237,6 +252,8 @@ function RivalPageInner({ onBack }) {
   // on the log scale an error as large as its value says the row is nearly worthless, or that fractions were typed for errors
   const hugeErrors = s.noiseMode === 'column' && s.logScale ? project.rows.filter((r) => num(r.sd) > 0 && num(r.y) > 0 && num(r.sd) >= num(r.y)).length : 0
   const ownErrors = shown.settings.noise?.mode === 'column'
+  // rows with a number like 1,200: read with a decimal comma (1.2), a thousand times too small if the comma separates thousands
+  const commaRows = project.rows.filter((r) => [r.x, r.y, r.sd].some((v) => /^\s*[-+]?[1-9]\d{0,2},\d{3}\s*$/.test(String(v ?? '')))).length
 
   return (
     <div className="rv">
@@ -259,7 +276,9 @@ function RivalPageInner({ onBack }) {
           <label className="quiet rv-file">Open project<input type="file" accept=".json,application/json" onChange={(e) => { openFile(e.target.files[0]); e.target.value = '' }} /></label>
         </div>
         <p className="note">New here? The <a href={GUIDE} target="_blank" rel="noreferrer">how-to guide</a> (opens in a new tab) walks through an example, then through using your own measurements.</p>
-        {fileError && <p className="error" role="alert">{fileError}</p>}
+        <p className="note">What you enter stays in this browser and is not sent anywhere. It is still here when you come back, on this computer and browser; on a shared computer, press “Start with my own data” when you are done.</p>
+        {/* a refused file is old news once the work on the page changes */}
+        {fileError?.project === project && <p className="error" role="alert">{fileError.message}</p>}
         {example && (
           <p className="note rv-example">
             <strong>{example.kind === 'simulated' ? 'Simulated example.' : 'Example with real measurements.'}</strong> {example.blurb} {example.source} {example.rangeNote}
@@ -291,7 +310,8 @@ function RivalPageInner({ onBack }) {
                 </tbody>
               </table>
             </div>
-            <p className="rv-actions"><button type="button" className="chip" onClick={() => patch({ rows: [...project.rows, { id: newId('r'), x: '', y: '', sd: '' }] })}>+ Add a row</button></p>
+            <p className="rv-actions"><button type="button" className="chip" disabled={project.rows.length >= MAX_ROWS} onClick={() => patch({ rows: [...project.rows, { id: newId('r'), x: '', y: '', sd: '' }] })}>+ Add a row</button></p>
+            {commaRows > 0 && <p className="note" role="status">In {commaRows} {commaRows === 1 ? 'row' : 'rows'} a number has a comma followed by three digits, like 1,200. The comma is read as a decimal comma: 1,200 is 1.2. If it separates thousands, type the number without it: 1200.</p>}
             {leftOutLog > 0 && <p className="note" role="status">{leftOutLog} {leftOutLog === 1 ? 'row is' : 'rows are'} left out: a value of zero or below cannot be used on the log scale.</p>}
             {leftOutSd > 0 && <p className="note" role="status">{leftOutSd} {leftOutSd === 1 ? 'row is' : 'rows are'} left out: no error (±) above zero is entered for {leftOutSd === 1 ? 'it' : 'them'}.</p>}
             {s.noiseMode === 'column' && s.logScale && <p className="note">Each ± is in {project.yUnit || `the unit of ${yName}`}, like the value beside it: not a fraction and not a percentage. The page divides it by its value to use it on the log scale.</p>}
@@ -397,7 +417,7 @@ function RivalPageInner({ onBack }) {
             <p className="note" role="status">
               {customCheck?.error ? <span className="rv-bad">{customCheck.error}</span>
                 : customCheck ? <>Reads {customCheck.symbol} as {customCheck.symbol === xName ? 'the measured input' : `the measured input (${xName})`} and will fit {customCheck.params.length === 1 ? 'one number' : `${customCheck.params.length} numbers`}: {customCheck.params.join(', ')}. If one of these is a misspelt name, correct it first.{customCheck.euler ? ' The e in e^(…) is read as Euler’s number, 2.718….' : ''}</>
-                : <>Write the measured input as x{isName(project.xName) && project.xName !== 'x' ? ` or ${project.xName}` : ''}; every other name is a number to fit. Use + − * / ^ and exp, ln, log10, sqrt, sin, cos, tanh, erf, a decimal point (2.5, not 2,5), and only the right-hand side: the page writes “{yName} =” in front.</>}
+                : <>Write the measured input as x{isName(project.xName) && project.xName !== 'x' ? ` or ${project.xName}` : ''}; every other name is a number to fit. Use + − * / ^ and exp, ln, log10, sqrt, sin, cos, tanh, erf, a decimal point (2.5, not 2,5), and the right-hand side is enough: the page writes “{yName} =” in front.</>}
             </p>
             <button type="button" className="quiet" disabled={full || !customCheck || !!customCheck.error} onClick={addCustom}>Add my equation</button>
           </div>
@@ -512,12 +532,12 @@ function RivalPageInner({ onBack }) {
       {ok && (
         <section className={stale ? 'card fam-section rv-stale' : 'card fam-section'} aria-busy={stale}>
           <div className="sectionhead"><h2>4. The measurement that would tell them apart</h2>
-            {picks.length > 0 && <div className="sectionhead-actions"><button type="button" className="quiet" onClick={() => download('next-measurements.csv', labSheet(project, planning, letters), 'text/csv')}>Download lab sheet (CSV)</button></div>}
+            {picks.length > 0 && <div className="sectionhead-actions"><button type="button" className="quiet" onClick={() => download('next-measurements.csv', '﻿' + labSheet(project, planning, letters), 'text/csv;charset=utf-8')}>Download lab sheet (CSV)</button></div>}
           </div>
           {verdict.unfit && picks.length > 0 && <p className="warn" role="status">The best supported explanation does not fit the measurements (step 3). The plan below only chooses between the curves listed, and all of them may be wrong: look for another explanation, or check the measurements, before spending a measurement on it.</p>}
           {picks.length > 0 ? (
             <p className="rv-verdict">
-              {settled ? 'The listed explanations are already told apart. To test that verdict hardest, measure' : 'Measure'} at {xName} = {pointsText(picks.map((p) => p.x), project.xUnit, xd)}{reps > 1 ? `, ${reps} times each` : ''}.
+              {settled ? 'One explanation already holds at least 95% of the evidence. To test that lead, measure' : 'Measure'} at {xName} = {pointsText(picks.map((p) => p.x), project.xUnit, xd)}{reps > 1 ? `, ${reps} times each` : ''}.
               <span className="rv-sub"> {picks.length === 1 ? (reps > 1 ? `These ${reps} repeats together are` : 'This one measurement is') : `Together these ${picks.length} ${reps > 1 ? 'points' : 'measurements'} are`} expected to settle {pct(picks[picks.length - 1].frac)} of the open question{picks.length === 1 && !settled ? `, with ${aPct(picks[0].pDecide)} chance of leaving one explanation with at least 95%` : ''}.</span>
             </p>
           ) : planning.reason === 'decided' && verdict.unfit ? (
@@ -547,7 +567,7 @@ function RivalPageInner({ onBack }) {
           {usedRows > 0 && <div className="rv-plotwrap"><RivalPlot analysis={analysis} eng={shown} letters={letters} order={order} rowFlags={rowFlags} xLabel={xLabel} yLabel={yLabel} compareX={Number.isFinite(compareX) ? compareX : null} leaderId={leaderId} mode={leaderId ? view : 'curves'} xDigits={xd} /></div>}
           <p className="note rv-legend">
             {project.models.filter((m) => !entryOf(m.id)?.error && m.on !== false).map((m) => <span key={m.id}><Swatch index={order.get(m.id)} lead={m.id === leaderId} /> {letters.get(m.id)} {m.name}</span>)}
-            <span>Shaded around a curve: 90% range of that fitted curve (no shading where the measurements do not pin the curve down). Open circles: your measurements; filled: added on this page. Numbered lines: where to measure next.{!picks.length && planning?.check ? ' Line marked “check”: the hardest test of the verdict.' : ''}{Number.isFinite(compareX) && !compareOut ? ' Line marked “yours”: the point you typed.' : ''} A curve that leaves the frame carries its letter where it leaves.{view === 'diff' && leaderId ? ' Grey band: where 90% of single measurements would fall if the leader were right.' : ''}</span>
+            <span>Shaded around a curve: 90% range of that fitted curve (no shading where the measurements do not pin the curve down). Open circles: your measurements; filled: added on this page.{picks.length ? ' Numbered lines: where to measure next.' : ''}{!picks.length && planning?.check ? ' Line marked “check”: the hardest test of the verdict.' : ''}{Number.isFinite(compareX) && !compareOut ? ' Line marked “yours”: the point you typed.' : ''} A curve that leaves the frame carries its letter where it leaves.{view === 'diff' && leaderId ? ' Grey band along the flat line of the leader: where 90% of single measurements would fall if the leader were right.' : ''}</span>
           </p>
           <div className="rv-controls">
             <div><label htmlFor="rv-lo">Lowest {xName} you can set</label><input id="rv-lo" value={s.lo} aria-invalid={prob.lo || prob.order} placeholder={eng.auto ? `${fmt(eng.auto.lo, 6)} (assumed)` : 'a number'} onChange={(e) => setting('lo', e.target.value)} /></div>
@@ -658,14 +678,14 @@ function RivalPageInner({ onBack }) {
                   <thead><tr><th>After</th><th className="num">{xLabel}</th><th className="num">{yLabel}</th>{judged.map((m) => <th key={m.id} className="num">{letters.get(m.id)}</th>)}<th>Expected beforehand by</th></tr></thead>
                   <tbody>
                     {steps.map((st, i) => (
-                      <tr key={i}><td>{i === 0 ? 'the starting measurements' : stepName(i)}</td><td className="num">{st.x == null ? '' : fmt(st.x, 8)}</td><td className="num">{st.y == null ? '' : fmt(st.y)}</td>
+                      <tr key={i}><td>{i > 0 ? stepName(i) : st.n ? `the starting measurements and the first ${st.n} added` : 'the starting measurements'}</td><td className="num">{st.x == null ? '' : fmt(st.x, 8)}</td><td className="num">{st.y == null ? '' : fmt(st.y)}</td>
                         {judged.map((m) => <td key={m.id} className="num">{pct(st.shares[m.id] ?? 0)}</td>)}
                         <td>{!st.surprise ? '' : st.surprise.none ? <span className="flag low">none of them</span> : st.surprise.by.filter((b) => Math.abs(b.z) <= st.surprise.limit).map((b) => letters.get(b.id)).join(', ')}</td></tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              <p className="note">Each letter’s column is its share of the evidence after that row. “Expected beforehand by” names the explanations whose 99% range for that result, from the fit made before it was added, contained it. That range is wider than the 90% ranges shown in step 4, so a result can fall outside a 90% range there and still be listed here.</p>
+              <p className="note">{steps[0].n ? `Only the last ${steps.length - 1} added results are followed one by one. ` : ''}Each letter’s column is its share of the evidence after that row. “Expected beforehand by” names the explanations whose 99% range for that result, from the fit made before it was added, contained it. That range is wider than the 90% ranges shown in step 4, so a result can fall outside a 90% range there and still be listed here.</p>
             </>
           )}
         </section>
@@ -675,8 +695,10 @@ function RivalPageInner({ onBack }) {
         <h2>How this can be wrong</h2>
         <ul>
           <li><strong>It only compares what is listed.</strong> The shares always add up to 100%, even when every listed equation is wrong. There are two guards, and both are weak: the check for a pattern in the misses, which rarely fires with fewer than about ten points, and a warning when an added measurement lies outside the 99% range of every listed explanation.</li>
+          <li><strong>“Find rivals for me” can offer an equation that fits better than the right one.</strong> It tries every equation of the library, and with a handful of measurements one of them often fits these points a little better, by chance or because it contains the right equation with one more number to fit. “Ahead of … by N to 1” in its list means that it fits these points better, not that it is more likely to be right.</li>
           <li><strong>The shares are an approximation.</strong> They come from the Schwarz criterion (BIC), which assumes many measurements, equal odds beforehand and bell-shaped scatter. With a handful of points, read “9 to 1” as “leaning”, not as a probability to quote.</li>
           <li><strong>A flexible equation can be favoured for the wrong reason, and a rigid one too.</strong> BIC charges for each fitted number; that charge is a convention, not a law. The proposed measurement does not depend on it much; the shares do.</li>
+          <li><strong>A rival that contains the right equation keeps it below 95%.</strong> When a listed rival is the right equation with one more number to fit, the right one can lead by at most the square root of the number of measurements to 1: 71% with 6 measurements, 76% with 10. Reaching 95% needs at least 361. Stop instead when the best measurement left would settle only a few percent.</li>
           <li><strong>The scatter is assumed to be the same everywhere</strong> (or the same percentage, on the log scale), independent from point to point, with no drift between sessions. A drifting instrument looks like evidence for the more flexible equation.</li>
           <li><strong>Far outside the measured range the fitted curves are extrapolations.</strong> The ranges shown use a straight-line approximation of each equation around its fitted numbers and can be too narrow there. The proposal often lands at the edge of the range you entered: check that your equipment and the equations are valid there.</li>
           <li><strong>The fitting can miss.</strong> For equations with many fitted numbers it may stop at a poor fit. {FITTER_NOTE}</li>

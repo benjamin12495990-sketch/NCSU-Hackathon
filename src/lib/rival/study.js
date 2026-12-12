@@ -6,19 +6,20 @@ const pts = (v) => (100 * v).toFixed(0)
 const pt1 = (v) => (100 * v).toFixed(1) // differences and their intervals: one decimal, so that a bound is never rounded past its value
 const iv = (p) => `${pt1(p.diff)} percentage points [${pt1(p.lo)}, ${pt1(p.hi)}]`
 
-// summary: a summary file of the study. The page passes research/rival_models/after_review/simulation_summary.json, the study run
-// again on the code as corrected after review (the first run is in the folder above it; research/rival_models/README.md compares
-// the two). posthoc: a summary that carries the check added after the first results were seen (the same file), or null.
+// summary: a summary file of the study. The page passes research/rival_models/after_units/simulation_summary.json, the study's
+// third run, on the code the page ships (the first run is in the folder above it, the second in after_review/;
+// research/rival_models/README.md compares them). posthoc: a summary that carries the check added after the first results were seen (the same file), or null.
 export function studyText(summary, posthoc = null) {
   const p = summary.pooled['designed-minus-even-after-2']
   const N = p.perScenario.length, K = p.perScenario.filter((q) => q.lo > 0).length
   const setting = `In simulation (${N} sets of rival laws with the true one listed, ${summary.scenarios[0]?.runs ?? '?'} runs each), `
   const what = `after two added measurements the true law held at least 95% of the evidence in ${iv(p)} more of the runs`
   let head
-  if (p.lo > 0 && K === N) head = `${setting}the proposed measurements were clearly better than evenly spaced ones, in each of the ${N} scenarios: ${what}.`
-  else if (p.lo > 0) head = `${setting}pooled over the scenarios the proposed measurements were clearly better than evenly spaced ones: ${what}. One scenario at a time they were clearly better in ${K} of ${N}.`
-  else if (p.hi < 0) head = `${setting}the proposed measurements were clearly worse than evenly spaced ones: ${what}.`
-  else head = `${setting}there was no clear difference between the proposed measurements and evenly spaced ones: ${what}.`
+  const even = 'evenly spaced ones taken in a random order' // the study's baseline; with both ends first it was not run
+  if (p.lo > 0 && K === N) head = `${setting}the proposed measurements were clearly better than ${even}, in each of the ${N} scenarios: ${what}.`
+  else if (p.lo > 0) head = `${setting}pooled over the scenarios the proposed measurements were clearly better than ${even}: ${what}. One scenario at a time they were clearly better in ${K} of ${N}.`
+  else if (p.hi < 0) head = `${setting}the proposed measurements were clearly worse than ${even}: ${what}.`
+  else head = `${setting}there was no clear difference between the proposed measurements and ${even}: ${what}.`
 
   const p4 = summary.pooled['designed-minus-even-after-4'], pr = summary.pooled['designed-minus-random-after-2']
   let more = ''

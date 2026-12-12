@@ -40,10 +40,10 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.dat')).sort()) {
   }
 }
 
-// The sentence about this on the page (FITTER_NOTE in references.js) says 16 of the 17, whatever the random seed. The seventeenth,
-// Eckerle4, is a narrow peak: a random start finds it with some seeds and not with others (3 of 9 tried), so it is not asserted.
-test('with no starting values at all, 16 of the 17 problems are still solved, with three different random seeds', () => {
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.dat') && f !== 'Eckerle4.dat').sort()) {
+// The sentence about this on the page (FITTER_NOTE in references.js) says all 17 with each seed tested. Eckerle4, a narrow peak,
+// was found with only 3 of 10 seeds before the starting points followed the units of the data (DEC-049).
+test('with no starting values at all, all 17 problems are still solved, with three different random seeds', () => {
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.dat')).sort()) {
     const d = readNist(join(dir, file))
     for (const seed of [undefined, 1, 2]) {
       const fit = fitModel(compile(d.equation, d.variables), { X: d.X, y: d.y, sigma: null }, { seed })
@@ -65,6 +65,29 @@ test('the answer does not depend on the unit the numbers are in', () => {
   for (const [cx, cy] of [[1, 1000], [60, 1], [1000, 1], [3600, 1], [1e-3, 1e-6]]) {
     const f = fit(cx, cy)
     assert.ok(Math.abs(f.S / (cy * cy) - base.S) < 1e-6 * base.S, `x times ${cx}, y times ${cy}: S = ${f.S / (cy * cy)} against ${base.S}`)
+  }
+})
+
+test('starting points follow the units: an equation whose best values are far from every size in the data gives one S in any unit', () => {
+  const fit = (rows, eq, lower, cx, cy) => fitModel(compile(eq, ['x']), { X: rows.map((r) => [r[0] * cx]), y: rows.map((r) => r[1] * cy), sigma: null }, { lower }).S / (cy * cy)
+  // a property of a blend, rising gently: Temkin's B log(A x) and Schiller's n log(p0 / x) are a + b log(x) written another way,
+  // with A near 1e6 and p0 near 1e-6 here. The first version of the fitter found them only in some units of y (finding numerics-2).
+  const blend = [[0.1, 306.17], [0.2, 309.86], [0.3, 316.82], [0.4, 319.34], [0.5, 326.92], [0.6, 335.82], [0.7, 341.48], [0.8, 352.5], [0.9, 367.7]]
+  const line = fit(blend, 'a + b * log(x)', undefined, 1, 1)
+  for (const [cx, cy] of [[1, 1e-9], [1, 1e-3], [1, 1e3], [1, 1e9], [60, 1], [1000, 1], [1e-3, 1e3]]) {
+    for (const eq of ['B * log(A * x)', 'n * log(p0 / x)']) {
+      const S = fit(blend, eq, [-Infinity, 1e-300], cx, cy)
+      assert.ok(Math.abs(S - line) < 1e-6 * line, `${eq}, x times ${cx}, y times ${cy}: S = ${S} against ${line} for a + b log(x)`)
+    }
+  }
+  // a rate rising steeply with temperature, against a first-order approach to a plateau: with y in larger units the fitter used
+  // to take the rate constant for a parameter that only scales the curve (at a point where exp(-k T) is zero at every row)
+  const rate = [[280, 0.03552], [293.33, 0.074439], [306.67, 0.15187], [320, 0.29956], [333.33, 0.5325], [346.67, 0.93142], [360, 1.529],
+    [373.33, 2.6002], [386.67, 3.7992], [400, 5.8871]]
+  const first = fit(rate, 'yinf * (1 - exp(-k * x))', [-Infinity, 1e-300], 1, 1)
+  for (const [cx, cy] of [[1, 1e-6], [1, 1e3], [1, 1e6], [60, 1], [3600, 1]]) {
+    const S = fit(rate, 'yinf * (1 - exp(-k * x))', [-Infinity, 1e-300], cx, cy)
+    assert.ok(Math.abs(S - first) < 1e-4 * first, `first order, x times ${cx}, y times ${cy}: S = ${S} against ${first}`)
   }
 })
 

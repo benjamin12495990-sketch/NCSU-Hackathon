@@ -118,6 +118,18 @@ test('guide, section 4: the practice numbers give the sentences the guide quotes
   says(`names the hardest test of that verdict, at ${fmt(after.planning.check.x)} min`)
 })
 
+test('guide, section 5.5: the wording of the verdict changes at the ratios the guide gives', async () => {
+  const { verdict, ratioText } = await import('./evidence.js')
+  const level = (ratio) => verdict([{ id: 'a', name: 'A', share: ratio, adequacy: 'ok' }, { id: 'b', name: 'B', share: 1, adequacy: 'ok' }]).level
+  assert.deepEqual([2.99, 3, 19.99, 20, 149.99, 150].map(level), ['no-clear-difference', 'leaning', 'leaning', 'strong', 'strong', 'very-strong'])
+  for (const row of ['| No clear difference between A and B | under 3 to 1 |', '| A is ahead of B, but not decisively | 3 to 1 or more, under 20 to 1 |',
+    '| Strong evidence for A over B | 20 to 1 or more, under 150 to 1 |', '| Very strong evidence for A over B | 150 to 1 or more |']) says(row)
+  assert.equal(ratioText(19.96), '19.9')
+  says('(19.9 to 1, not 20 to 1)')
+  assert.equal(ratioText(1000), 'more than 1,000')
+  says('from 1,000 on is printed as "more than 1,000 to 1"')
+})
+
 test('guide, section 5: the counts, the library table and the equation rules match the code', () => {
   says(`one of ${['zero', 'one', 'two', 'three', 'four', 'five'][EXAMPLES.length]} examples`)
   assert.equal(EXAMPLES.filter((e) => e.kind === 'simulated').length, 1)
@@ -147,15 +159,31 @@ test('guide, section 5: the counts, the library table and the equation rules mat
   assert.deepEqual(compile('a * pi * x', ['x']).params, ['a'])
 })
 
+test('guide, sections 5 and 9: the marks and limits the guide names are those of the code', async () => {
+  const { DECIDED_SHARE } = await import('./evidence.js')
+  const { MIN_SHARE } = await import('./engine.js')
+  const { MAX_MODELS } = await import('./project.js')
+  assert.equal(DECIDED_SHARE, 0.95)
+  says('One explanation holds at least 95% of the evidence among those listed.')
+  assert.equal(MIN_SHARE, 1e-4)
+  says('its share is under 0.01%')
+  assert.equal(MAX_MODELS, 12)
+  says('Up to twelve explanations can be listed.')
+  const most = toEngine({ ...blankProject(), settings: { ...blankProject().settings, count: 9, replicates: 9 } }).settings
+  assert.deepEqual([most.count, most.replicates], [4, 5])
+  says('| Measurements to plan | 1 to 4.')
+  says('| Repeats at each point | 1 to 5.')
+})
+
 test('guide, section 7: the study numbers are those of the summary file', () => {
-  const s = JSON.parse(readFileSync(join(root, 'research', 'rival_models', 'after_review', 'simulation_summary.json'), 'utf8'))
+  const s = JSON.parse(readFileSync(join(root, 'research', 'rival_models', 'after_units', 'simulation_summary.json'), 'utf8'))
   // the first run, which the guide gives next to the second
   const s1 = JSON.parse(readFileSync(join(root, 'research', 'rival_models', 'simulation_summary.json'), 'utf8'))
   const iv1 = (q) => `${(100 * q.diff).toFixed(1)} [${(100 * q.lo).toFixed(1)}, ${(100 * q.hi).toFixed(1)}]`
   says(`The first run gave ${iv1(s1.pooled['designed-minus-even-after-2'])} and ${iv1(s1.pooled['designed-minus-even-after-4'])}.`)
   // what the guide says about the fitter is what the page says (FITTER_NOTE, checked by fit.test.mjs)
-  assert.match(FITTER_NOTE, /16 of the 17 whichever random seed it uses \(three are tested\)/)
-  says('reaches the certified answer in 16 with no starting values given, whichever random seed it uses (three are tested)')
+  assert.match(FITTER_NOTE, /all 17 with each random seed tested \(three in the tests; ten in one further run\)/)
+  says('reaches the certified answer in all 17 with no starting values given, with each random seed tested (three in the tests; ten in one further run)')
   const pt = (v) => (100 * v).toFixed(1)
   const two = s.pooled['designed-minus-even-after-2'], four = s.pooled['designed-minus-even-after-4']
   assert.ok(two.lo > 0, 'the guide says "clearly better": the whole interval must be above zero')

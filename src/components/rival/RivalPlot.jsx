@@ -14,19 +14,22 @@ const MAIN_H = 290, STRIP_TOP = M.top + MAIN_H + 14, STRIP_H = 58, AXIS_Y = STRI
 
 function niceTicks(lo, hi, want = 6) {
   const span = hi - lo
-  if (!(span > 0)) return [lo]
+  // A span lost in the last digits of the values (values equal but for rounding, inputs near 1e16) gets one tick: a step that
+  // small would not move v, and the loop below would never end.
+  if (!(span > 1e-9 * Math.max(Math.abs(lo), Math.abs(hi)))) return [lo]
   const raw = span / want
   const mag = 10 ** Math.floor(Math.log10(raw))
   const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => span / s <= want + 1) ?? 10 * mag
   const out = []
-  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9 * step; v += step) out.push(Number(v.toPrecision(12)))
+  for (let k = Math.ceil(lo / step - 1e-9); out.length <= 2 * want + 2; k++) { const v = k * step; if (v > hi + 1e-9 * step) break; out.push(Number(v.toPrecision(12))) }
   return out
 }
 function logTicks(lo, hi) {
-  const a = Math.floor(Math.log10(lo) + 1e-9), b = Math.ceil(Math.log10(hi) - 1e-9)
+  // Powers of ten that a number can have (in the difference view a ratio can overflow), and at most about a dozen of them.
+  const a = Math.max(-324, Math.floor(Math.log10(lo) + 1e-9)), b = Math.min(308, Math.ceil(Math.log10(hi) - 1e-9))
   const out = []
-  const few = b - a <= 2
-  for (let e = a; e <= b; e++) for (const m of few ? [1, 2, 5] : [1]) { const v = m * 10 ** e; if (v >= lo * 0.999 && v <= hi * 1.001) out.push(v) }
+  const few = b - a <= 2, every = Math.max(1, Math.ceil((b - a) / 12))
+  for (let e = a; e <= b; e += every) for (const m of few ? [1, 2, 5] : [1]) { const v = m * 10 ** e; if (v >= lo * 0.999 && v <= hi * 1.001) out.push(v) }
   return out.length >= 2 ? out : [lo, hi]
 }
 
@@ -210,7 +213,7 @@ export function HistoryChart({ steps, models, letters, order, leaderId }) {
           {v < 1 && <text className="rv-tick" x={m.left - 8} y={py(v) + 4} textAnchor="end">{v === 0.95 ? '95%' : `${v * 100}%`}</text>}
         </g>
       ))}
-      {steps.map((s, i) => <text key={i} className="rv-tick" x={px(i)} y={h - m.bottom + 16} textAnchor="middle">{i === 0 ? 'start' : `+${i}`}</text>)}
+      {steps.map((s, i) => <text key={i} className="rv-tick" x={px(i)} y={h - m.bottom + 16} textAnchor="middle">{i === 0 && !s.n ? 'start' : `+${s.n ?? i}`}</text>)}
       {models.map((mod) => (
         <g key={mod.id}>
           <path className={mod.id === leaderId ? 'rv-curve lead' : 'rv-curve'} strokeDasharray={DASHES[order.get(mod.id) % DASHES.length]}

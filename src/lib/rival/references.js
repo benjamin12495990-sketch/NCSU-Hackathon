@@ -54,8 +54,8 @@ const lawKeys = Object.keys(REFERENCES).filter((k) => !METHOD_KEYS.includes(k))
 export const CHECKED = { found: lawKeys.reduce((a, k) => a + REFERENCES[k].found, 0), total: lawKeys.reduce((a, k) => a + REFERENCES[k].papers, 0) }
 
 // What is known about the fitter. Both sentences are what the automated tests check (src/lib/rival/fit.test.mjs): the certified
-// answers from both of NIST's starting points, and, with no starting values given, 16 of the 17 problems with three random seeds.
-// The seventeenth (Eckerle4, a narrow peak) was found with 3 of 9 seeds in a run made while the tool was written; that run is
-// not part of the tests. An earlier sentence here ("22 of all 27 NIST problems") came from a run that was not kept and is withdrawn.
-export const FITTER_NOTE = 'It reproduces the certified answers of the 17 NIST reference problems bundled with its tests from both of NIST’s starting points. '
-  + 'Given no starting values, as on this page, it reaches the certified answer in 16 of the 17 whichever random seed it uses (three are tested); the seventeenth, a narrow peak, it finds with some seeds only (3 of 9 in one run).'
+// answers from both of NIST's starting points, and, with no starting values given, all 17 problems with three random seeds.
+// Before the starting points followed the units of the data (DEC-049) the seventeenth, Eckerle4, was found with 3 of 10 seeds; after,
+// with 10 of 10 (one run each, not part of the tests). An earlier sentence ("22 of all 27 NIST problems") is withdrawn (LES-026).
+export const FITTER_NOTE = 'It reproduces the certified answers of the 17 NIST reference problems bundled with its tests from both of NIST’s starting points, each tried together with the several hundred random starting points it always screens. '
+  + 'Given no starting values, as on this page, it reaches the certified answer in all 17 with each random seed tested (three in the tests; ten in one further run).'

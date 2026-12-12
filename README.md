@@ -151,8 +151,8 @@ the equation you believe explains them. The page then:
 5. takes the result when you have it, refits, and proposes the next one.
 
 **How to use it:** [`docs/RIVALS_GUIDE.md`](docs/RIVALS_GUIDE.md) has a five-minute tour on a built-in example, a walk-through for
-your own measurements, every control on the page, and what each message means. The sentences and numbers it quotes from the page
-are checked by `src/lib/rival/guide.test.mjs`.
+your own measurements, every control on the page, and what each message means. The numbers and verdict sentences it quotes from the page
+are worked out again by `src/lib/rival/guide.test.mjs`; the rest of the quoted wording was read off the page.
 
 It runs in the browser; nothing is uploaded and no model is trained. The shares of the evidence come from BIC over the equations
 listed, so they add up to 100% even when every listed equation is wrong: the page says so next to them.
@@ -160,16 +160,18 @@ listed, so they add up to 100% even when every listed equation is wrong: the pag
 What has been checked, and how far it goes:
 
 - The fitter reproduces the certified answers of the 17 NIST reference problems bundled with its tests, from both of NIST's
-  starting points; with no starting values, as on the page, 16 of the 17 (three random seeds tested). The statistics are checked
-  against SciPy and NumPy (`scripts/rival_reference_values.py`).
+  starting points (each together with its usual several hundred random starts); with no starting values, as on the page, all 17
+  with each of three random seeds (and of ten in one further run; before DEC-049, 16 of the 17). The statistics are checked against SciPy and NumPy (`scripts/rival_reference_values.py`).
 - A review of the code and of the guide (seven reports, 124 findings, many overlapping) found faults, among them a page that
   went blank on some inputs and a verdict of "very strong evidence" for a curve that missed the data. They were corrected
   (DEC-048, LES-026, LES-027 in `docs/DECISIONS.md`). What that review did not cover is listed in the guide's section 7.
 - **In simulation** with the true law listed (5 scenarios, 400 runs each), the proposed measurements were clearly better than
-  evenly spaced ones pooled over the scenarios: after two added measurements the true law was identified in 17.0 percentage points
-  [15.4, 18.6] more of the runs, and one scenario at a time clearly better in 4 of 5. After four added measurements the difference
-  was 1.1 points [0.7, 1.6]: four evenly spaced points with both ends included nearly catch up. These are the figures of the
-  study's second run, on the corrected code with the script unchanged; the first run gave 17.0 [15.5, 18.5] and 1.1 [0.7, 1.6].
+  evenly spaced ones taken in a random order, pooled over the scenarios: after two added measurements the true law was identified
+  in 17.0 percentage points [15.4, 18.6] more of the runs, and one scenario at a time clearly better in 4 of 5. After four added
+  measurements the difference was 1.1 points [0.7, 1.6]: four evenly spaced points with both ends included nearly catch up. These
+  are the figures of the study's second and third runs (after the review, and after DEC-049), with the script unchanged; the first
+  run gave 17.0 [15.5, 18.5] and 1.1 [0.7, 1.6]. In the 338 of 2,000 runs whose random order began with both ends of the range, the two did equally well
+  after two added measurements (post-hoc). Measuring the two ends first was not tried as a baseline.
 - When the true law was **not** listed, the page declared a wrong law decided in 100% of simulated runs after one proposed
   measurement, and its misfit warning came only after four. A second check, added after seeing that (post-hoc), did not help.
 - No comparison on laboratory data has been made. The equations in the library are textbook forms; for 17 of the 33 papers cited
@@ -502,7 +504,7 @@ pre-registered champion lost to a straight-line fit on log(age) (RMSE 11.50 agai
 | --- | --- |
 | `src/lib/rival/` | The rival-explanations tool without the page: equation parser with exact derivatives (`expr.js`), fitter (`fit.js`), evidence and fit checks (`evidence.js`), measurement planning (`design.js`), equation library and its sources (`library.js`, `references.js`), examples, and five test files. |
 | `src/components/rival/` | The rival-explanations page and its plot. |
-| `docs/RIVALS_GUIDE.md`, `docs/rivals_guide/` | How to use the rival-explanations page, with its screenshots. `src/lib/rival/guide.test.mjs` fails if the page stops producing what the guide quotes. |
+| `docs/RIVALS_GUIDE.md`, `docs/rivals_guide/` | How to use the rival-explanations page, with its screenshots. `src/lib/rival/guide.test.mjs` fails if the page's code stops producing the numbers and verdicts the guide quotes. |
 | `scripts/rival_simulation.mjs`, `research/rival_models/` | The simulation study of the proposed measurements, and its results. |
 | `scripts/rival_reference_values.py` | Writes the SciPy and NumPy reference values the tests compare against. |
 | `train/train.py` | Trains both models, measures test error, and writes the JSON files below. |

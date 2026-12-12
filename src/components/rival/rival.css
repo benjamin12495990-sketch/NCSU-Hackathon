@@ -108,7 +108,7 @@
 @media (max-width: 640px) {
   .rv-plotwrap .rv-plot { min-width: 640px; }
   .rv-scrollcue { display: block; }
-  .rv-table input.rv-cell { min-width: 5.5em; }
+  .rv-table input.rv-cell { min-width: 8em; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .rv-stale { transition: opacity 0.2s; }

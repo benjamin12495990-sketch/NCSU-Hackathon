@@ -183,7 +183,11 @@ export function parse(text) {
       p++
       if (peek() && peek().t === '(') {
         const fn = k.v
-        if (!Object.hasOwn(FUNCTIONS, fn) && fn !== 'pow') throw new ExprError(`Unknown function "${fn}". Available: ${FUNCTION_NAMES.join(', ')}, pow`, k.at)
+        if (!Object.hasOwn(FUNCTIONS, fn) && fn !== 'pow') {
+          const low = fn.toLowerCase()
+          throw new ExprError(Object.hasOwn(FUNCTIONS, low) || low === 'pow' ? `Unknown function "${fn}": function names are lower case, write ${low}(...)`
+            : `Unknown function "${fn}". If ${fn} is a number to fit, a "*" is missing before the bracket: ${fn} * (...). Available: ${FUNCTION_NAMES.join(', ')}, pow`, k.at)
+        }
         p++
         const args = [expr()]
         while (peek() && peek().t === ',') { p++; args.push(expr()) }

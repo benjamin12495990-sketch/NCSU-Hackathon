@@ -77,6 +77,10 @@ below is a convention or a choice, and each is labelled as one or the other.
 - The starting values and the limits of the fitted numbers of each library law (a rate constant above zero, a fraction between 0
   and 1, and so on) are choices made so that the fitter starts somewhere sensible: `library.js`.
 - The fitter stops after a fixed number of steps and starts from a fixed number of random guesses: `fit.js`.
+- A fitted number whose units the fitter can work out from the equation is drawn within three powers of ten either side of a size
+  made from the data in those units: `unitPowers()` and `draw()` in `fit.js` (DEC-049). The width of three was chosen after trying
+  1.5, 2.5, 3, 3.5 and 5 on the same synthetic datasets used to measure the change (2.5 to 5 gave similar results; 1.5 made several
+  fits worse), so the gain it is credited with is exploratory.
 
 ### Gas constant in the temperature laws — a defined constant, not looked up for this file
 
@@ -102,8 +106,11 @@ below is a convention or a choice, and each is labelled as one or the other.
 - **Retrieved via:** OpenAlex (existence)
 - **Second check:** results checked against the certified values of 17 NIST Statistical Reference Datasets and against
   `scipy.optimize.curve_fit` (`fit.test.mjs`, `rival.test.mjs`)
-- **Caveats:** from no starting values it reached the certified answer in 22 of the 27 NIST problems in a single run that is not
-  part of the automated tests.
+- **Caveats:** only 17 of NIST's 27 problems are bundled and tested. From NIST's starting points the fitter also screens its usual
+  several hundred random starting points. With no starting values, as on the page, it reaches the certified answer in all 17 with
+  each of three random seeds (`fit.test.mjs`) and with each of ten in one further run; before DEC-049, Eckerle4 was found with
+  only 3 of 10 seeds. An earlier figure here,
+  22 of all 27 problems, came from a run that was not kept and is withdrawn (LES-026).
 
 ## Example data on the page
 

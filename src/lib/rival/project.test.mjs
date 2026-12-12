@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MAX_MODELS, aPct, autoRange, blankProject, equationOf, fmt, fromExample, labSheet, notNumber, num, numbers, odds, parseTable, pct, percent, pointsText, rangeDigits, readProject, toCsv, toEngine, resultRow, scatterText, typicalError } from './project.js'
+import { MAX_MODELS, MAX_ROWS, aPct, autoRange, blankProject, equationOf, fmt, fromExample, labSheet, notNumber, num, numbers, odds, parseTable, pct, percent, pointsText, rangeDigits, readProject, toCsv, toEngine, resultRow, scatterText, typicalError } from './project.js'
 import { EXAMPLES } from './examples.js'
 import { analyse } from './engine.js'
 import { LAWS } from './library.js'
@@ -45,6 +45,7 @@ test('a pasted block: tabs, commas, semicolons with decimal commas, spaces, a he
   assert.deepEqual(parseTable('T\tk\n300\t1.5').header, ['T', 'k'])
   assert.deepEqual(parseTable('1,2\n3,4').rows, [[1, 2], [3, 4]])
   assert.deepEqual(parseTable('1,5;2,5\n3,5;4,5').rows, [[1.5, 2.5], [3.5, 4.5]])
+  assert.equal(parseTable('1,200\t3.5\n2,400\t7,1').commaThree, 2) // counted, so the page can say how 1,200 was read
   assert.deepEqual(parseTable('1.0   2.0  0.1\n2.0   3.9  0.1').rows, [[1, 2, 0.1], [2, 3.9, 0.1]])
   const messy = parseTable('# comment\nx,y\n1,2\n\nbroken,row\n3,4\n')
   assert.deepEqual(messy.rows, [[1, 2], [3, 4]])
@@ -59,6 +60,9 @@ test('a pasted block with decimal commas and spaces between the columns is read 
   assert.deepEqual(parseTable('1,5 2,31\n2,5 3,96').rows, [[1.5, 2.31], [2.5, 3.96]])
   assert.deepEqual(parseTable('1, 2.31\n2, 3.96').rows, [[1, 2.31], [2, 3.96]]) // an ordinary CSV still splits on its commas
   assert.deepEqual(parseTable('1,2\n3,4').rows, [[1, 2], [3, 4]])
+  // a CSV file written with decimal commas quotes its numbers: the comma inside the quotes is the decimal mark
+  assert.deepEqual(parseTable('"1,5","2,5"\n"3,5","4,5"').rows, [[1.5, 2.5], [3.5, 4.5]])
+  assert.deepEqual(parseTable('"T","k"\n"300","1,5","0,1"').rows, [[300, 1.5, 0.1]])
   // a number with a thousands separator cannot be read: the line is skipped and counted, and is not taken for a header
   const k = parseTable('1,234.5\t2\n3\t4')
   assert.equal(k.header, null); assert.deepEqual(k.rows, [[3, 4]]); assert.equal(k.skipped, 1)
@@ -68,6 +72,7 @@ test('a pasted block with decimal commas and spaces between the columns is read 
 test('the range assumed when none is typed stays on the measured side of zero', () => {
   assert.deepEqual(autoRange([0, 10]), { lo: 0, hi: 12.5 })
   assert.deepEqual(autoRange([300, 400]), { lo: 275, hi: 425 })
+  assert.deepEqual(autoRange(Array.from({ length: 200000 }, (_, i) => i)), { lo: 0, hi: 249999 }) // no stack overflow on a long column
   assert.deepEqual(autoRange([-10, 10]), { lo: -15, hi: 15 })
   assert.equal(autoRange([5]), null)
   assert.equal(autoRange([5, 5]), null)
@@ -204,7 +209,8 @@ test('a project file keeps its example, and a damaged one is repaired, not half-
 
 test('a lab sheet cell that a spreadsheet would run as a formula is written as text', () => {
   const csv = toCsv([['=HYPERLINK("http://x","y")', '+1+1', '@a', -3.2, '-3.2', 'plain']])
-  assert.equal(csv, `"'=HYPERLINK(""http://x"",""y"")",'+1+1,'@a,-3.2,-3.2,plain\n`)
+  assert.equal(csv, `"'=HYPERLINK(""http://x"",""y"")",'+1+1,'@a,-3.2,-3.2,plain\r\n`)
+  assert.equal(toCsv([['x\rA2', 'b']]), '"x\rA2",b\r\n') // a carriage return inside a cell does not start a new line
 })
 
 test('a saved project reads back; anything else is refused', () => {
@@ -220,6 +226,11 @@ test('a saved project reads back; anything else is refused', () => {
   const odd = readProject(JSON.stringify({ format: p.format, rows: [{ x: { a: 1 }, y: 'x'.repeat(500) }], models: [{ id: '<script>', name: 5, eq: 'a*x' }, { lawId: 'no-such-law' }],
     settings: { noiseMode: 'evil', count: 'many', extra: 1 } }))
   assert.equal(odd.rows[0].x, ''); assert.equal(odd.rows[0].y.length, 40)
+  // a long number is not cut into a different number: it is marked, and reads as not a number
+  const long = readProject(JSON.stringify({ format: p.format, rows: [{ x: '0.000000000000000000000000000000000000000012', y: '1' }], models: [] }))
+  assert.ok(Number.isNaN(num(long.rows[0].x)))
+  const big = readProject(JSON.stringify({ format: p.format, rows: Array.from({ length: MAX_ROWS + 5 }, (_, i) => ({ x: i, y: i })), models: [] }))
+  assert.equal(big.rows.length, MAX_ROWS)
   assert.equal(odd.models.length, 1); assert.notEqual(odd.models[0].id, '<script>')
   assert.equal(odd.settings.noiseMode, 'estimate'); assert.equal(odd.settings.count, 1); assert.ok(!('extra' in odd.settings))
 })
@@ -230,7 +241,7 @@ test('the lab sheet lists each proposed point with what every explanation expect
   const a = analyse(toEngine({ ...project, settings: { ...project.settings, count: 2 } }))
   const letters = new Map(project.models.map((m, i) => [m.id, 'ABCD'[i]]))
   const sheet = labSheet(project, a.planning, letters)
-  const lines = sheet.trim().split('\n')
+  const lines = sheet.trim().split('\r\n')
   assert.match(lines[0], /^pressure,repeats,measured volume,A expects,A low \(90%\),A high \(90%\),B expects/)
   assert.equal(lines[1].split(',').length, 3 + 3 * 4)
   assert.equal(Number(lines[1].split(',')[0]), a.planning.picks[0].x)
@@ -244,7 +255,7 @@ test('every library law cites a source that is in the reference list', () => {
 
 test('the sentence about the simulation study follows the wording table of docs/AGENTS.md', () => {
   const here = dirname(fileURLToPath(import.meta.url))
-  const real = JSON.parse(readFileSync(join(here, '..', '..', '..', 'research', 'rival_models', 'after_review', 'simulation_summary.json'), 'utf8'))
+  const real = JSON.parse(readFileSync(join(here, '..', '..', '..', 'research', 'rival_models', 'after_units', 'simulation_summary.json'), 'utf8'))
   const text = studyText(real, real)
   assert.match(text, /A check added after those results were seen \(post-hoc\)/)
   assert.match(text, /^In simulation/)
