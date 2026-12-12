@@ -16,6 +16,7 @@ export function lgamma(x) {
 
 // Regularised lower incomplete gamma function P(a, x) = gamma(a, x) / Gamma(a).
 export function gammaP(a, x) {
+  if (x === Infinity) return 1
   if (!(x > 0)) return 0
   if (!Number.isFinite(x)) return 1
   if (x < a + 1) { // series
@@ -48,7 +49,7 @@ function gammaQcf(a, x) {
   }
   return Math.exp(-x + a * Math.log(x) - lgamma(a)) * h
 }
-export const gammaQ = (a, x) => (!(x > 0) ? 1 : x < a + 1 ? 1 - gammaP(a, x) : gammaQcf(a, x))
+export const gammaQ = (a, x) => (!(x > 0) ? 1 : x === Infinity ? 0 : x < a + 1 ? 1 - gammaP(a, x) : gammaQcf(a, x))
 
 // Regularised incomplete beta function I_x(a, b).
 export function betaI(a, b, x) {
@@ -86,10 +87,13 @@ export const normPdf = (z) => Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI)
 // Normal CDF with a relative-accuracy tail (through the incomplete gamma function, so small tail probabilities are not rounded to 0).
 export function normCdf(z) {
   if (Number.isNaN(z)) return NaN
+  if (!Number.isFinite(z * z)) return z > 0 ? 1 : 0 // infinite, or so large that its square overflows
   const tail = 0.5 * gammaQ(0.5, 0.5 * z * z) // P(Z > |z|)
   return z >= 0 ? 1 - tail : tail
 }
-// Inverse normal CDF: Acklam's rational approximation, then one Halley step (error below 1e-13 over 1e-300 < p < 1 - 1e-16).
+// Inverse normal CDF: Acklam's rational approximation, then one Halley step. Error below 1e-13 for 1e-300 < p <= 0.5. Above 0.5
+// the answer is only as good as 1 - p can be formed (a relative error near 1e-9 at p = 1 - 1e-12): for a far upper tail, pass the
+// small tail probability and change the sign, -normInv(tail).
 export function normInv(p) {
   if (!(p > 0 && p < 1)) return p === 0 ? -Infinity : p === 1 ? Infinity : NaN
   const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00]

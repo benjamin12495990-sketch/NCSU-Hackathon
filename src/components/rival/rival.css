@@ -61,6 +61,10 @@
 .rv-thsub { font-weight: 400; color: var(--muted); font-size: 0.85em; white-space: nowrap; }
 
 .rv-plot { width: 100%; max-width: 920px; height: auto; display: block; margin: 6px 0 4px; font: 12px system-ui, sans-serif; }
+.rv-plotwrap { overflow-x: auto; }
+.rv-scrollcue { display: none; }
+.rv input[aria-invalid="true"] { border-color: var(--err-ink); }
+.rv-recordrow .rv-bad { flex-basis: 100%; font-size: 0.9rem; }
 .rv-noise { fill: var(--ink); fill-opacity: 0.09; }
 .rv-views { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
 .rv-grid { stroke: var(--line); stroke-width: 1; }
@@ -79,6 +83,7 @@
 .rv-err { stroke: var(--ink); stroke-width: 1; }
 .rv-tag { fill: var(--ink); font-weight: 700; font-size: 13px; }
 .rv-tag.lead { fill: var(--accent); }
+.rv-tag.inner { paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
 .rv-info { fill: var(--accent-soft); stroke: none; }
 .rv-info-line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 .rv-pick { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; }
@@ -98,6 +103,12 @@
 @media (max-width: 900px) {
   .rv-two, .rv-add { grid-template-columns: minmax(0, 1fr); }
   .rv-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* On a phone the plot keeps a readable size and is dragged sideways, like the wide tables; a line of text says so. */
+@media (max-width: 640px) {
+  .rv-plotwrap .rv-plot { min-width: 640px; }
+  .rv-scrollcue { display: block; }
+  .rv-table input.rv-cell { min-width: 5.5em; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .rv-stale { transition: opacity 0.2s; }

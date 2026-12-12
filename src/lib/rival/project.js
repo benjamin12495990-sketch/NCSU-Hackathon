@@ -2,19 +2,24 @@
 // a pasted spreadsheet block to rows, the page's project to the engine's input, and a lab sheet to take to the bench.
 // Nothing here touches the browser, so it is tested with node.
 
-import { lawById, symbolOf } from './library.js'
+import { forFraction, lawById, symbolOf } from './library.js'
+import { ratioText } from './evidence.js'
+import { inputSymbol } from './engine.js'
+import { gridDigits } from './design.js'
 
 export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+export const MAX_MODELS = 12 // explanations that can be listed at once
 export const STORE_KEY = 'fd:rivals:v1'
 export const FORMAT = 'rival-explanations-project'
 
 let counter = 0
 export const newId = (prefix) => `${prefix}-${Date.now().toString(36)}${(counter++).toString(36)}`
 
-// A number typed by a person: "1,5" (decimal comma), "1.5e-3", "−2" (typographic minus). Blank or anything else is NaN.
+// A number typed by a person: "1,5" (decimal comma), "1.5e-3", "−2" (typographic minus). Blank or anything else is NaN: also a
+// number with a unit after it ("60 min") or with a space inside ("1 200"), which could be read two ways.
 export function num(text) {
   if (typeof text === 'number') return text
-  let s = String(text ?? '').trim().replace(/[−–]/g, '-').replace(/\s/g, '')
+  let s = String(text ?? '').trim().replace(/[−–]/g, '-')
   if (s === '') return NaN
   if (/^[-+]?\d+,\d+(e[-+]?\d+)?$/i.test(s)) s = s.replace(',', '.')
   return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s) ? Number(s) : NaN
@@ -23,6 +28,7 @@ export function num(text) {
 // A number for display: four significant figures, no trailing zeros, powers of ten only when they are needed.
 export function fmt(v, digits = 4) {
   if (v === null || v === undefined || Number.isNaN(v)) return '–'
+  digits = Math.max(1, Math.min(15, Math.round(digits) || 4)) // whatever a caller computes, never outside what toPrecision takes
   if (!Number.isFinite(v)) return v > 0 ? '∞' : '−∞'
   if (v === 0) return '0'
   const a = Math.abs(v)
@@ -35,12 +41,39 @@ export function rangeDigits(value, low, high) {
   if (!(width > 0) || !(size > 0)) return 4
   return Math.max(3, Math.min(8, Math.ceil(Math.log10(size / width)) + 2))
 }
-export const pct = (f) => (f >= 0.995 && f < 1 ? '>99%' : f > 0 && f < 0.005 ? '<1%' : `${Math.round(f * 100)}%`)
+// A share or a chance. These are estimates, so the ends are never printed as certain: ">99%" and "<1%", not "100%" and "0%".
+export const pct = (f) => (f >= 0.995 && f <= 1 ? '>99%' : f >= 0 && f < 0.005 ? '<1%' : `${Math.round(f * 100)}%`)
+// A plain percentage (a scatter of 4%), with no such caps.
+export const percent = (f) => (f > 0 && f < 0.0005 ? '<0.1%' : `${Number((f * 100).toPrecision(f < 0.1 ? 2 : 3))}%`)
+// The scatter of one measurement, or a typical miss. On the log scale sd is a standard deviation of ln(value): up to about 30% it
+// reads as a percentage of the value; beyond that a percentage misleads ("103% of the value"), and it is given as a factor.
+export const scatterText = (sd, log, unit = '') => (!log ? `${fmt(sd, 3)}${unit ? ` ${unit}` : ''}` : sd <= 0.3 ? `${percent(sd)} of the value` : sd > Math.log(100) ? 'more than a factor of 100 either way' : `a factor of ${fmt(Math.exp(sd), 2)} either way`)
+// "a 9% chance", "an 87% chance", "an 8% chance"
+export const aPct = (f) => { const t = pct(f); return `${/^(8|11%|18%)/.test(t) ? 'an' : 'a'} ${t}` }
+// Text typed where a number is wanted that is not one (blank is not a mistake).
+export const notNumber = (text) => String(text ?? '').trim() !== '' && !Number.isFinite(num(text))
+// The symbol a typed equation uses for the measured input, fixed when the equation is added (null if it has none yet).
+export function symbolFor(eq, xName, stored) {
+  try { return inputSymbol(eq, xName, stored) } catch { return null }
+}
 
 // "9.4 to 1", "more than 1,000 to 1"
-export function odds(ratio) {
-  if (!Number.isFinite(ratio) || ratio > 1000) return 'more than 1,000 to 1'
-  return `${ratio >= 100 ? Math.round(ratio) : ratio >= 10 ? ratio.toFixed(0) : ratio.toFixed(1)} to 1`
+export const odds = (ratio) => `${ratioText(ratio)} to 1`
+
+// The middle value of the errors (±) entered so far. When each row carries its own error, a result recorded in step 5 needs one
+// too, or the fit would leave it out; this is what it gets when the person types none.
+export function typicalError(rows) {
+  const v = rows.map((r) => num(r.sd)).filter((q) => q > 0).sort((a, b) => a - b)
+  if (!v.length) return null
+  const h = v.length >> 1
+  return Number((v.length % 2 ? v[h] : 0.5 * (v[h - 1] + v[h])).toPrecision(6))
+}
+
+// The table row for a result recorded in step 5. ownErrors: each row carries its own error; typed: what the person typed for it.
+export function resultRow(x, y, { simulated = false, ownErrors = false, typed = '', rows = [] } = {}) {
+  const t = num(typed)
+  const sd = !ownErrors ? '' : t > 0 ? String(t) : String(typicalError(rows) ?? '')
+  return { id: newId('r'), x: String(x), y: String(y), sd, added: true, simulated: !!simulated }
 }
 
 export function blankProject() {
@@ -58,7 +91,7 @@ export function fromExample(ex) {
   return {
     ...blankProject(), title: ex.title, exampleId: ex.id, xName: ex.xName, yName: ex.yName, xUnit: ex.xUnit ?? '', yUnit: ex.yUnit ?? '',
     rows: ex.rows.map((r) => ({ id: newId('r'), x: String(r.x), y: String(r.y), sd: r.sd === undefined ? '' : String(r.sd) })),
-    models: ex.models.map((m) => ({ ...m, on: true })),
+    models: ex.models.map((m) => ({ ...m, on: true, ...(m.lawId ? {} : { x: symbolFor(m.eq, ex.xName) }) })),
     settings: { logScale: !!s.logScale, noiseMode: s.noise?.mode ?? 'estimate', noiseSd: s.noise?.sd ? String(s.noise.sd) : '',
       lo: String(s.range.lo), hi: String(s.range.hi), step: s.range.step ? String(s.range.step) : '', count: s.count ?? 1, replicates: s.replicates ?? 1 },
   }
@@ -92,16 +125,31 @@ export function toEngine(project) {
     if (Number.isFinite(x) && Number.isFinite(y)) rows.push({ x, y, sd: Number.isFinite(sd) ? sd : undefined, id: r.id })
     else incomplete.push(r.id)
   }
-  const auto = autoRange(rows.map((r) => r.x))
+  let auto = autoRange(rows.map((r) => r.x))
+  // A listed library equation written for a fraction has no meaning outside 0 to 1, so an assumed range does not leave it.
+  const fraction = project.models.some((m) => m.on !== false && m.lawId && lawById(m.lawId) && forFraction(lawById(m.lawId)))
+  let clipped = false
+  if (auto && fraction && auto.lo < 1 && auto.hi > 0 && (auto.lo < 0 || auto.hi > 1)) { auto = { lo: Math.max(0, auto.lo), hi: Math.min(1, auto.hi) }; clipped = true }
   const lo = num(s.lo), hi = num(s.hi), step = num(s.step)
   const range = { lo: Number.isFinite(lo) ? lo : auto?.lo, hi: Number.isFinite(hi) ? hi : auto?.hi, step: step > 0 ? step : null }
+  // What is wrong with the range as typed, for the page to say: a cell that is not a number, the two ends the wrong way round,
+  // a step that does not fit between them.
+  const span = range.hi - range.lo
+  const problems = { lo: notNumber(s.lo), hi: notNumber(s.hi), step: notNumber(s.step) || (String(s.step ?? '').trim() !== '' && !(step > 0)),
+    order: Number.isFinite(range.lo) && Number.isFinite(range.hi) && !(range.hi > range.lo), stepTooBig: step > 0 && span > 0 && step > span,
+    // a range typed by the person that reaches outside 0 to 1 while an equation for a fraction is listed
+    fraction: fraction && ((Number.isFinite(lo) && (lo < 0 || lo > 1)) || (Number.isFinite(hi) && (hi < 0 || hi > 1))) }
+  if (problems.stepTooBig) range.step = null
   const noiseSd = num(s.noiseSd)
   const noise = s.noiseMode === 'given' && noiseSd > 0 ? { mode: 'given', sd: noiseSd } : s.noiseMode === 'column' ? { mode: 'column' } : { mode: 'estimate' }
   return {
-    rows, incomplete, auto, xName: project.xName,
-    models: project.models.filter((m) => m.on !== false).map((m) => ({ id: m.id, name: m.name, eq: m.eq, lawId: m.lawId })),
+    rows, incomplete, auto, xName: project.xName, problems, autoClipped: clipped,
+    // which ends of the range the page assumed because none was typed (or what was typed is not a number)
+    assumed: { lo: !Number.isFinite(lo) && auto != null, hi: !Number.isFinite(hi) && auto != null },
+    xDigits: Number.isFinite(range.lo) && range.hi > range.lo ? gridDigits(range.lo, range.hi, range.step) : 4,
+    models: project.models.filter((m) => m.on !== false).map((m) => ({ id: m.id, name: m.name, eq: m.eq, lawId: m.lawId, x: m.x })),
     settings: { logScale: !!s.logScale, noise, range: Number.isFinite(range.lo) && Number.isFinite(range.hi) ? range : null,
-      count: Math.min(4, Math.max(1, Math.round(Number(s.count) || 1))), replicates: Math.min(20, Math.max(1, Math.round(Number(s.replicates) || 1))) },
+      count: Math.min(4, Math.max(1, Math.round(Number(s.count) || 1))), replicates: Math.min(5, Math.max(1, Math.round(Number(s.replicates) || 1))) },
   }
 }
 
@@ -109,26 +157,41 @@ export function toEngine(project) {
 // "name =" (the page writes the name of what is measured in front of every equation itself).
 export function equationOf(model) {
   const law = model.lawId ? lawById(model.lawId) : null
-  return law ? { text: law.eq, symbol: symbolOf(law), law } : { text: String(model.eq ?? '').replace(/^[^=]*=\s*/, ''), symbol: null, law: null }
+  return law ? { text: law.eq, symbol: symbolOf(law), law } : { text: String(model.eq ?? '').replace(/^[^=]*=\s*/, ''), symbol: model.x ?? null, law: null }
 }
 
 // The proposed points as a phrase: "260 K", "260 K, then 305 K", and "60 min, then again at 60 min" when the best second
 // measurement is a repeat of the first.
-export function pointsText(xs, unit = '') {
+export function pointsText(xs, unit = '', digits = 4) {
   const u = unit ? ` ${unit}` : ''
-  return xs.map((x, i) => `${i === 0 ? '' : x === xs[i - 1] ? 'then again at ' : 'then '}${fmt(x)}${u}`).join(', ')
+  return xs.map((x, i) => `${i === 0 ? '' : xs.indexOf(x) < i ? 'then again at ' : 'then '}${fmt(x, digits)}${u}`).join(', ')
+}
+
+// Several values typed into one box, one per repeat of a measurement: "16.4 16.9; 17,1". Returns the numbers, or null when a
+// piece is not a number (nothing is recorded then, so no value is dropped silently).
+export function numbers(text) {
+  const parts = String(text ?? '').trim().split(/[\s;]+/).map((t) => t.replace(/,$/, '')).filter(Boolean)
+  const v = parts.map(num)
+  return parts.length && v.every(Number.isFinite) ? v : null
 }
 
 // A block pasted from a spreadsheet or a CSV file: columns split on tabs, semicolons, commas or runs of spaces (the first of
 // those that the block uses), a header line kept if the first line is not numbers. Returns { header, rows: [[x, y, sd?]], skipped }.
 export function parseTable(text) {
   const lines = String(text ?? '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
-  if (!lines.length) return { header: null, rows: [], skipped: 0 }
-  const sep = lines.some((l) => l.includes('\t')) ? /\t/ : lines.some((l) => l.includes(';')) ? /;/
-    : lines.some((l) => /,\s*[-+.\d]/.test(l) && !/^\s*[-+]?\d+,\d+\s+[-+]?\d/.test(l)) ? /,/ : /\s+/
-  const cells = lines.map((l) => l.split(sep).map((c) => c.trim().replace(/^"|"$/g, '')))
+  if (!lines.length) return { header: null, rows: [], skipped: 0, columns: 0 }
+  // Tabs or semicolons decide when the block has them. Otherwise it is commas or runs of spaces, and a comma can also be a
+  // decimal comma ("1 2,31"): the one that gives more lines with two numbers is taken (commas, when both give the same).
+  const split = (sep) => lines.map((l) => l.split(sep).map((c) => c.trim().replace(/^"|"$/g, '')))
+  const good = (cells) => cells.filter((c) => Number.isFinite(num(c[0])) && Number.isFinite(num(c[1]))).length
+  let cells
+  if (lines.some((l) => l.includes('\t'))) cells = split(/\t/)
+  else if (lines.some((l) => l.includes(';'))) cells = split(/;/)
+  else { const byComma = split(/,/), bySpace = split(/\s+/); cells = good(bySpace) > good(byComma) ? bySpace : byComma }
+  // A first line that is not numbers is a header only if it has a letter in it: "1,234.5" is a number this page cannot read
+  // (a thousands separator), and that line is counted as skipped, not taken for the names of the columns.
   let header = null
-  if (cells[0].slice(0, 2).some((c) => Number.isNaN(num(c)))) header = cells.shift()
+  if (cells[0].slice(0, 2).some((c) => Number.isNaN(num(c))) && cells[0].slice(0, 2).some((c) => /\p{L}/u.test(c))) header = cells.shift()
   const rows = []
   let skipped = 0
   for (const c of cells) {
@@ -136,10 +199,13 @@ export function parseTable(text) {
     if (Number.isFinite(x) && Number.isFinite(y)) rows.push(Number.isFinite(sd) ? [x, y, sd] : [x, y])
     else skipped++
   }
-  return { header, rows, skipped }
+  // columns: the most cells found in one line, so the page can say that a fourth column and beyond were not used
+  return { header, rows, skipped, columns: cells.reduce((m, c) => Math.max(m, c.filter((v) => v !== '').length), 0) }
 }
 
-const csvCell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
+// Text that a spreadsheet would run as a formula (it starts with = + - or @ and is not a number) gets an apostrophe in front.
+const csvSafe = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) && !Number.isFinite(Number(v)) ? `'${v}` : String(v))
+const csvCell = (v) => { const t = csvSafe(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
 export const toCsv = (lines) => lines.map((l) => l.map(csvCell).join(',')).join('\n') + '\n'
 
 // A sheet for the bench: one line per proposed measurement, what each explanation expects there, and an empty column for the result.
@@ -161,20 +227,26 @@ export function labSheet(project, planning, letters) {
 }
 
 // A project file read back in. Anything that is not the expected shape is refused with a sentence, never half-loaded.
-export function readProject(text) {
+export function readProject(text, exampleIds = []) {
   let p
   try { p = JSON.parse(text) } catch { throw new Error('This file is not a project saved from this page (it is not JSON).') }
   if (!p || p.format !== FORMAT || !Array.isArray(p.rows) || !Array.isArray(p.models)) throw new Error('This file is not a project saved from this page.')
   const base = blankProject()
   const str = (v, max = 200) => (typeof v === 'string' ? v.slice(0, max) : typeof v === 'number' ? String(v) : '')
+  const xName = str(p.xName, 40) || 'x'
+  const seen = new Set()
+  const idOf = (m) => { const id = typeof m.id === 'string' && /^[\w:-]{1,60}$/.test(m.id) && !seen.has(m.id) ? m.id : newId('m'); seen.add(id); return id }
+  const whole = (v, max) => Math.min(max, Math.max(1, Math.round(Number(v) || 1)))
   return {
-    ...base, title: str(p.title), exampleId: null, xName: str(p.xName, 40) || 'x', yName: str(p.yName, 40) || 'y', xUnit: str(p.xUnit, 40), yUnit: str(p.yUnit, 40),
+    // The example a project was started from is kept (its source note, and for the simulated one its "simulated" label and
+    // buttons, must survive a reload); an id this page does not know is dropped.
+    ...base, title: str(p.title), exampleId: exampleIds.includes(p.exampleId) ? p.exampleId : null, xName, yName: str(p.yName, 40) || 'y', xUnit: str(p.xUnit, 40), yUnit: str(p.yUnit, 40),
     rows: p.rows.slice(0, 2000).map((r) => ({ id: newId('r'), x: str(r?.x, 40), y: str(r?.y, 40), sd: str(r?.sd, 40), added: !!r?.added, simulated: !!r?.simulated })),
-    models: p.models.slice(0, 26).filter((m) => m && (typeof m.eq === 'string' || lawById(m.lawId)))
-      .map((m) => ({ id: typeof m.id === 'string' && /^[\w:-]{1,60}$/.test(m.id) ? m.id : newId('m'), name: str(m.name, 80) || 'Explanation', eq: str(m.eq, 400),
-        lawId: lawById(m.lawId) ? m.lawId : undefined, on: m.on !== false })),
+    models: p.models.slice(0, MAX_MODELS).filter((m) => m && (typeof m.eq === 'string' || lawById(m.lawId)))
+      .map((m) => { const eq = str(m.eq, 400), lawId = lawById(m.lawId) ? m.lawId : undefined
+        return { id: idOf(m), name: str(m.name, 80) || 'Explanation', eq, lawId, on: m.on !== false, ...(lawId ? {} : { x: symbolFor(eq, xName, str(m.x, 40)) }) } }),
     settings: { ...base.settings, ...Object.fromEntries(Object.entries(p.settings ?? {}).filter(([k]) => k in base.settings)
-      .map(([k, v]) => [k, typeof base.settings[k] === 'boolean' ? !!v : typeof base.settings[k] === 'number' ? Number(v) || 1
+      .map(([k, v]) => [k, typeof base.settings[k] === 'boolean' ? !!v : k === 'count' ? whole(v, 4) : k === 'replicates' ? whole(v, 5)
         : k === 'noiseMode' ? (['estimate', 'given', 'column'].includes(v) ? v : 'estimate') : str(v, 40)])) },
   }
 }

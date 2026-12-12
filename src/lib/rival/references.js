@@ -3,7 +3,8 @@
 // attribution, written from memory and not looked up. In neither case was the equation in library.js compared with the paper's
 // text: the library holds textbook forms.
 
-const R = (short, cite, checked) => ({ short, cite, checked })
+// papers: how many papers the entry cites; found: how many of them were matched (by default all or none, as `checked` says).
+const R = (short, cite, checked, papers = 1, found = checked ? papers : 0) => ({ short, cite, checked, papers, found })
 
 export const REFERENCES = {
   // methods
@@ -17,7 +18,7 @@ export const REFERENCES = {
   // equation library
   arrhenius1889: R('Arrhenius 1889', 'Arrhenius (1889), Z. Phys. Chem. 4:226', false),
   eyring1935: R('Eyring 1935', 'Eyring (1935), J. Chem. Phys. 3:107, doi:10.1063/1.1749604', true),
-  vft: R('Vogel 1921; Fulcher 1925; Tammann and Hesse 1926', 'Vogel (1921), Phys. Z. 22:645; Fulcher (1925), J. Am. Ceram. Soc. 8:339; Tammann and Hesse (1926), Z. Anorg. Allg. Chem. 156:245 (Vogel checked, the other two not)', true),
+  vft: R('Vogel 1921; Fulcher 1925; Tammann and Hesse 1926', 'Vogel (1921), Phys. Z. 22:645; Fulcher (1925), J. Am. Ceram. Soc. 8:339; Tammann and Hesse (1926), Z. Anorg. Allg. Chem. 156:245 (Vogel checked, the other two not)', true, 3, 1),
   langmuir1918: R('Langmuir 1918', 'Langmuir (1918), J. Am. Chem. Soc. 40:1361, doi:10.1021/ja02242a004', true),
   freundlich1907: R('Freundlich 1907', 'Freundlich (1907), Z. Phys. Chem. 57:385', false),
   sips1948: R('Sips 1948', 'Sips (1948), J. Chem. Phys. 16:490, doi:10.1063/1.1746922', true),
@@ -39,7 +40,7 @@ export const REFERENCES = {
   abrams1918: R('Abrams 1918', 'Abrams (1918), Design of Concrete Mixtures, Lewis Institute Bulletin 1', false),
   bolomey1935: R('Bolomey 1935', 'Bolomey (1935), Travaux 19:228', false),
   feret1892: R('Féret 1892', 'Féret (1892), Ann. Ponts Chaussées 4:5', false),
-  hallpetch: R('Hall 1951; Petch 1953', 'Hall (1951), Proc. Phys. Soc. B 64:747, doi:10.1088/0370-1301/64/9/303; Petch (1953), J. Iron Steel Inst. 174:25 (Hall checked, Petch not)', true),
+  hallpetch: R('Hall 1951; Petch 1953', 'Hall (1951), Proc. Phys. Soc. B 64:747, doi:10.1088/0370-1301/64/9/303; Petch (1953), J. Iron Steel Inst. 174:25 (Hall checked, Petch not)', true, 2, 1),
   dunstan2014: R('Dunstan and Bushby 2014', 'Dunstan and Bushby (2014), Int. J. Plast. 53:56, doi:10.1016/j.ijplas.2013.07.004', true),
   ostwald1925: R('Ostwald 1925', 'Ostwald (1925), Kolloid-Z. 36:99', false),
   bingham1922: R('Bingham 1922', 'Bingham (1922), Fluidity and Plasticity, McGraw-Hill', false),
@@ -49,9 +50,12 @@ export const REFERENCES = {
 
 const METHOD_KEYS = ['marquardt1963', 'schwarz1978', 'hurvich1989', 'kass1995', 'wald1940', 'lindley1956', 'box1967']
 const lawKeys = Object.keys(REFERENCES).filter((k) => !METHOD_KEYS.includes(k))
-export const CHECKED = { found: lawKeys.filter((k) => REFERENCES[k].checked).length, total: lawKeys.length }
+// Counted in papers, not in entries: the VFT entry cites three papers and the Hall-Petch entry two.
+export const CHECKED = { found: lawKeys.reduce((a, k) => a + REFERENCES[k].found, 0), total: lawKeys.reduce((a, k) => a + REFERENCES[k].papers, 0) }
 
-// What is known about the fitter. The first sentence is what the automated tests check (src/lib/rival/fit.test.mjs); the second
-// is a single run on all 27 NIST problems made while the tool was written, which is not part of the tests.
+// What is known about the fitter. Both sentences are what the automated tests check (src/lib/rival/fit.test.mjs): the certified
+// answers from both of NIST's starting points, and, with no starting values given, 16 of the 17 problems with three random seeds.
+// The seventeenth (Eckerle4, a narrow peak) was found with 3 of 9 seeds in a run made while the tool was written; that run is
+// not part of the tests. An earlier sentence here ("22 of all 27 NIST problems") came from a run that was not kept and is withdrawn.
 export const FITTER_NOTE = 'It reproduces the certified answers of the 17 NIST reference problems bundled with its tests from both of NIST’s starting points. '
-  + 'In a one-off run on all 27 NIST problems with no starting values given, it reached the certified answer in 22; the misses had three to nine fitted numbers.'
+  + 'Given no starting values, as on this page, it reaches the certified answer in 16 of the 17 whichever random seed it uses (three are tested); the seventeenth, a narrow peak, it finds with some seeds only (3 of 9 in one run).'

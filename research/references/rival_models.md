@@ -63,6 +63,26 @@ below is a convention or a choice, and each is labelled as one or the other.
 - A fit is called suspect at p < 0.05 and poor at p < 0.01 on its misfit test (the customary levels): `evidence.js`.
 - A result is "outside every range" beyond the 99% Student-t range of every explanation: `surprise()` in `engine.js`.
 - The range assumed when none is entered is the measured range widened by a quarter on each side: `autoRange()` in `project.js`.
+  It is kept within 0 to 1 while a library law written for a fraction is listed: `toEngine()` in `project.js`.
+- With no step entered, the planner looks at round values (multiples of 1, 2, 2.5 or 5 times a power of ten, at most 241 points)
+  and the two ends as typed: `candidateGrid()` in `design.js`.
+- A proposed point is called "far outside what you measured" when it lies further from the measurements than their whole range
+  is wide: `RivalPage.jsx`.
+- When the leading explanation is "poor" (p < 0.01 on its fit check) the verdict says it does not fit and drops the words
+  "evidence for": `verdict()` in `evidence.js`.
+- On the log scale a scatter above 0.3 (in units of the natural logarithm) is printed as a factor, not a percentage:
+  `scatterText()` in `project.js`.
+- Two listed explanations are "the same curve" when their fitted values agree at every measurement and across the range to within
+  a small tolerance: `sameCurve()` in `engine.js`.
+- The starting values and the limits of the fitted numbers of each library law (a rate constant above zero, a fraction between 0
+  and 1, and so on) are choices made so that the fitter starts somewhere sensible: `library.js`.
+- The fitter stops after a fixed number of steps and starts from a fixed number of random guesses: `fit.js`.
+
+### Gas constant in the temperature laws — a defined constant, not looked up for this file
+
+- **Used in:** the Arrhenius, Eyring and related laws in `src/lib/rival/library.js`, as 8.314462618 J/(mol K)
+- **Source:** the SI value, exact since the 2019 redefinition (Boltzmann constant times Avogadro constant, 8.31446261815324...),
+  cut to ten figures. Usual citation: CODATA 2018 recommended values `[UNVERIFIED - from memory]`; no search was run for it.
 
 ### Fit check when the scatter is unknown and no point is repeated: runs test
 
@@ -72,7 +92,7 @@ below is a convention or a choice, and each is labelled as one or the other.
 - **Retrieved via:** OpenAlex (existence)
 - **Second check:** the exact probabilities are checked against enumeration of every arrangement (`rival.test.mjs`)
 - **Caveats:** weak with few points: in the simulation study it flagged a wrong leader in 0% of runs with seven or eight points
-  and in 97% with ten (`research/rival_models/README.md`).
+  and in 97% with ten (`research/rival_models/README.md`; the same in both runs of the study).
 
 ### Fitting method
 

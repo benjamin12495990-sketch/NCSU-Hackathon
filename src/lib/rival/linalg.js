@@ -95,11 +95,12 @@ export function symInverseScaled(A, tol = 1e-12) {
   const top = Math.max(values[0], 0)
   const inv = zeros(n)
   let dropped = 0
+  const loose = [] // the dropped directions, as unit vectors in the scaled parameters (parameter i divided by 1 / s[i])
   for (let k = 0; k < n; k++) {
-    if (!(values[k] > tol * top) || !(top > 0)) { dropped++; continue }
+    if (!(values[k] > tol * top) || !(top > 0)) { dropped++; loose.push(vectors[k].slice()); continue }
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) inv[i][j] += vectors[k][i] * vectors[k][j] / values[k]
   }
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) inv[i][j] /= s[i] * s[j]
   const smallest = values[n - 1]
-  return { inverse: inv, dropped, condition: smallest > 0 ? top / smallest : Infinity, weakest: vectors[n - 1] }
+  return { inverse: inv, dropped, condition: smallest > 0 ? top / smallest : Infinity, weakest: vectors[n - 1], loose, scale: s }
 }

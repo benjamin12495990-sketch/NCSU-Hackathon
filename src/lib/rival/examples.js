@@ -7,15 +7,19 @@ import { rng } from './stats.js'
 
 const rowsOf = (pairs) => pairs.map(([x, y]) => ({ x, y }))
 
-// A simulated measurement at x from an example's hidden law. Repeatable: the same seed gives the same value.
+// A simulated measurement at x from an example's hidden law. Repeatable: the same seed gives the same value. Where the hidden
+// law does not hold (truth.defined), there is nothing to simulate: NaN.
 export function simulate(example, x, seed) {
   const t = example.truth
+  if (t.defined && !t.defined(x)) return NaN
   const clean = compile(t.eq, [t.symbol]).value([x], t.theta)
   const z = rng(seed).normal()
   return t.noise.relative ? clean * Math.exp(t.noise.sd * z) : clean + t.noise.sd * z
 }
 
+// The law describes a liquid above T0; at or below it the formula still returns a number, but not a conductivity.
 const conductivityTruth = { eq: 'A * exp(-B / (T - T0))', symbol: 'T', theta: [5, 1000, 180], noise: { relative: true, sd: 0.04 },
+  defined: (T) => T > 180, domain: 'above 180 K',
   text: 'Vogel-Fulcher-Tammann with A = 5 S/cm, B = 1000 K, T0 = 180 K, and 4% scatter on each value' }
 const conductivity = { truth: conductivityTruth }
 // Six starting points at the warm end, where the two laws are hard to tell apart. The random draws are fixed (seeds 1000 to 1005);
@@ -59,7 +63,7 @@ export const EXAMPLES = [
     id: 'copolymer', kind: 'measured',
     title: 'Glass transition of a copolymer against composition (10 measurements)',
     blurb: 'Methyl acrylate and methyl methacrylate copolymers. Is the simple Fox rule enough, or does the composition dependence need a fitted constant?',
-    xName: 'w', yName: 'Tg', xUnit: 'fraction of methyl acrylate', yUnit: 'K',
+    xName: 'w', yName: 'Tg', xUnit: 'mole fraction of methyl acrylate', yUnit: 'K',
     rows: rowsOf([[0, 378], [0.1143, 375], [0.2246, 364], [0.3333, 349], [0.4354, 338], [0.5369, 326], [0.634, 319], [0.7308, 311], [0.8239, 307], [0.9141, 303]]),
     models: [
       { id: 'co-linear', name: 'Linear rule of mixtures', lawId: 'mix-linear' },
@@ -68,7 +72,7 @@ export const EXAMPLES = [
       { id: 'co-kwei', name: 'Kwei', lawId: 'kwei' },
     ],
     settings: { range: { lo: 0, hi: 1, step: null }, count: 1, replicates: 1, logScale: false, noise: { mode: 'estimate' } },
-    rangeNote: 'The composition is the column x1 of the source file, unchanged. The file does not say whether it is a weight or a mole fraction; the mixing rules are usually written for weight fractions.',
+    rangeNote: 'The composition is the column x1 of the source file, unchanged. The file does not say what kind of fraction it is; the paper it comes with describes its inputs as mole fractions, and the ten values agree, to within 0.002, with weight fractions of 0, 0.1, … 0.9 converted to mole fractions (arithmetic done for this page, with molar masses 86.09 and 100.12 g/mol). The mixing rules are usually written for weight fractions, so “Fox” here is that rule applied to a mole fraction, and the comparison may come out differently on weight fractions.',
     source: 'Measured: rows MA/MMA of experimental_dataset.csv in Bhati, Afzal, Chew, Browning and Halls, Zenodo (2026), https://doi.org/10.5281/zenodo.19242815, CC BY 4.0; the record reports the values as taken from Penzel, Rieger and Schneider, Polymer 38:325 (1997).',
   },
   {

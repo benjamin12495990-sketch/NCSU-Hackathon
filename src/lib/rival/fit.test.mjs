@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readNist } from './fixtures/nist.mjs'
 import { compile } from './expr.js'
-import { fitModel, predict } from './fit.js'
+import { fitModel, linearParts, predict } from './fit.js'
+import { rng } from './stats.js'
 import { cholesky, cholSolve, symEigen, symInverseScaled } from './linalg.js'
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'nist')
@@ -39,12 +40,96 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.dat')).sort()) {
   }
 }
 
-test('with no starting values at all, the two-parameter problems are still solved', () => {
-  for (const name of ['Misra1a', 'Misra1b', 'Misra1c', 'Misra1d', 'DanWood', 'BoxBOD']) {
-    const d = readNist(join(dir, `${name}.dat`))
-    const fit = fitModel(compile(d.equation, d.variables), { X: d.X, y: d.y, sigma: null })
-    assert.ok(fit.ok && digits(fit.S, d.rss) > 7, `${name}: ${fit.S} vs ${d.rss}`)
+// The sentence about this on the page (FITTER_NOTE in references.js) says 16 of the 17, whatever the random seed. The seventeenth,
+// Eckerle4, is a narrow peak: a random start finds it with some seeds and not with others (3 of 9 tried), so it is not asserted.
+test('with no starting values at all, 16 of the 17 problems are still solved, with three different random seeds', () => {
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.dat') && f !== 'Eckerle4.dat').sort()) {
+    const d = readNist(join(dir, file))
+    for (const seed of [undefined, 1, 2]) {
+      const fit = fitModel(compile(d.equation, d.variables), { X: d.X, y: d.y, sigma: null }, { seed })
+      assert.ok(fit.ok && digits(fit.S, d.rss) > 7, `${d.name}, seed ${seed}: ${fit.S} vs ${d.rss}`)
+      assert.ok(fit.starts.agreed >= 1, `${d.name}: the run the answer came from counts as agreeing`)
+    }
   }
+})
+
+test('the answer does not depend on the unit the numbers are in', () => {
+  // two exponentials: 6 exp(-1.5 t) + 3 exp(-0.15 t), 14 points with a little noise
+  const rows = [[0, 9.0292], [0.923, 4.1661], [1.846, 2.5753], [2.769, 2.1163], [3.692, 1.7929], [4.615, 1.4867], [5.538, 1.3015], [6.462, 1.0902],
+    [7.385, 1.0765], [8.308, 0.8405], [9.231, 0.7537], [10.154, 0.5961], [11.077, 0.5932], [12, 0.491]]
+  const m = compile('a1 * exp(-k1 * t) + a2 * exp(-k2 * t)', ['t'])
+  const lower = [-Infinity, 1e-300, -Infinity, 1e-300]
+  const fit = (cx, cy) => fitModel(m, { X: rows.map((r) => [r[0] * cx]), y: rows.map((r) => r[1] * cy), sigma: null }, { lower })
+  const base = fit(1, 1)
+  assert.ok(base.S < 0.03, `two exponentials found: S = ${base.S}`)
+  for (const [cx, cy] of [[1, 1000], [60, 1], [1000, 1], [3600, 1], [1e-3, 1e-6]]) {
+    const f = fit(cx, cy)
+    assert.ok(Math.abs(f.S / (cy * cy) - base.S) < 1e-6 * base.S, `x times ${cx}, y times ${cy}: S = ${f.S / (cy * cy)} against ${base.S}`)
+  }
+})
+
+test('a parameter whose column is tiny next to another still moves: A * T^n reaches its least-squares minimum', () => {
+  const rows = [[280, 0.0351728], [293.33, 0.074357], [306.67, 0.151192], [320, 0.29651], [333.33, 0.558434], [346.67, 0.949284], [360, 1.57122],
+    [373.33, 2.50481], [386.67, 4.04253], [400, 5.76678]]
+  const data = { X: rows.map((r) => [r[0]]), y: rows.map((r) => r[1]), sigma: null }
+  const a = fitModel(compile('A * T^n', ['T']), data)
+  const b = fitModel(compile('A * (T / 340)^n', ['T']), data)
+  // 0.0644315071679 with exponent 12.41941 is the minimum scipy.optimize.least_squares finds for this law on these rows. The first
+  // version of the fitter stopped at 0.35 (the review's finding numerics-1).
+  assert.ok(Math.abs(a.S - 0.0644315071679) < 1e-10, `A * T^n: S = ${a.S}`)
+  assert.ok(Math.abs(a.S - b.S) < 1e-8, `one law, one S, however it is written: ${a.S} and ${b.S}`)
+  assert.ok(Math.abs(a.theta[1] - 12.41941477) < 1e-5, `exponent ${a.theta[1]}`)
+})
+
+test('with one parameter held at its bound, the others still reach the best fit', () => {
+  const r4 = rng(4)
+  const rows = Array.from({ length: 10 }, (_, i) => [i + 1, 2 + 3 * (i + 1) + 0.5 * r4.normal()])
+  const data = { X: rows.map((r) => [r[0]]), y: rows.map((r) => r[1]), sigma: null }
+  // On straight-line data the best two-exponential curve has one rate at zero: a1 + a2 exp(-k2 t). That three-parameter law is
+  // contained in the four-parameter one, which therefore cannot fit worse.
+  const inner = fitModel(compile('a1 + a2 * exp(-k2 * t)', ['t']), data, { lower: [-Infinity, -Infinity, 1e-300] })
+  const outer = fitModel(compile('a1 * exp(-k1 * t) + a2 * exp(-k2 * t)', ['t']), data, { lower: [-Infinity, 1e-300, -Infinity, 1e-300] })
+  assert.ok(outer.S <= inner.S * 1.01, `two exponentials S = ${outer.S}, the law inside it S = ${inner.S}`)
+  // Redlich-Peterson on a constant: its exponent sits on the upper bound 1, and the other two must still be fitted
+  const r10 = rng(10)
+  const flat = Array.from({ length: 8 }, (_, i) => [i + 1, 5 + 0.2 * r10.normal()])
+  const fd = { X: flat.map((r) => [r[0]]), y: flat.map((r) => r[1]), sigma: null }
+  const free = fitModel(compile('K * c / (1 + a * c^g)', ['c']), fd, { lower: [1e-300, 1e-300, 1e-6], upper: [Infinity, Infinity, 1] })
+  const fixed = fitModel(compile('K * c / (1 + a * c)', ['c']), fd, { lower: [1e-300, 1e-300] })
+  assert.ok(free.S <= fixed.S * 1.01, `exponent free up to 1: S = ${free.S}; exponent fixed at 1: S = ${fixed.S}`)
+})
+
+test('parameters that only scale or shift the curve are found, and no others', () => {
+  const data = { X: [[0], [1], [2], [3], [4]], y: [5, 3, 2, 1.5, 1.2], sigma: null }
+  const none = [-Infinity, -Infinity, -Infinity, -Infinity]
+  const parts = (eq, start) => {
+    const m = compile(eq, ['t'])
+    return linearParts(m, data, [start, start.map((v) => v * 1.3 + 0.1)], none.slice(0, m.params.length), none.slice(0, m.params.length).map(() => Infinity))
+  }
+  assert.deepEqual(parts('a1 * exp(-k1 * t) + a2 * exp(-k2 * t)', [2, 0.5, 1, 0.1]).linear, [0, 2]) // a1 and a2
+  assert.deepEqual(parts('a + b * t', [1, 2]).linear, [0, 1])
+  assert.deepEqual(parts('a * b * exp(-k * t)', [2, 3, 0.5]).linear, [0]) // a and b each scale the curve, but not together
+  assert.deepEqual(parts('exp(-k * t)', [0.5]).linear, [])
+})
+
+test('a fitted number the measurements do not determine has no standard error, and no band where the curve depends on it', () => {
+  // only a + b is determined: neither has a standard error, but the curve itself is known everywhere
+  const X = [[1], [2], [3], [4], [5]], y = [4.1, 5.6, 6.2, 6.7, 6.9]
+  const sum = fitModel(compile('(a + b) * t / (1 + t)', ['t']), { X, y, sigma: null })
+  assert.deepEqual(sum.unpinned, [true, true])
+  assert.ok(Number.isFinite(predict(compile('(a + b) * t / (1 + t)', ['t']), sum, [9], 1).varParam))
+  // a plateau reached before the first measurement: any fast rate fits, so the curve before the first point is not known,
+  // although at t = 0 it is (the law gives 0 there whatever the rate)
+  const r = rng(42)
+  const tt = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  const m = compile('yinf * (1 - exp(-k * t))', ['t'])
+  const plateau = fitModel(m, { X: tt.map((t) => [t]), y: tt.map(() => 7 + 0.1 * r.normal()), sigma: null }, { lower: [-Infinity, 1e-300] })
+  assert.deepEqual(plateau.unpinned, [false, true])
+  const s2 = plateau.S / plateau.dof
+  assert.equal(predict(m, plateau, [0.05], s2).varParam, Infinity)
+  assert.equal(predict(m, plateau, [1], s2).varParam, Infinity)
+  assert.ok(Number.isFinite(predict(m, plateau, [0], s2).varParam))
+  assert.ok(Number.isFinite(predict(m, plateau, [8], s2).varParam))
 })
 
 test('too few points, bounds, and parameters the data do not pin down', () => {

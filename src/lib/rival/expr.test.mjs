@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compile, erf, ExprError, logOf, parse, symbolsOf } from './expr.js'
+import { compile, erf, ExprError, isName, logOf, parse, symbolsOf } from './expr.js'
 
 const close = (a, b, tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} vs ${b}`)
 
@@ -83,4 +83,40 @@ test('erf is accurate across the series and the tail', () => {
   close(erf(2.4), 0.999311486103355, 1e-14)
   close(erf(2.6), 0.9997639655834707, 1e-14)
   close(erf(-1), -0.8427007929497149, 1e-14)
+})
+
+test('the left of "=" may only name what is measured', () => {
+  assert.deepEqual(compile('y = a * x', ['x']).params, ['a'])
+  assert.deepEqual(compile('sigma(T) = A * exp(-B / T)', ['T']).params, ['A', 'B'])
+  // dropping "ln(k) =" would fit the right side to k itself, which is another equation
+  assert.throws(() => parse('ln(k) = lnA - Ea / (8.314 * T)'), (e) => e instanceof ExprError && /function of what you measure/.test(e.message) && /log scale/.test(e.message))
+  assert.throws(() => parse('sqrt(y) = a + b * x'), /function of what you measure/)
+  assert.throws(() => parse('2 * y = a * x'), /only the name of what you measure/)
+  assert.throws(() => parse('y(1)(2) = a * x'), /only the name of what you measure/)
+})
+
+test('a raised digit is a power, a lowered digit is part of a name', () => {
+  const v = (text, x) => compile(text, ['x']).value([x], [])
+  close(v('x²', 3), 9)
+  close(v('x⁻¹', 4), 0.25)
+  close(v('(x + 1)³', 1), 8)
+  close(v('2 * x¹⁰', 2), 2048)
+  assert.deepEqual(compile('a + b * x²', ['x']).params, ['a', 'b']) // not a new parameter called x²
+  assert.deepEqual(compile('A * exp(-B / (T - T₀))', ['T']).params, ['A', 'B', 'T₀'])
+  assert.ok(isName('T₀') && isName('k_1') && !isName('x²') && !isName('2x') && !isName('time (min)'))
+  assert.throws(() => parse('x⁻'), /raised number/)
+})
+
+test('e^(...) is Euler’s number to a power; a bare e is a parameter', () => {
+  const m = compile('s0 * e^(-k * t)', ['t'])
+  assert.deepEqual(m.params, ['s0', 'k'])
+  assert.equal(m.euler, true)
+  close(m.value([2], [3, 0.5]), 3 * Math.exp(-1))
+  const g = [0, 0]
+  m.valueGrad([2], [3, 0.5], g)
+  close(g[0], Math.exp(-1)); close(g[1], -6 * Math.exp(-1))
+  assert.deepEqual(compile('a * e + b * x', ['x']).params, ['a', 'e', 'b'])
+  assert.equal(compile('a * x', ['x']).euler, false)
+  // when the measured input itself is called e, e^2 is its square
+  close(compile('e^2', ['e']).value([3], []), 9)
 })

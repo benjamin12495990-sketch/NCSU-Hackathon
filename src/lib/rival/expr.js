@@ -9,6 +9,8 @@
 //           unary := ('-' | '+') unary | power    power := atom (('^' | '**') unary)?      (so -x^2 is -(x^2) and 2^-3 works)
 //           atom := number | name | name '(' expr (',' expr)* ')' | '(' expr ')'
 // A name is a data column if the caller lists it as a variable, a constant if it is in CONSTANTS, and otherwise a parameter to fit.
+// A name is letters, digits, "_" and subscript digits (T₀). Superscript digits are a power: x² is x^2, d⁻¹ is d^(-1).
+// e^(...) is Euler's number to a power (the same as exp(...)), unless e is the measured input; a bare e is a parameter like any other.
 
 const SQRT_PI = Math.sqrt(Math.PI)
 
@@ -72,6 +74,15 @@ export class ExprError extends Error {
   }
 }
 
+// A name: a letter or "_", then letters, digits, "_" and subscript digits. Superscript digits are not part of a name.
+const NAME_BODY = '[\\p{L}_][\\p{L}\\p{Nd}_\u2080-\u2089]*'
+const NAME_START = new RegExp('^' + NAME_BODY, 'u')
+const NAME_WHOLE = new RegExp('^' + NAME_BODY + '$', 'u')
+export const isName = (s) => typeof s === 'string' && NAME_WHOLE.test(s)
+const SUPERSCRIPT = { '\u2070': '0', '\u00b9': '1', '\u00b2': '2', '\u00b3': '3', '\u2074': '4', '\u2075': '5', '\u2076': '6', '\u2077': '7', '\u2078': '8', '\u2079': '9', '\u207b': '-', '\u207a': '+' }
+// Left of "=": the name of what is measured, optionally with one bracketed note such as "sigma(T)".
+const LEFT_SIDE = new RegExp('^\\s*(' + NAME_BODY + ')\\s*(\\([^()]*\\))?\\s*$', 'u')
+
 function tokenize(text) {
   const out = []
   let i = 0
@@ -85,10 +96,20 @@ function tokenize(text) {
       i += numMatch[0].length
       continue
     }
-    const idMatch = /^[\p{L}_][\p{L}\p{N}_]*/u.exec(s.slice(i))
+    const idMatch = NAME_START.exec(s.slice(i))
     if (idMatch) {
       out.push({ t: 'id', v: idMatch[0], at: i })
       i += idMatch[0].length
+      continue
+    }
+    if (Object.hasOwn(SUPERSCRIPT, c)) { // x² : a power written the way a paper prints it
+      let j = i, plain = ''
+      while (j < s.length && Object.hasOwn(SUPERSCRIPT, s[j])) plain += SUPERSCRIPT[s[j++]]
+      if (!/^[-+]?\d+$/.test(plain)) throw new ExprError('A raised sign needs a raised number after it', i)
+      out.push({ t: '^', at: i })
+      if (plain[0] === '-') out.push({ t: '-', at: i })
+      out.push({ t: 'num', v: Number(plain.replace(/^[-+]/, '')), at: i })
+      i = j
       continue
     }
     if (c === '*' && s[i + 1] === '*') { out.push({ t: '^', at: i }); i += 2; continue }
@@ -100,14 +121,20 @@ function tokenize(text) {
   return out
 }
 
-// Text -> tree. A leading "y =" (or any "name =") is dropped, so a full equation can be pasted.
+// Text -> tree. A leading "y =" (or any "name =") is dropped, so a full equation can be pasted. A left side that is a function of
+// the value, such as "ln(k) = ...", is refused: dropping it would fit the right side to the value itself, which is another equation.
 export function parse(text) {
   if (typeof text !== 'string' || !text.trim()) throw new ExprError('The equation is empty')
   let body = text
   const eq = text.indexOf('=')
   if (eq >= 0) {
     if (text.indexOf('=', eq + 1) >= 0) throw new ExprError('Only one "=" is allowed', text.indexOf('=', eq + 1))
-    if (!/^\s*[\p{L}_][\p{L}\p{N}_()\s]*$/u.test(text.slice(0, eq))) throw new ExprError('Left of "=" there should be only the name of what you measure', 0)
+    const left = LEFT_SIDE.exec(text.slice(0, eq))
+    if (!left) throw new ExprError('Left of "=" there should be only the name of what you measure', 0)
+    if (left[2] && (Object.hasOwn(FUNCTIONS, left[1]) || left[1] === 'pow')) {
+      throw new ExprError(`The left side is ${left[1]}(...), a function of what you measure. Write the equation for the measured value itself`
+        + `${['log', 'ln'].includes(left[1]) ? ' (exp(...) of the right side); to fit on the log scale, tick "the scatter grows with the value" in step 1' : ''}.`, 0)
+    }
     body = ' '.repeat(eq + 1) + text.slice(eq + 1) // keep character positions
   }
   const toks = tokenize(body)
@@ -116,6 +143,7 @@ export function parse(text) {
   const peek = () => toks[p]
   const take = (t) => {
     const k = toks[p]
+    if (k && k.t === ',' && t === ')') throw new ExprError('A comma is not expected here. Write decimals with a point: 8.314, not 8,314', k.at)
     if (!k || k.t !== t) throw new ExprError(k ? `Expected "${t}" here` : `The equation ends too early: expected "${t}"`, k ? k.at : text.length)
     p++
     return k
@@ -169,7 +197,12 @@ export function parse(text) {
     throw new ExprError(`Unexpected "${k.t}"`, k.at)
   }
   const tree = expr()
-  if (p < toks.length) throw new ExprError(`Unexpected "${toks[p].t === 'id' || toks[p].t === 'num' ? toks[p].v : toks[p].t}" (a "*" may be missing)`, toks[p].at)
+  if (p < toks.length) {
+    const k = toks[p]
+    if (k.t === ')') throw new ExprError('One ")" too many, or a "(" is missing before it', k.at)
+    if (k.t === ',') throw new ExprError('A comma is not expected here. Write decimals with a point: 8.314, not 8,314', k.at)
+    throw new ExprError(`Unexpected "${k.t === 'id' || k.t === 'num' ? k.v : k.t}" (a "*" may be missing)`, k.at)
+  }
   return tree
 }
 
@@ -190,7 +223,17 @@ const OP = { CONST: 0, ADD: 1, SUB: 2, MUL: 3, DIV: 4, POW: 5, NEG: 6, CALL: 7 }
 // `variables` and grad is filled with d value / d theta. A value that is not finite (log of a negative number, a division by zero)
 // is returned as NaN: the fitter treats it as "this parameter set is not allowed".
 export function compile(text, variables = ['x']) {
-  const tree = typeof text === 'string' ? parse(text) : text
+  const parsed = typeof text === 'string' ? parse(text) : text
+  // e^(...) is Euler's number to a power, unless e is one of the data columns.
+  let euler = false
+  const rewrite = (n) => {
+    if (n.t === 'bin') {
+      if (n.op === '^' && n.a.t === 'sym' && n.a.name === 'e' && !variables.includes('e')) { euler = true; return { t: 'call', fn: 'exp', a: rewrite(n.b) } }
+      return { ...n, a: rewrite(n.a), b: rewrite(n.b) }
+    }
+    return n.t === 'neg' || n.t === 'call' ? { ...n, a: rewrite(n.a) } : n
+  }
+  const tree = rewrite(parsed)
   const names = symbolsOf(tree)
   const clash = names.find((n) => Object.hasOwn(FUNCTIONS, n) || n === 'pow')
   if (clash) throw new ExprError(`"${clash}" is a function: write ${clash}(...)`)
@@ -286,7 +329,7 @@ export function compile(text, variables = ['x']) {
     return v
   }
 
-  return { text: typeof text === 'string' ? text : null, tree, params, variables, usedVariables: used, value, valueGrad }
+  return { text: typeof text === 'string' ? text : null, tree, params, variables, usedVariables: used, euler, value, valueGrad }
 }
 
 // The same model on the natural-log scale: value -> ln(value), for fitting data whose scatter is proportional to the value.

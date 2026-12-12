@@ -8,7 +8,7 @@ import { fmt } from '../../lib/rival/project.js'
 import { DASHES } from './dashes.js'
 
 const W = 760, H = 436
-const M = { left: 66, right: 34, top: 28 }
+const M = { left: 78, right: 34, top: 28 }
 const Z90 = 1.6449
 const MAIN_H = 290, STRIP_TOP = M.top + MAIN_H + 14, STRIP_H = 58, AXIS_Y = STRIP_TOP + STRIP_H
 
@@ -33,7 +33,7 @@ function logTicks(lo, hi) {
 // mode 'curves': the measurements and the fitted curves. mode 'diff': everything relative to the leading explanation (minus it,
 // or divided by it on the log scale), which magnifies the place where the explanations part; the grey band is the scatter of
 // one measurement.
-export default function RivalPlot({ analysis, eng, letters, order, rowFlags, xLabel, yLabel, compareX, leaderId, mode = 'curves' }) {
+export default function RivalPlot({ analysis, eng, letters, order, rowFlags, xLabel, yLabel, compareX, leaderId, mode = 'curves', xDigits = 4 }) {
   const log = analysis.prep.log
   const data = analysis.prep.used
   const picks = analysis.planning?.picks ?? []
@@ -98,17 +98,29 @@ export default function RivalPlot({ analysis, eng, letters, order, rowFlags, xLa
     return 'M' + ok.map((p) => `${px(p.x).toFixed(1)},${clampY(py(p.hi)).toFixed(1)}`).join('L')
       + 'L' + ok.slice().reverse().map((p) => `${px(p.x).toFixed(1)},${clampY(py(p.lo)).toFixed(1)}`).join('L') + 'Z'
   }
-  // letters at the right-hand end of each curve, moved apart so they do not sit on each other
-  const tags = curves.map((c) => { const last = [...c.pts].reverse().find(usable); return last ? { id: c.id, y: Math.max(M.top + 8, Math.min(M.top + MAIN_H - 8, py(last.y))) } : null })
-    .filter(Boolean).sort((a, b) => a.y - b.y)
+  // The letter of each curve sits where the curve ends inside the frame: beside the right-hand edge when it runs that far (moved
+  // apart so that letters do not sit on each other), else just inside the frame at the point where the curve leaves it.
+  const inFrame = (p) => usable(p) && py(p.y) >= M.top - 0.5 && py(p.y) <= M.top + MAIN_H + 0.5
+  const ends = curves.map((c) => { const last = [...c.pts].reverse().find(inFrame); return last ? { id: c.id, x: px(last.x), y: Math.max(M.top + 8, Math.min(M.top + MAIN_H - 8, py(last.y))) } : null }).filter(Boolean)
+  const atEdge = (t) => t.x > W - M.right - 6
+  const tags = ends.filter(atEdge).sort((a, b) => a.y - b.y)
   for (let i = 1; i < tags.length; i++) if (tags[i].y - tags[i - 1].y < 15) tags[i].y = tags[i - 1].y + 15
+  const inner = ends.filter((t) => !atEdge(t)).sort((a, b) => a.x - b.x || a.y - b.y)
+  for (let i = 1; i < inner.length; i++) if (Math.abs(inner[i].x - inner[i - 1].x) < 14 && Math.abs(inner[i].y - inner[i - 1].y) < 14) inner[i].x = inner[i - 1].x + 14
+  // Axis numbers with enough digits to tell neighbouring ticks apart (10001, 10002 must not both print as 10000).
+  const tickDigits = (ticks, least) => { const size = Math.max(...ticks.map(Math.abs)), gap = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 0; return gap > 0 && size > 0 ? Math.max(least, Math.min(10, Math.ceil(Math.log10(size / gap)) + 1)) : least }
+  const xtDigits = tickDigits(geom.xt, 4), ytDigits = log ? 3 : tickDigits(geom.yt, 3)
+  // Proposed points that fall on the same x share one marker: "1·3".
+  const marks = []
+  for (const [i, p] of picks.entries()) { const m = marks.find((q) => q.x === p.x); if (m) m.label += `·${i + 1}`; else marks.push({ x: p.x, label: String(i + 1) }) }
+  const ownErrors = eng.settings.noise?.mode === 'column' // the ± of each row is drawn only while the fit uses it
   const info = (analysis.planning?.curve ?? []).filter((c) => c && Number.isFinite(c.frac))
   const sy = (f) => STRIP_TOP + (1 - Math.max(0, Math.min(1, f))) * STRIP_H
   const strip = info.length > 1 ? `M${px(info[0].x).toFixed(1)},${sy(0)}` + info.map((c) => `L${px(c.x).toFixed(1)},${sy(c.frac).toFixed(1)}`).join('') + `L${px(info[info.length - 1].x).toFixed(1)},${sy(0)}Z` : ''
   const stripLine = info.length > 1 ? 'M' + info.map((c) => `${px(c.x).toFixed(1)},${sy(c.frac).toFixed(1)}`).join('L') : ''
   const right = W - M.right
   const summary = `${data.length} measurements with ${curves.length} fitted curves`
-    + (picks.length ? `; proposed next measurement at ${xLabel} = ${picks.map((p) => fmt(p.x)).join(', ')}` : '')
+    + (picks.length ? `; proposed next measurement at ${xLabel} = ${picks.map((p) => fmt(p.x, xDigits)).join(', ')}` : check ? `; hardest test of the verdict at ${xLabel} = ${fmt(check.x, xDigits)}` : '')
 
   return (
     <svg className="rv-plot" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary}>
@@ -116,13 +128,13 @@ export default function RivalPlot({ analysis, eng, letters, order, rowFlags, xLa
       {geom.yt.map((v) => (
         <g key={`y${v}`}>
           <line className="rv-grid" x1={M.left} x2={right} y1={py(v)} y2={py(v)} />
-          <text className="rv-tick" x={M.left - 8} y={py(v) + 4} textAnchor="end">{fmt(v, 3)}</text>
+          <text className="rv-tick" x={M.left - 8} y={py(v) + 4} textAnchor="end">{fmt(v, ytDigits)}</text>
         </g>
       ))}
       {geom.xt.map((v) => (
         <g key={`x${v}`}>
           <line className="rv-grid" x1={px(v)} x2={px(v)} y1={M.top} y2={M.top + MAIN_H} />
-          <text className="rv-tick" x={px(v)} y={AXIS_Y + 16} textAnchor="middle">{fmt(v, 4)}</text>
+          <text className="rv-tick" x={px(v)} y={AXIS_Y + 16} textAnchor="middle">{fmt(v, xtDigits)}</text>
         </g>
       ))}
       <rect className="rv-frame" x={M.left} y={M.top} width={right - M.left} height={MAIN_H} />
@@ -132,17 +144,19 @@ export default function RivalPlot({ analysis, eng, letters, order, rowFlags, xLa
           <path key={`c${c.id}`} className={c.id === leaderId ? 'rv-curve lead' : 'rv-curve'} d={line(c.pts)} strokeDasharray={DASHES[order.get(c.id) % DASHES.length]} />
         ))}
         {geom.noise && <rect className="rv-noise" x={M.left} width={W - M.right - M.left} y={clampY(py(geom.noise[1]))} height={Math.max(1, clampY(py(geom.noise[0])) - clampY(py(geom.noise[1])))} />}
-        {points.map((r, i) => (
-          <g key={i}>
-            {r.sd > 0 && !log && <line className="rv-err" x1={px(r.x)} x2={px(r.x)} y1={py(r.y - r.sd)} y2={py(r.y + r.sd)} />}
-            <circle className={rowFlags.get(r.id) ? 'rv-pt new' : 'rv-pt'} cx={px(r.x)} cy={py(r.y)} r="4">
-              <title>{`${xLabel} = ${fmt(r.x)}, ${geom.diff ? (log ? 'ratio to the leader' : 'difference from the leader') : yLabel} = ${fmt(r.y)}${rowFlags.get(r.id) ? ' (added on this page)' : ''}`}</title>
-            </circle>
-          </g>
-        ))}
+        {ownErrors && !log && !geom.diff && points.map((r, i) => (r.sd > 0 ? <line key={i} className="rv-err" x1={px(r.x)} x2={px(r.x)} y1={py(r.y - r.sd)} y2={py(r.y + r.sd)} /> : null))}
       </g>
+      {/* the measurements are drawn outside the clip, so a point at the edge of the range is a whole circle */}
+      {points.map((r, i) => (
+        <circle key={i} className={rowFlags.get(r.id) ? 'rv-pt new' : 'rv-pt'} cx={px(r.x)} cy={py(r.y)} r="4">
+          <title>{`${xLabel} = ${fmt(r.x, 8)}, ${geom.diff ? (log ? 'ratio to the leader' : 'difference from the leader') : yLabel} = ${fmt(r.y)}${rowFlags.get(r.id) ? ' (added on this page)' : ''}`}</title>
+        </circle>
+      ))}
       {tags.map((t) => (
         <text key={`t${t.id}`} className={t.id === leaderId ? 'rv-tag lead' : 'rv-tag'} x={right + 6} y={t.y + 4}>{letters.get(t.id)}</text>
+      ))}
+      {inner.map((t) => (
+        <text key={`i${t.id}`} className={t.id === leaderId ? 'rv-tag lead inner' : 'rv-tag inner'} x={Math.min(t.x + 5, right - 12)} y={t.y + 4}>{letters.get(t.id)}</text>
       ))}
       <text className="rv-axis" x={14} y={M.top + MAIN_H / 2} transform={`rotate(-90 14 ${M.top + MAIN_H / 2})`} textAnchor="middle">{geom.diff ? `${yLabel} ${log ? 'divided by' : 'minus'} ${letters.get(leaderId)}` : `${yLabel}${log ? ' (log scale)' : ''}`}</text>
 
@@ -151,21 +165,24 @@ export default function RivalPlot({ analysis, eng, letters, order, rowFlags, xLa
       {stripLine && <path className="rv-info-line" d={stripLine} />}
       <text className="rv-tick" x={M.left - 8} y={STRIP_TOP + 9} textAnchor="end">100%</text>
       <text className="rv-tick" x={M.left - 8} y={STRIP_TOP + STRIP_H} textAnchor="end">0</text>
-      <text className="rv-striplabel" x={M.left + 6} y={STRIP_TOP + 13}>{info.length > 1 ? 'Share of the open question one measurement here is expected to settle' : 'Nothing to plan yet'}</text>
+      <text className="rv-striplabel" x={M.left + 6} y={STRIP_TOP + 13}>{info.length > 1 ? 'Share of the open question one measurement here is expected to settle' : analysis.planning?.reason === 'decided' ? 'Nothing left to plan' : 'Nothing to plan yet'}</text>
 
       {compareX !== null && compareX >= geom.x0 && compareX <= geom.x1 && (
         <g>
           <line className="rv-yours" x1={px(compareX)} x2={px(compareX)} y1={M.top} y2={AXIS_Y} />
-          <text className="rv-yourslabel" x={px(compareX)} y={M.top - 6} textAnchor="middle">yours</text>
+          <text className="rv-yourslabel" x={px(compareX) + (px(compareX) > right - 40 ? -4 : 4)} y={M.top + MAIN_H - 6} textAnchor={px(compareX) > right - 40 ? 'end' : 'start'}>yours</text>
         </g>
       )}
-      {picks.map((p, i) => (
-        <g key={`p${i}`}>
-          <line className="rv-pick" x1={px(p.x)} x2={px(p.x)} y1={M.top} y2={AXIS_Y} />
-          <rect className="rv-pickbox" x={px(p.x) - 9} y={M.top - 19} width="18" height="17" rx="2" />
-          <text className="rv-picknum" x={px(p.x)} y={M.top - 6} textAnchor="middle">{i + 1}</text>
-        </g>
-      ))}
+      {marks.map((m) => {
+        const w = 10 + 8 * m.label.length, cx = Math.max(M.left + w / 2, Math.min(right - w / 2 + M.right - 2, px(m.x)))
+        return (
+          <g key={`p${m.label}`}>
+            <line className="rv-pick" x1={px(m.x)} x2={px(m.x)} y1={M.top} y2={AXIS_Y} />
+            <rect className="rv-pickbox" x={cx - w / 2} y={M.top - 19} width={w} height="17" rx="2" />
+            <text className="rv-picknum" x={cx} y={M.top - 6} textAnchor="middle">{m.label}</text>
+          </g>
+        )
+      })}
       {!picks.length && check && (
         <g>
           <line className="rv-pick" x1={px(check.x)} x2={px(check.x)} y1={M.top} y2={AXIS_Y} />

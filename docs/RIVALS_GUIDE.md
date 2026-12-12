@@ -11,6 +11,9 @@ equation, not a measurement.
 Every number and sentence quoted from the page in sections 3 and 4 was read off the page on 2026-12-12, and
 `src/lib/rival/guide.test.mjs` fails if the page stops producing them.
 
+**Two kinds of numbering.** The page numbers its own five parts (1. Your measurements … 5. Record the result) and calls them
+steps. This guide writes "step 3 of the page" for those, and "section 3" for a section of this guide.
+
 ## Contents
 
 1. [When to use it, and when not](#1-when-to-use-it-and-when-not)
@@ -46,38 +49,47 @@ Do not use it for these:
 
 ## 2. Open the page
 
-- **On the web site:** press the button with three bars at the top left ("Choose a simulation"), then the last entry in the list,
-  **Rival explanations (any data)**. Its address ends in `#/rivals`.
-- **On your own computer:** in the repository folder run `npm install` once, then `npm run dev`, and open
-  <http://localhost:5173/#/rivals>.
+- **On the web site.** The repository's README gives the site's address as `https://ncsu-hackathon.vercel.app`. The page is on it
+  only once the change that adds it has been merged and published; this guide was written before that and has not seen it there.
+  On the site, press the button with three bars at the top left (it carries no text; a screen reader calls it "Choose a
+  simulation"), then the last entry in the list, **Rival explanations (any data)**. The page's address ends in `#/rivals`.
+- **On your own computer.** You need Node.js (the page was built and tested with version 22). In the repository folder run
+  `npm install` once, then `npm run dev`, and open <http://localhost:5173/#/rivals>.
 
 The first visit shows a built-in example, so the page is never empty.
 
 **Your numbers stay on your computer.** The fitting runs in your browser. Nothing you type is sent anywhere. The page keeps your
-work in the browser's own storage, so it is still there when you come back on the same computer and browser. That storage is not a
-backup: clearing the browser's site data removes it, and a private window keeps nothing. Use **Save project** for a file you can
-keep (section 5.1).
+work in the browser's own storage, so it is still there, with the example it started from, when you reload or come back on the same
+computer and browser. That storage is not a backup: clearing the browser's site data removes it, and a private window keeps
+nothing. Use **Save project** for a file you can keep (section 5.1).
+
+**On a phone** the page works, but the plot and the wider tables do not fit the screen: drag them sideways. The page says so above
+them.
 
 ## 3. A five-minute tour, with no data of your own
 
 This tour uses the simulated example, because it can make the proposed measurement for you. The numbers in it are **simulated, not
-measured**.
+measured**. Section 9 explains the words the page uses ("share of the evidence", "settle", "90% range").
 
 1. At the top, open the **Example** list and choose **Ionic conductivity against temperature (simulated, so you can run the
-   measurements)**. If the page asks whether to replace what is there, agree.
+   measurements)**. If the page asks whether to replace what is there, agree. (To start this tour again later, choose another
+   example first and then this one: choosing the entry that is already selected does nothing.)
 
 2. Look at **1. Your measurements**. Six rows: temperatures from 340 to 400 K and a conductivity for each. The box "The scatter
-   grows with the value (fit on a log scale)" is ticked, because conductivity spans several powers of ten.
+   grows with the value (fit on a log scale)" is ticked, because in this example the error of a measurement is a percentage of its
+   value (4% of each one), not a fixed amount.
 
 3. Look at **2. The explanations**. Two are listed, each with a letter: **A** Arrhenius and **B** Vogel-Fulcher-Tammann (VFT).
    Under each is its equation and the numbers the fit found for it. On the right of each name is its share of the evidence:
-   A 40%, B 60%.
+   A 40%, B 60%. Both carry the label "too few points to check the fit", which is normal for six points (section 5.3).
 
 4. Read **3. Where things stand**:
 
    > No clear difference between Vogel-Fulcher-Tammann (VFT) and Arrhenius (1.5 to 1). These measurements cannot tell them apart.
 
-   Both curves pass through the six points. Nothing in the data so far says which is right.
+   Both curves pass through the six points. Nothing in the data so far says which is right. The table under the sentence has
+   technical columns as well (BIC, AICc, Misfit p, Starts agreeing); the note under the table and section 5.5 say what they are.
+   You do not need them for this tour.
 
 5. Read **4. The measurement that would tell them apart**:
 
@@ -86,33 +98,43 @@ measured**.
 
    The plot shows why. Inside the measured range the two curves lie on top of each other; towards 260 K they separate. The table
    under the plot says what each explanation expects there: A about 0.00033 S/cm, B about 0.00012 S/cm. Those are predictions.
+   Next to each is a 90% range. B's range is much the wider of the two: six points at the warm end leave its curve loosely pinned
+   down at the cold end.
+
+   Under the range boxes the page adds a warning: "Proposed point 1 lies far outside what you measured (340 to 400 K)… The plan
+   trusts every listed equation all the way there. If you do not, narrow the range." Take it seriously with your own data. Here the
+   range is part of the made-up example, so carry on.
 
    ![The plan for the simulated example: two fitted curves that separate at low temperature, and a marked line at 260 K](rivals_guide/tour-plan.png)
 
 6. Try a point of your own. In **A point you had in mind**, type `410`. The page answers:
 
-   > A measurement at T = 410 K is expected to settle 15% of the open question; the proposed point, 75%. At your point the
-   > predictions of the listed explanations lie closer together, so the result is less likely to tell them apart.
+   > A measurement at T = 410 K is expected to settle 15% of the open question; the proposed point, 75%. A result at your point is
+   > expected to tell less than half as much as one at the proposed point.
 
    A measurement at 410 K is easy to make, because it is next to the ones already made, and it would tell you little, for the same
    reason. Clear the box again.
 
-7. Go to **5. Record the result** and press **Simulate it**. The example draws a value from its hidden law, as if you had made the
-   measurement. A seventh row appears in the table of section 1, marked "simulated". On a freshly loaded page the value is about
-   0.0000185 S/cm; if you have pressed the button before, yours will differ a little.
+7. Go to **5. Record the result**. On the line "T = 260 K" press **Simulate it**. (The other button, **Simulate at this point**,
+   belongs to the "Another point" line below it.) The example draws a value from its hidden law, as if you had made the
+   measurement. A seventh row appears in the table of step 1 of the page, marked "simulated". On a freshly loaded page the value is
+   about 0.0000185 S/cm; if you have pressed the button before, yours will differ a little. That is lower than either explanation
+   expected, but inside B's 90% range and far outside A's.
 
-8. Read section 3 again:
+8. Read **3. Where things stand** again:
 
    > Very strong evidence for Vogel-Fulcher-Tammann (VFT) over Arrhenius (more than 1,000 to 1), if one of the listed explanations
    > is right.
 
-   One measurement in the right place did what the six before it could not. Under "How the evidence moved", the table shows the
-   shares before and after: 40% and 60%, then under 1% and over 99%.
+   One measurement in the right place did what the six before it could not. Under "How the evidence moved", in step 5 of the page,
+   the table shows the shares before and after: 40% and 60%, then under 1% and over 99%. Its last column, "Expected beforehand by",
+   names B: the result lay inside what B expected and outside what A expected.
 
    ![The record of the simulated example: the shares before and after the added measurement](rivals_guide/tour-history.png)
 
-9. Section 4 now says there is nothing left to plan, and names the hardest test of the verdict: the point where the leader and the
-   runner-up still differ most (here, T = 305 K). If you can afford one more measurement, that is the one to make.
+9. **4. The measurement that would tell them apart** now says there is nothing left to plan, and names the hardest test of the
+   verdict: the point where the leader and the runner-up still differ most (here, T = 305 K). The plot marks it "check". If you
+   can afford one more measurement, that is the one to make; its result goes on the "Another point" line.
 
 That is the whole loop: **fit, compare, measure where the page says, record, repeat.** Note the last words of the verdict: "if one
 of the listed explanations is right". The page cannot check that for you.
@@ -135,14 +157,17 @@ time	signal
 
 1. Press **Start with my own data**. The page empties.
 2. Copy your two columns from a spreadsheet, with or without a header line, and paste them into **Paste from a spreadsheet**. Press
-   **Replace the table with this**. The page says what it read; for the practice numbers, "6 rows read; columns named time and
-   signal."
-3. Check the names in **What you set (name)** and **What you measure (name)**, and type their units next to them (for the practice
-   numbers, `min` and `mV`). A name made of one word, such as `time`, can be used in your own equations later.
+   **Replace the table with this** (not "Add to the table", which appends to what is there and keeps the old column names). The
+   page says what it read; for the practice numbers, "6 rows read; the first as 0 and 100.9; columns named time and signal."
+   Compare the first row it names with your spreadsheet.
+3. Check the names in **What you set (name)** and **What you measure (name)**. Without a header line the columns are called `x`
+   and `y`. Give each a name of one word, with no unit in it, and type the units in the boxes next to them (for the practice
+   numbers, `min` and `mV`). A one-word name such as `time` can be used in your own equations; the practice equation of step 2
+   below uses `time` and is refused until the first column is called that.
 4. Answer **How uncertain is one measurement?** If you do not know, leave it at "Not known: estimate it from the scatter". If you
    know it, say so (section 5.2): the page then has one thing fewer to guess.
-5. Tick **The scatter grows with the value** only if your values span powers of ten or you know the error is a percentage of the
-   value. Every value must then be above zero.
+5. Tick **The scatter grows with the value** only if you know the error is a percentage of the value, or your values span powers
+   of ten. Every value must then be above zero.
 
 ### Step 2. List the explanations
 
@@ -152,12 +177,15 @@ once.
 1. **From the library.** Choose the kind of relationship, then the equation, then **Add this equation**. For the practice numbers:
    "Decay over time", then "Exponential (first order)". With one explanation listed, the page fits it and says there is nothing to
    compare it with.
-2. **Your own equation.** Type a name and the equation, then **Add my equation**. For the practice numbers, name it
-   `Second order, my version` and type `s0 / (1 + k * time)`. Under the box the page says "Will fit: s0, k." Section 5.4 has the
-   rules for writing equations.
-3. **Let the page argue against you.** Press **Find rivals for me**. The page fits every library equation that suits your numbers
-   and lists up to five that your measurements cannot rule out, each with an **Add** button. For the practice numbers it lists two,
-   and the first is a straight line: "No clear difference from Exponential (first order) (1.7 to 1)". Press **Add** next to it.
+2. **Your own equation.** Type a name and the equation, then **Add my equation** (or press Enter in the equation box). For the
+   practice numbers, name it `Second order, my version` and type `s0 / (1 + k * time)`. Under the box the page says "Reads time as
+   the measured input and will fit 2 numbers: s0, k." Read that line each time: a misspelt name shows up there as one more number
+   to fit. Section 5.4 has the rules for writing equations.
+3. **Let the page argue against you.** Press **Find rivals for me**. The page fits the library equations that suit your numbers,
+   says how many it fitted and why it left the others, and lists up to five that your measurements cannot rule out, each with an
+   **Add** button. For the practice numbers it lists two, and the first is a straight line: "No clear difference from Exponential
+   (first order) (1.7 to 1)". Press **Add** next to it. The list stays open, so you can add another; what it says about each rival
+   is from the moment of the search.
 
    ![The rivals the page found for the practice numbers, with an Add button next to each](rivals_guide/own-rivals.png)
 
@@ -166,22 +194,27 @@ does, your measurements are not yet evidence for the mechanism.
 
 ### Step 3. Read where things stand
 
-For the practice numbers with the three explanations above, section 3 says:
+For the practice numbers with the three explanations above, step 3 of the page says:
 
 > No clear difference: 3 explanations are within 3 to 1 of each other (Exponential (first order) leads Second order, my version
 > by 1.3 to 1). These measurements cannot tell them apart.
 
 The shares are 42%, 33% and 25%. Six points over ten minutes do not even exclude the straight line.
 
-The sentence is worded by how lopsided the evidence is (section 5.5). Read the lines under it too: a warning appears there if the
-leading explanation misses your points in a pattern, which is the sign that none of the listed explanations may be right.
+The sentence is worded by how lopsided the evidence is (section 5.5). If the leading explanation itself misses your points by
+more than chance allows, the sentence says that it "does not fit these measurements", and a line under it gives the check behind
+that. Then none of the listed explanations may be right, however far ahead the leader is. With
+the practice numbers each explanation carries the label "too few points to check the fit" instead: six points with no known
+error are too few for that check, so the warning cannot appear yet. That is a limit of six points, not a fault in the equations.
 
 ### Step 4. Plan the measurement
 
-1. Type the **lowest** and **highest** value you can actually set. This matters more than anything else on the page. Left empty,
-   the page assumes a range only a quarter wider than what you measured, and it says so. For the practice numbers, with nothing
-   entered, the page proposes 12.5 min and expects that measurement to settle only 20% of the question.
-2. Enter `0` and `60`, and a **smallest step** of `5` if your equipment moves in steps. Now the page says:
+1. Type the **lowest** and **highest** value you can actually set, as numbers alone, without the unit. This matters more than
+   anything else on the page. Left empty, the page assumes the measured range widened at each end by a quarter of its width, and
+   it says so. For the practice numbers, with nothing entered, the page proposes 12.5 min and expects that measurement to settle
+   only 20% of the question.
+2. Enter `0` and `60`, and a **smallest step** of `5` if your equipment moves in steps. Check that the plot now runs to your
+   highest value. The page says:
 
    > Measure at time = 60 min. This one measurement is expected to settle >99% of the open question, with a >99% chance of leaving
    > one explanation with at least 95%.
@@ -190,30 +223,45 @@ leading explanation misses your points in a pattern, which is the sign that none
    line about −59 mV, and their ranges do not overlap. Whatever you measure there will favour one of them. (A signal of −59 mV may
    be impossible in your experiment. The page does not know that; you do, and it is one more reason to doubt the straight line.)
 
-   ![The plan for the practice numbers: the three curves agree up to 10 min and are far apart at 60 min](rivals_guide/own-plan.png)
+   ![The plan for the practice numbers: the three curves agree up to 10 min and part beyond it; the straight line leaves the frame and carries its letter where it leaves](rivals_guide/own-plan.png)
 
 3. If you had another point in mind, type it in **A point you had in mind** to see how much it would settle by comparison.
 4. Check that the proposed point makes sense. The proposal often lands at an end of the range you entered. Ask whether the
-   equations are still meant to hold there and whether your equipment is reliable there. If not, narrow the range.
+   equations are still meant to hold there and whether your equipment is reliable there. If not, narrow the range. The page warns
+   when a proposed point lies further outside your measurements than their whole range is wide, as it does here for 60 min; it
+   cannot know whether the equations hold there.
 5. Optional: set **Measurements to plan** above 1 to plan a batch, or **Repeats at each point** above 1 if you will repeat each
    measurement. When the best second measurement is a repeat of the first, the page says so ("then again at 60 min").
-   **Download lab sheet (CSV)** gives a sheet for the bench with the points, what each explanation expects, and an empty column for
-   the result.
+   **Download lab sheet (CSV)** gives a file, `next-measurements.csv`, for the bench: the points, what each explanation expects,
+   and an empty column for the result.
 
 ### Step 5. Record the result, and go round again
 
 1. Make the measurement.
-2. In **5. Record the result**, type what you measured next to the proposed point and press **Add this result**. If you measured
-   somewhere else, use the "Another point" line.
+2. In **5. Record the result**, type what you measured next to the proposed point, as a number alone, and press **Add this
+   result**. If you measured the point several times, type every value in the same box, separated by spaces: each becomes a row
+   of its own, which is also what tells the page how large your scatter is. If you measured somewhere else, use the "Another
+   point" line.
 3. The page refits everything, updates the shares and proposes the next measurement. The row you added is marked "added" in the
-   table of section 1. To try it with the practice numbers, enter `16.4` at 60 min: the page then reports very strong evidence for
-   the exponential. (16.4 is made up, like the rest of the practice numbers.)
+   table of step 1 of the page. To try it with the practice numbers, enter `16.4` at 60 min: the page then reports very strong
+   evidence for the exponential. (16.4 is made up, like the rest of the practice numbers.) Step 4 of the page now says there is
+   nothing left to plan and names the hardest test of that verdict, at 30 min; and under "How the evidence moved" a chart and a
+   table show the shares before and after your result.
 4. If you planned a batch, enter the results one at a time. After each one the page plans afresh, so a later point of the batch
    may no longer be shown; enter its result on the "Another point" line.
-5. **Stop** when one explanation holds at least 95%, or when the page warns that the leading explanation misses the data in a
-   pattern, or that a result lay outside what every listed explanation expected. In the last two cases the list is probably
-   missing the right explanation: press **Find rivals for me** again, or think about what else could be going on.
-6. Press **Save project** before you leave.
+5. **Stop** in one of four cases:
+   - One explanation holds at least 95%, and it fits (its label in step 2 of the page is not a warning).
+   - The page says the leading explanation "does not fit these measurements". A lead of any size decides nothing then.
+   - A result lay outside what every listed explanation expected.
+   - The best measurement left would settle only a few percent. Then these explanations cannot be told apart in the range you
+     can reach, and that is the finding. This is the usual end when a rival contains your equation as a special case (the same
+     equation with one more number to fit): with n measurements the simpler one can lead by about the square root of n to 1 at
+     most, so 95% would need hundreds of points.
+
+   In the second and third case the list is probably missing the right explanation: check the measurement first, then press
+   **Find rivals for me** again, or think about what else could be going on. If a plain shape (a quadratic, say) wins only after
+   a surprising result, that is a reason to measure that point again, not a finding.
+6. Press **Save project** before you leave. It downloads `rival-explanations-project.json`; **Open project** reads it back.
 
 ## 5. Everything on the page, part by part
 
@@ -221,50 +269,74 @@ leading explanation misses your points in a pattern, which is the sign that none
 
 | Control | What it does |
 | --- | --- |
-| **Example** | Loads one of four examples. Three use real published measurements; one is simulated and says so. |
-| **Start with my own data** | Empties the page. If there is work on the page it asks first. |
+| **Example** | Loads one of four examples. Three use real published measurements; one is simulated and says so. To load again the example that is already selected, choose another one first. |
+| **Start with my own data** | Empties the page. If there is work on the page (changed rows, or explanations you added) it asks first. |
 | **Save project** | Downloads `rival-explanations-project.json`: your measurements, explanations and settings. |
 | **Open project** | Loads a file saved with Save project. Any other file is refused with a message and nothing changes. |
+| **how-to guide** (a link) | Opens this guide in a new tab. |
 | **Presentation** (top bar of the site) | Hides the "Method, checks and sources" section and the technical columns of the tables. |
 
-### 5.2 Section 1: your measurements
+A reload keeps everything, including which example the work started from: the simulated example stays labelled as simulated.
+
+### 5.2 Step 1 of the page: your measurements
 
 - **The table.** One row per measurement. Type into a cell to change it; **+ Add a row** adds one; **×** removes one. Empty rows
-  are ignored. A row with one cell missing or unreadable is not used, and the heading counts it as "incomplete".
-- **Numbers** may be written as `12.5`, `12,5`, `1.25e-3` or `-4`.
-- **Paste from a spreadsheet.** Two columns, or three if the third is the error of each value. Columns may be separated by tabs
-  (what a spreadsheet gives you), semicolons, commas or spaces. A first line of words is taken as the column names. Lines that
-  start with `#` are ignored; lines without two numbers are skipped and counted. If your numbers use a decimal comma, paste
-  straight from the spreadsheet or separate the columns with semicolons, so that the commas are not mistaken for separators.
-  **Replace the table with this** starts afresh and clears the range you entered in section 4; **Add to the table** appends.
-- **The scatter grows with the value (fit on a log scale).** Tick it for values that span powers of ten. Rows with a value of zero
-  or below cannot be used then; the page leaves them out and says how many.
+  are ignored. Small labels at the end of a row say what happened to it:
+
+  | Label | Meaning |
+  | --- | --- |
+  | incomplete | A cell is empty or is not a number alone. The row is not used, and the heading counts it. |
+  | left out | The row is complete but cannot be used; the note under the table says why (a value of zero or below on the log scale, or no "±" when each row has its own error). |
+  | added | You entered it in step 5 of the page. |
+  | simulated | The simulated example drew it. It is not a measurement. |
+
+- **Numbers** may be written as `12.5`, `12,5`, `1.25e-3` or `-4`. A unit after the number (`60 min`) or a space inside it
+  (`1 200`) is not read as a number: the cell gets a red outline. `1,200` is read as 1.2, a decimal comma, not as twelve hundred.
+- **Paste from a spreadsheet.** Two columns, or three if the third is the error of each value: the input first, then the value.
+  A fourth column and beyond are not used, and the page says so; remove a column of running numbers before you paste, or it is
+  taken for the input. When every row has a third column, the page switches "How uncertain is one measurement?" to "Known, a
+  value for each row" and says so. Columns may be separated by tabs
+  (what a spreadsheet gives you), semicolons, commas or spaces, and decimal commas are understood (`1 2,31` is 1 and 2.31). A first
+  line of words is taken as the column names. Lines that start with `#` are ignored; lines without two numbers are skipped and
+  counted. The note under the box says how the first row was read: check it against your spreadsheet. **Replace the table with
+  this** starts afresh, takes the column names from the header line and clears the range you entered in step 4 of the page;
+  **Add to the table** appends and leaves the names alone. If you paste several cells into one cell of the table, the page moves
+  them to the paste box and says so.
+- **The scatter grows with the value (fit on a log scale).** Tick it when the error is a percentage of the value, or the values
+  span powers of ten. Rows with a value of zero or below cannot be used then; the page leaves them out and says how many.
 - **How uncertain is one measurement?**
 
   | Choice | When to use it | What you enter |
   | --- | --- | --- |
   | Not known: estimate it from the scatter | You have no error figure. | Nothing. The page uses the spread of repeated measurements if there are enough, and otherwise how far the points lie from the best-supported curve. |
   | Known, the same for every row | Your instrument has a stated error. | One standard deviation, in the unit of the value. On the log scale, a fraction: `0.05` means 5%. |
-  | Known, a value for each row | Each measurement has its own error. | A third column, "±", with the standard deviation of each row. Rows without one are left out, and the page says how many. |
+  | Known, a value for each row | Each measurement has its own error. | A third column, "±", with the standard deviation of each row, in the unit of the value. This holds on the log scale too: type `0.0004`, not `0.05`, for 5% of a value of 0.008 (the page warns when an error is as large as its value). Rows without one are left out, and the page says how many. For a measurement not made yet the plan uses the middle value of the errors you entered. |
 
-### 5.3 Section 2: the explanations
+### 5.3 Step 2 of the page: the explanations
 
 Each listed explanation shows:
 
 - its **letter** (A, B, C…) and line style, which the plot and the tables use;
 - its **share of the evidence**, once two or more explanations can be compared;
 - **include**: untick to leave it out of the comparison without deleting it; **×** deletes it;
-- its **equation** and the **fitted numbers**, each with "±" its standard error;
+- its **equation** and the **fitted numbers**, each with "±" its standard error (a number the measurements do not pin down has
+  no "±");
 - small **labels**:
 
   | Label | Meaning |
   | --- | --- |
-  | no pattern in its misses | The points fall on both sides of the curve as chance would have it. |
-  | its misses may follow a pattern (p = …) | The points sit on one side of the curve in stretches. Chance does this less than 1 time in 20. |
-  | its misses follow a pattern (p = …) | The same, and chance does it less than 1 time in 100. Do not trust this explanation. |
-  | too few points to check the fit | With no known error, no repeats and fewer than eight points, the check cannot be made. |
-  | not judged: it passes through every point… | The equation has as many fitted numbers as there are points. It cannot be compared. Add measurements. |
-  | these measurements do not pin down all its parameters | Different values of its numbers fit equally well. Its "±" values are not reliable. |
+  | no pattern in its misses | The fit check passed. Its wording depends on what the page could check. With no error entered and no repeats: the points fall on both sides of the curve as chance would have it. |
+  | its misses are no larger than your errors allow | The same, when you entered the error: the points lie as close to the curve as those errors predict. With eight or more points the pattern is checked too, and the label ends "and show no pattern". |
+  | its misses are no larger than the scatter of your repeats | The same, when the scatter is known from repeated measurements. |
+  | its misses may follow a pattern (p …), or: may be larger than your errors allow, or: than the scatter of your repeats explains | The fit check is in doubt: a right explanation gives misses like these less than 1 time in 20. "Pattern" means the points sit on one side of the curve in stretches; "larger" means they lie further from it than the errors allow. |
+  | its misses follow a pattern (p …), or: are larger than your errors allow, or: than the scatter of your repeats explains | The fit check failed: less than 1 time in 100. Do not trust this explanation, even if it leads. |
+  | …, but a result no explanation expected is in the table (step 3) | Added to a passed check while such a result is among the rows. That result has inflated the page's estimate of the scatter, so a pass means little. |
+  | too few points to check the fit | With no known error, no repeats and fewer than eight points, the check cannot be made. Not a fault of the equation. |
+  | not judged: it has as many fitted numbers as there are measurements… | Such an equation passes through every point whatever the truth is. It cannot be compared. Add measurements. |
+  | passes through every point exactly | The fit has no misses at all, so these numbers do not show how large the scatter is. Enter the error of one measurement in step 1 of the page if you know it. |
+  | the same curve as B for these measurements: the two are counted once, under B | Two listed explanations are one equation under two names (or typed twice with other letters). Counted twice, that curve's share would be split in two. |
+  | these measurements do not pin down all its parameters | Different values of its numbers fit equally well. The plot draws no shaded range where its curve is not pinned down, and no measurement is proposed there. |
+  | the fit did not settle: read its numbers as rough | The search for the best numbers stopped early. Its share and its curve may be off. |
   | a parameter sits at its limit | A fitted number stopped at the edge of what the equation allows, often zero. The equation may be more flexible than the data need. |
   | a short citation, or "textbook form" | Where the library equation comes from. "Textbook form" means no source is cited for it. |
 
@@ -287,14 +359,20 @@ Up to twelve explanations can be listed.
 
 A library equation uses its own letter for the input (`t` for time, `T` for temperature, `w` for a fraction). The page shows which
 of your columns it stands for, for example "where t is time". The temperature equations expect kelvin and give an activation
-energy in kJ/mol. The blend and porosity equations expect a fraction between 0 and 1, not a percentage.
+energy in kJ/mol. The blend and porosity equations expect a fraction between 0 and 1, not a percentage. The Vogel-Fulcher-Tammann
+equation has no value at or below its own fitted temperature T0, so no measurement is proposed there.
 
-**Find rivals for me** needs at least four measurements. It fits every library equation with up to four fitted numbers that is not
-listed yet and has a value everywhere in your range, and shows up to five that stay within 20 to 1 of your best listed explanation.
-The blend and porosity equations are tried only when every input value lies between 0 and 1.
-An equation whose curve is the same as one already listed, everywhere in your range, is not shown. For each rival it says where it
-stands ("ahead of", "no clear difference from", "behind… which is not enough to rule it out") and where the two curves differ
-most. The list is for the measurements as they are now: it disappears when you change them, and you can press the button again.
+Some equations are in the library under more than one name: a straight line is also the Bingham flow law, a power law is also the
+Freundlich isotherm. Listing two of them does not give two explanations. The page counts them once and says so.
+
+**Find rivals for me** needs at least four measurements. It looks at every equation of the library. The first line of its answer
+says how many it fitted, and how many it left because they are already listed, need more measurements than you have, or have no
+value at one of your input values (or could not be fitted). It shows up to five that stay within 20 to 1 of your
+best listed explanation. For each it gives the library group it comes from, the other names the same equation has in the library,
+where it stands ("ahead of", "no clear difference from", "behind… which is not enough to rule it out"), and where the two curves
+differ most. An equation whose curve is the same as one already listed, everywhere in your range, is not shown. The list stays
+while you add rivals from it; it closes when the measurements or the scatter setting change. After you change the list of
+explanations it says that its comparisons are out of date: press the button again.
 
 A rival may carry a name from another field, such as a crystallisation law for adsorption data. That is not a claim about your
 mechanism. It says that a curve of that shape follows your points, so your measurements do not yet exclude it.
@@ -304,18 +382,25 @@ mechanism. It says that a curve of that shape follows your points, so your measu
 - Write the thing you set as `x`, or as the name of its column if that name is one word (`time`, `T`, `pressure`).
 - **Every other name is a number for the page to fit.** `a * exp(-b * x) + c` has three: a, b and c.
 - Names are case-sensitive: `K` and `k` are two different numbers.
-- Use `+`, `-`, `*`, `/` and `^` for powers. Write every multiplication: `2 * x`, not `2x`.
+- Use `+`, `-`, `*`, `/` and `^` for powers. Write every multiplication: `2 * x`, not `2x`. A raised digit works as a power: `x²`
+  is `x^2`.
 - Functions: `exp`, `ln` or `log` (natural logarithm), `log10`, `log2`, `sqrt`, `abs`, `sin`, `cos`, `tan`, `asin`, `acos`,
   `atan`, `sinh`, `cosh`, `tanh`, `erf`, `erfc`, and `pow(a, b)`.
 - `pi` is the only built-in constant. Type other constants as numbers, for example `8.314` for the gas constant.
-- Write `exp(x)`, not `e^x`: the page would take `e` as a number to fit.
+- `e^x` and `e^(-k * x)` are read as `exp(…)`, and the line under the box says so. Anywhere else, `e` is a name like any other.
 - Use a decimal point in equations: `1.5`, not `1,5`.
-- You may start with the name of what you measure and an equals sign, as in `signal = s0 / (1 + k * time)`.
+- You may start with the name of what you measure and an equals sign, as in `signal = s0 / (1 + k * time)`. A function on the left
+  (`ln(k) = …`) is refused: write the equation for the measured value itself, and tick the log-scale box in step 1 of the page if
+  the fit should be made on the logarithm.
 - At most 400 characters.
 
-As you type, the line under the box either lists what will be fitted ("Will fit: s0, k.") or says what is wrong.
+As you type, the line under the box either says what it understood ("Reads time as the measured input and will fit 2 numbers: s0,
+k.") or says what is wrong.
 
-### 5.5 Section 3: where things stand
+The name of the measured input is fixed when you add the equation. If you rename the column afterwards, the equation keeps its
+meaning, and its card says which letter stands for the column ("where time is t").
+
+### 5.5 Step 3 of the page: where things stand
 
 **The sentence.** Its wording depends on how many times more evidence the leading explanation has than the next one:
 
@@ -325,65 +410,118 @@ As you type, the line under the box either lists what will be fitted ("Will fit:
 | A is ahead of B, but not decisively | 3 to 20 to 1 | Leaning. One well-placed measurement could reverse it. |
 | Strong evidence for A over B | 20 to 150 to 1 | A would be a reasonable working choice among those listed. |
 | Very strong evidence for A over B | over 150 to 1 | Among those listed, the measurements decide. |
+| A leads B by … among the explanations listed, but it does not fit these measurements… That is not evidence that A is right. | 3 to 1 or more, and A fails the fit check | Nothing is decided. The list is probably missing the right explanation, or a measurement is off, or the errors you entered are too small. |
+| A, the best supported explanation, does not fit these measurements… Nor do the measurements tell it apart from B. | under 3 to 1, and A fails the fit check | The same, and the listed explanations are not even told apart. |
 
 The steps at 3, 20 and 150 follow Kass and Raftery (1995). The page calls a comparison **decided** when one explanation holds at
-least 95% of the evidence; that mark is the page's own choice and has no citation (`research/references/rival_models.md`).
+least 95% of the evidence; that mark is the page's own choice and has no citation (`research/references/rival_models.md`). A ratio
+above 1,000 is printed as "more than 1,000 to 1", and a share is never printed as 100% or 0%: the page writes ">99%" and "<1%",
+because these figures are estimates.
 
-**Warnings under the sentence.**
+**Lines under the sentence.**
 
-- "…leads, but it misses the data in a way chance rarely produces": the leading curve bends the wrong way somewhere. Perhaps none
-  of the listed explanations is right.
+- "…leads, but it misses the data in a way chance rarely produces": the fit check of the leader is in doubt (1 time in 20).
+  Perhaps none of the listed explanations is right.
+- "The check behind that: …": the test that the leader failed (1 time in 100) and its p value. `chi-square` compares the misses
+  with the errors you entered, `lack-of-fit F` with the scatter of your repeats, and `runs` looks for stretches of points on one
+  side of the curve. A p value is never printed below "p < 0.001".
 - "Added measurement N… lay outside the 99% range of every listed explanation": a result no listed explanation expected. Check
   that measurement first. If it stands, the right explanation is probably not on the list.
+- "…passes through every measurement…": the leading fit has no misses, so the page cannot tell how large the scatter is. Enter
+  the error of one measurement in step 1 of the page.
+- "D (…) gives the same curve as B (…)… so the two are counted once": see the label in section 5.3.
 
-**The table.** One line per explanation: its share of the evidence, how many numbers were fitted, and its **typical miss** (how far
-the points lie from its curve, in the unit of the value, or as a percentage on the log scale, or in multiples of your stated error
-if you gave one). Outside Presentation mode there are technical columns as well.
+**The table.** One line per explanation that could be compared:
 
-**The line about scatter** says how large the page takes the error of one measurement to be and where that figure came from.
+| Column | Meaning |
+| --- | --- |
+| Share of the evidence | How the evidence divides among the explanations listed. The shares add up to 100%. |
+| Fitted numbers | How many numbers the equation left to be fitted. |
+| Typical miss | The usual distance between a point and the curve: in the unit of the value; or as a percentage on the log scale (as a factor, such as ×2.8, when it is large); or in multiples of your stated error (σ) if you gave one, where about 1 is what a right explanation gives. |
+| BIC | A score that adds up the misses and a charge for each fitted number. Lower is better. The shares come from it. |
+| AICc | A second score of the same kind with a smaller charge. Lower is better. It can rank the explanations the other way; where it does, read the comparison as open. |
+| Misfit p | The p value of the fit check behind the label in step 2 of the page: the chance of misses at least this bad if the explanation were right. Under 0.05 the page warns. A dash means the check could not be made. |
+| Starts agreeing | How many fitting runs, each from a different starting guess, ended at this fit. A low count is common for equations with several fitted numbers. |
 
-### 5.6 Section 4: the measurement that would tell them apart
+The last four columns are hidden in Presentation mode.
+
+**The line about scatter** says how large the page takes the error of one measurement to be and where that figure came from. On
+the log scale it is a percentage of the value, or, when it is large, a factor ("a factor of 2.8 either way"). If each row has its
+own error, the line gives the middle value of those errors: that is the error the plan gives a measurement not made yet, so the
+ranges in step 4 of the page are too narrow wherever your own errors are larger than that.
+
+### 5.6 Step 4 of the page: the measurement that would tell them apart
 
 **The sentence** names the point to measure and gives two figures:
 
 - **Settles N% of the open question.** How much of the present doubt about which explanation is right the measurement is expected
-  to remove. 0% means the result would tell you nothing; 100% means it would settle the matter whatever it turns out to be.
+  to remove. A figure near 0% means the result would tell you almost nothing; near 100%, that it would settle the matter whatever
+  it turns out to be.
 - **An N% chance of leaving one explanation with at least 95%.** The chance that this one measurement finishes the job. It is a
-  rough figure: in the simulation study it was lower than what happened wherever the two differed (section 7).
+  rough figure: section 7 says how it compared with what happened in the simulation study.
 
 **The plot** has two views:
 
 - **The fitted curves**: your points (open circles), points added on this page (filled), each explanation's curve with a shaded
   90% range, and numbered lines where to measure next. The picture keeps to about one and a half times the spread of your
-  measurements above and below them, so a curve that runs far away is cut off at the frame. The table has its value.
+  measurements above and below them, so a curve that runs far away leaves the frame; it carries its letter at the place where it
+  leaves, and the table has its value. Where the measurements do not pin a curve down, it has no shading. A line marked "check" is
+  the hardest test of a decided verdict; a line marked "yours" is the point you typed.
 - **Differences from the leader, magnified**: the same, with the leading curve drawn flat, so that small gaps between curves can
   be seen. The grey band shows where 90% of single measurements would fall if the leader were right. A rival's curve has to leave
   that band before one measurement can tell the two apart.
+
+The strip under the plot shows, for every point of the range, how much one measurement there is expected to settle.
 
 **The controls:**
 
 | Control | What to enter |
 | --- | --- |
-| Lowest and Highest you can set | The real limits of your equipment and of the conditions in which the equations are meant to hold. |
-| Smallest step (optional) | If your equipment moves in steps (every 5 K, every 0.1 bar). The proposals then fall on those steps. |
+| Lowest and Highest you can set | The real limits of your equipment and of the conditions in which the equations are meant to hold. Numbers alone, without the unit; the lowest below the highest. |
+| Smallest step (optional) | If your equipment moves in steps (every 5 K, every 0.1 bar). The proposals then fall on those steps. Left empty, the page considers round values across the range (every 1 µm between 2 and 200 µm, every 0.005 between 0 and 1) and the two ends as you typed them. |
 | Measurements to plan | 1 to 4. With more than one, each is chosen given the ones before it. |
 | Repeats at each point | 1 to 5. Repeats shrink the error at a point; use them when single measurements are noisy. |
-| A point you had in mind | Any value. The page says how much a measurement there would settle, next to its own proposal. |
+| A point you had in mind | Any value in the range. The page says how much a measurement there would settle, next to its own proposal. It uses the nearest point its plan looked at, and says which. |
+
+An entry the page cannot use is outlined in red, and a line under the controls says what the page did instead. If an end of the
+range is left empty, the page assumes it and says which value it took: the measured range widened at each end by a quarter of its
+width, stopped short of zero, and kept within 0 to 1 while a library equation for a fraction is listed.
 
 **The table** has one line per proposed point: what it settles (running total), the chance it decides, and what each explanation
-expects there with a 90% range. Where two ranges do not overlap, the result will favour one explanation whatever it is.
+expects there with a 90% range. One result in ten is expected to fall outside the range of the right explanation. Where two ranges
+do not overlap, the result will favour one explanation whatever it is. The figures for two or more points together are estimated
+from random draws, so their last digit is not exact.
+
+**Lines under the controls** say what the plan left out or cannot vouch for:
+
+- An explanation "has no value at N of the M points the plan looked at", or "the measurements do not pin down the curve of" one
+  of them there. No measurement is proposed at such points.
+- "C (…) is left out of the plan and of the table below": its share is under 0.01%, too small to matter to the choice of the
+  next measurement. Its curve is still drawn.
+- "Proposed point N lies far outside what you measured": the point is further from your measurements than their whole range is
+  wide. The plan trusts every listed equation all the way there; whether they hold there is for you to judge.
+- "A listed equation is written for a fraction (0 to 1), but the range entered here reaches outside 0 to 1".
+- Above the proposal: "The best supported explanation does not fit the measurements (step 3)…". The plan then only chooses
+  between curves that may all be wrong. Look for another explanation before spending a measurement on it.
 
 When nothing can be planned, the page says what is missing (section 6). When the comparison is already decided, it names instead
-the **hardest test of that verdict**: the point where the leader and the runner-up differ most.
+the **hardest test of that verdict**: the point where the leader and the runner-up differ most. If the leader is far ahead but
+fails the fit check, the page plans nothing and names no test: it says the question is not settled.
 
-### 5.7 Section 5: record the result
+### 5.7 Step 5 of the page: record the result
 
-- One line per proposed point: type the result, press **Add this result**.
+- One line per proposed point: type the result, a number alone, and press **Add this result**. Several values separated by spaces
+  are several repeats of that point; each becomes a row.
 - **Another point**: for a measurement made somewhere else.
-- **Simulate it** appears only in the simulated example.
+- **Error (±) of a new result** appears when each row has its own error: a new result needs one too. Left empty, it gets the
+  middle value of the errors already entered.
+- **Simulate it** and **Simulate at this point** appear only in the simulated example. The hidden law of that example holds only
+  above 180 K; below that the page simulates nothing and says so.
 - **How the evidence moved** appears after the first added measurement: a chart and a table of every explanation's share after
-  each one. The last column, **Expected beforehand by**, lists the explanations whose 99% range contained the result before it was
-  added. "none of them" is the warning described in section 5.5.
+  each one. A row is called "added measurement N", or "simulated value N" if the example drew it. The last column, **Expected
+  beforehand by**, lists the explanations whose 99% range contained the result before it was added. That range is wider than the
+  90% ranges of step 4 of the page, so a result can fall outside a 90% range there and still be listed here. "none of them" is the
+  warning described in section 5.5.
 
 ### 5.8 The two boxes at the bottom
 
@@ -395,28 +533,53 @@ used, the tests behind the page and the references; it is hidden in Presentation
 | The page says | What to do |
 | --- | --- |
 | No rows with two numbers were found in the pasted text. | Paste two columns of numbers. Text in the cells, or units after the numbers, cannot be read. |
-| N lines skipped (not two numbers) | Check those lines in your spreadsheet: a missing value, or text in a number cell. |
-| N incomplete (in the heading of section 1) | A row has one cell empty or unreadable. Fill it in or remove the row. |
+| N lines skipped (not two numbers) | Check those lines in your spreadsheet: a missing value, text in a number cell, or a number with a thousands separator (`1,234.5`). |
+| What you pasted has several cells, so it was put in the box "Paste from a spreadsheet". | Press "Replace the table with this" or "Add to the table" there. |
+| N incomplete (in the heading of step 1 of the page) | A row has a cell that is empty or is not a number alone. Fill it in, take the unit out, or remove the row. |
+| Not a number. Type the number alone, without a unit. | The box holds something like `16.4 mV`. Type `16.4`. |
+| "…" is not a number, so the lowest (or highest) value is assumed (…). | A range box holds text or a unit. Type the number alone. Until then the page plans with the value it names. |
+| The lowest value (…) is not below the highest (…), so nothing can be planned. | Swap or correct the two range boxes. |
+| The smallest step (…) is larger than the range, so it is not used | Enter a smaller step, or leave the box empty. |
+| Your point, …, is outside the range (…), so it is not compared. | Widen the range if you can really measure there. |
 | Unexpected "x" (a "\*" may be missing) | Write every multiplication sign: `2 * x`. |
+| One ")" too many, or a "(" is missing before it | Count the brackets. |
+| A comma is not expected here. Write decimals with a point: 8.314, not 8,314 | In an equation, decimals take a point. (In the table of measurements a decimal comma is fine.) |
 | The equation ends too early: expected ")" | A bracket is not closed. |
 | Unknown function "…" | Use one of the functions listed in section 5.4. |
-| The equation does not contain the measured input. Write it as x or … | Use `x` or the exact column name. Names are case-sensitive. |
+| The equation does not contain the measured input. Write it as x or … | Use `x` or the exact column name. Names are case-sensitive. If the columns are still called x and y, name them first (step 1 of section 4). |
+| The left side is ln(...), a function of what you measure. | Write the equation for the measured value itself; for a fit on the logarithm, tick the log-scale box in step 1 of the page. |
 | Nothing to fit: every name in this equation is the measured input or a number. | Give the equation at least one number to fit, such as `a * x`. |
 | This law needs every input value above zero. (or: at zero or above) | The library equation has no value at some of your input values. Use another equation, or check the unit, for example a temperature typed in °C. |
 | This law is written for a fraction: it needs every input value between 0 and 1. | A blend or porosity equation was given values outside 0 to 1. If yours are percentages, divide them by 100. |
-| No explanation is listed yet. Add the equation you believe in step 2. | Add one in section 2. |
+| No explanation is listed yet. Add the equation you believe in step 2. | Add one in step 2 of the page. |
 | N rows are left out: a value of zero or below cannot be used on the log scale. | Untick the log-scale box, or check those values. |
 | N rows are left out: no error (±) above zero is entered for them. | Fill in the "±" column for those rows, or choose another answer to "How uncertain is one measurement?". |
 | Needs at least N measurements (it has N parameters). | Add measurements, or use an equation with fewer fitted numbers. |
 | No parameter values were found for which the equation has a value at every measurement. | The equation cannot be worked out at one of your points, for example the logarithm of a negative number. Check the equation and the input values. |
-| Only one explanation is listed, so there is nothing to compare … with. | Add a rival in section 2, or press Find rivals for me. |
-| A measurement can only be planned between at least two explanations that can be fitted and judged. | The same. |
-| The size of the scatter is not known yet… | Add measurements, or enter how uncertain one measurement is in section 1. |
-| Enter the lowest and highest value you can set, below. | Fill in the two range boxes in section 4. |
+| Only one explanation is listed, so there is nothing to compare … with. | Add a rival in step 2 of the page, or press Find rivals for me. |
+| Only one of the N explanations in the comparison could be judged… | The others failed or have as many fitted numbers as there are points. Their cards in step 2 of the page say which. |
+| The N explanations listed are the same curve under different names, so there is nothing to compare. | Add a rival that is a different equation. |
+| A measurement can only be planned between at least two explanations that can be fitted and judged. | Add a rival. With fewer than four measurements the page cannot search for one; add it from the library or type it. |
+| The size of the scatter is not known yet… | Add measurements, or enter how uncertain one measurement is in step 1 of the page. |
+| Enter the lowest and highest value you can set, below. | Fill in the two range boxes in step 4 of the page. |
+| No point is proposed: everywhere in this range the listed explanations predict practically the same value… | Widen the range or plan repeats. If two of the explanations are meant to differ, check their equations. |
+| No point is proposed: at every point of this range at least one explanation has no value, or its curve is not pinned down… | Change the range to where the equations have values, or add measurements that pin the loose curve down. The line under the range names the explanation. |
+| … has no value at N of the M points the plan looked at | Nothing to do: the page tells you that part of the range was not considered. |
+| The measurements do not pin down the curve of … at N of the M points the plan looked at | The same. A measurement there may still be worth making, but the page cannot rank it. |
 | Nothing left to plan: among the explanations listed, the measurements already decide. | You may stop. If you can afford one more measurement, make the "hardest test" the page names. |
+| Nothing is planned: … is far ahead of the other explanations listed, but it does not fit the measurements itself (step 3), so the question is not settled. | Check the measurement that lies furthest from the curves, then look for another explanation (Find rivals for me). |
+| The best supported explanation does not fit the measurements (step 3). The plan below only chooses between the curves listed… | The same. A planned measurement between wrong curves is rarely the one you need. |
+| Proposed point N lies far outside what you measured (…) | Decide whether the listed equations are meant to hold that far out. If not, narrow the range. |
+| … is left out of the plan and of the table below: its share of the evidence is under 0.01% | Nothing to do. Untick "include" on it if you want it off the plot too. |
+| A listed equation is written for a fraction (0 to 1), but the range entered here reaches outside 0 to 1… | Enter a range between 0 and 1, or divide percentages by 100 in the table as well. |
+| In N rows the error is as large as the value, or larger. | On the log scale the "±" column is still in the unit of the value. If you typed fractions (0.05 for 5%), replace them by the errors themselves. |
+| N columns were found and only the first three were used (input, value, error) | Remove the extra columns and paste again, so that the first column is the input and the second the value. |
 | Needs at least four measurements. (under Find rivals for me) | Add measurements. |
+| 12 explanations are listed, which is the most this page compares at once. | Remove one to add another. |
+| Nothing was simulated at …: the hidden law of this example holds only above 180 K. | Choose a temperature above 180 K. Only the simulated example shows this. |
 | This file is not a project saved from this page. | Open a file made with Save project. |
 | The analysis stopped: … | Something went wrong that the page did not foresee. Remove the last thing you added. If it happens again, please report the message and the numbers that caused it. |
+| This page ran into a fault while working on what is entered, and stopped. | A fault of the page, not of your data. Press **Save my work to a file**, then **Start again with an empty page**, then **Open project**. If the page stops again, the last thing you entered before it stopped is the likely cause; please report it. |
 
 ## 7. What the page cannot tell you
 
@@ -424,24 +587,34 @@ These limits are stated on the page in the box "How this can be wrong". The ones
 
 1. **It only compares what is listed.** The shares always add up to 100%, even when every listed equation is wrong. In the one
    simulated case where the true law was left off the list, a wrong law reached 95% in 100% of 400 runs after a single proposed
-   measurement. The page's check for a pattern in the misses warned in 0% of those runs after one and after two added
-   measurements, and in 97% after four. Treat "decided" as "decided among these".
+   measurement. The page's fit check warned in 0% of those runs after one and after two added measurements, and in 97% after
+   four. Treat "decided" as "decided among these".
 2. **The shares are an approximation**, built for many measurements and bell-shaped scatter. With a handful of points, read "9 to
    1" as "leaning", not as a probability to quote in a paper.
 3. **The proposal is only as good as the range you entered.** It often sits at an end of the range, where the equations are being
    extrapolated the furthest. If the equations are not meant to hold there, the measurement tests the wrong thing.
 4. **Fitting best is not being true.** The page ranks descriptions of your measurements. It does not rank mechanisms.
+5. **The fit itself can miss.** The page finds the fitted numbers by searching from many starting guesses, and a search can stop
+   at a poor answer. On the 17 reference problems of the US standards institute NIST that are bundled with the page's tests, it
+   reaches the certified answer in 16 with no starting values given, whichever random seed it uses (three are tested); the
+   seventeenth, a narrow peak, it finds with some seeds only. A fit that looks wrong in the plot probably is: the "Starts
+   agreeing" column and the label "the fit did not settle" are the signs to look for.
+6. **The page can be wrong about itself.** A review of its code found faults, which were corrected before this version of
+   the guide was written, and nobody has yet used the page on a laboratory problem. Check a surprising statement against the
+   plot before you act on it.
 
 **What the test of the page showed.** All of this is on simulated measurements with a known true law and bell-shaped scatter; no
 comparison on laboratory data has been made.
 
 - With the true law on the list (5 scenarios, 400 runs each), pooled over the scenarios the proposed measurements were clearly
-  better than evenly spaced ones after two added measurements: the true law was identified in 17.0 percentage points [15.5, 18.5]
+  better than evenly spaced ones after two added measurements: the true law was identified in 17.0 percentage points [15.4, 18.6]
   more of the runs. One scenario at a time, they were clearly better in 4 of 5.
 - After four added measurements the difference was 1.1 percentage points [0.7, 1.6]. Four evenly spaced points, both ends
   included, nearly catch up. The gain is in how few measurements are needed, not in where one ends up.
 - The scenarios were chosen by the tool's author and all start from measurements in a narrow range, which is where a planned
   measurement helps most.
+- These figures are from the study's second run, made after the faults found in review were corrected, with the study script
+  unchanged. The first run gave 17.0 [15.5, 18.5] and 1.1 [0.7, 1.6]. Only the first run was made before any result was seen.
 
 The full tables, and the limits a reviewer would raise first, are in `research/rival_models/README.md`.
 
@@ -450,9 +623,12 @@ The full tables, and the limits a reviewer would raise first, are in `research/r
 - **List more than your favourite.** Add a plain shape and press Find rivals for me before you trust a verdict.
 - **Enter the real range.** A range that is too narrow hides the measurement that would decide; one that is too wide proposes a
   measurement where the equations do not hold.
+- **Type numbers alone.** The page does not read `60 min` as 60. It outlines the box and says what it did instead; read that line.
 - **Repeat a measurement or two.** Repeats at the same input value tell the page the size of the error directly, which is better
   than its guess from the scatter.
 - **After "decided", make the hardest test** the page names, if one more measurement is affordable.
+- **Accept "cannot be told apart".** When the best measurement left would settle only a few percent, more of the same will not
+  decide it. Widen the range, measure something else, or report both explanations.
 - **Check a surprising result before believing it.** Then take it seriously: a result that no listed explanation expected is the
   most useful thing this page can show you.
 - **Save the project** before each session at the bench, and take the lab sheet with you.
@@ -471,7 +647,14 @@ The full tables, and the limits a reviewer would raise first, are in `research/r
 | Scatter | How far repeated measurements of the same thing fall from each other: the error of one measurement. |
 | Typical miss | How far the points lie from an explanation's curve. |
 | Pattern in the misses | Points that sit on one side of the curve in stretches, instead of falling on both sides by chance. |
+| Fit check | The page's test of one explanation against the measurements, whatever the others do: are its misses larger than the errors or the repeats allow, or do they follow a pattern? It needs a known error, repeats, or at least eight points. |
 | 90% range | Where the page expects 9 results in 10 to fall, if that explanation is right. |
+| 99% range | The same for 99 results in 100. The page uses it to decide whether a result was "expected beforehand" by an explanation. |
+| The open question | Which of the listed explanations is right. It is fully open when they have equal shares, and closed when one has all of the evidence. |
 | Settles N% | How much of the doubt about which explanation is right a measurement is expected to remove. |
+| ± (standard error) | How far a fitted number could plausibly be off, given the scatter of your points. |
+| Pinned down | A fitted number, or a stretch of a curve, is pinned down when the measurements allow only a narrow range for it. Where they allow almost anything, it is not. |
+| BIC, AICc | Two scores that weigh closeness to the points against the number of fitted numbers. Lower is better. The shares come from BIC. |
+| Same curve | Two explanations that give the same value at every measurement and across the range. The page counts them once. |
 | Decided | One explanation holds at least 95% of the evidence among those listed. |
 | Log scale | Fitting the logarithm of the value, for values whose error is a percentage of the value. |

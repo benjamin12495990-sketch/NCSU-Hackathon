@@ -6,6 +6,8 @@
 // research/references/rival_models.md and in REFERENCES below. An equation here is a functional form; the tool never claims that a
 // law applies to a material, only that its curve does or does not fit the numbers given.
 
+import { compile } from './expr.js'
+
 const R_GAS = '8.314462618' // J/(mol K): the molar gas constant, exact since the 2019 SI (k_B times N_A), rounded to 10 digits
 
 // Least-squares line v = intercept + slope u, used to turn a linearised form of a law into a starting point for the fit.
@@ -71,13 +73,15 @@ export const LAWS = [
     params: [pos('A', 'prefactor (same unit as the value)'), any('Ea', 'activation energy, kJ/mol')], ref: 'arrhenius1889',
     start: fromLine((x, y) => [1 / x, ln(y)], (l) => [Math.exp(l.intercept), -l.slope * 8.314462618 / 1000]) },
   { id: 'arrhenius-t', family: 'temperature', name: 'Arrhenius with a 1/T prefactor (the σT form for ion conduction)', shape: 'exponential in 1/x, divided by x', eq: `(A / T) * exp(-Ea * 1000 / (${R_GAS} * T))`, needs: 'xpos',
-    params: [pos('A', 'prefactor'), any('Ea', 'activation energy, kJ/mol')], ref: 'arrhenius1889',
+    params: [pos('A', 'prefactor'), any('Ea', 'activation energy, kJ/mol')], ref: null,
     start: fromLine((x, y) => [1 / x, ln(y * x)], (l) => [Math.exp(l.intercept), -l.slope * 8.314462618 / 1000]) },
   { id: 'eyring', family: 'temperature', name: 'Eyring (transition state)', shape: 'exponential in 1/x, times x', eq: `A * T * exp(-dH * 1000 / (${R_GAS} * T))`, needs: 'xpos',
     params: [pos('A', 'prefactor'), any('dH', 'activation enthalpy, kJ/mol')], ref: 'eyring1935',
     start: fromLine((x, y) => [1 / x, ln(y / x)], (l) => [Math.exp(l.intercept), -l.slope * 8.314462618 / 1000]) },
   { id: 'vft', family: 'temperature', name: 'Vogel-Fulcher-Tammann (VFT)', shape: 'exponential in 1/(x - x0)', eq: 'A * exp(-B / (T - T0))', needs: 'xpos',
     params: [pos('A', 'prefactor'), any('B', 'strength, K'), { name: 'T0', about: 'Vogel temperature, K (0 gives Arrhenius)', lower: 0, upper: (d) => d.xmin - 1e-6 * Math.abs(d.xmin) - 1e-9 }],
+    // Below its Vogel temperature the law has no value: the formula still returns a number there, but it is not the law's.
+    defined: (x, p) => x > p.T0,
     ref: 'vft', start: (d) => [0, 0.3, 0.5, 0.7, 0.85, 0.95].flatMap((f) => fromLine((x, y) => [1 / (x - f * d.xmin), ln(y)], (l) => [Math.exp(l.intercept), -l.slope, f * d.xmin])(d)) },
   { id: 'power-t', family: 'temperature', name: 'Power law in T', shape: 'power law', eq: 'A * T^n', needs: 'xpos', params: [pos('A', 'prefactor'), any('n', 'exponent')], ref: null,
     start: fromLine((x, y) => [ln(x), ln(y)], (l) => [Math.exp(l.intercept), l.slope]) },
@@ -112,8 +116,8 @@ export const LAWS = [
   // ---- two-component mixing ----
   { id: 'mix-linear', family: 'mixing', name: 'Linear rule of mixtures', shape: 'straight line', eq: '(1 - w) * P1 + w * P2', params: [any('P1', 'pure component 1'), any('P2', 'pure component 2')], ref: null },
   { id: 'fox', family: 'mixing', name: 'Fox', shape: 'harmonic mean', eq: '1 / ((1 - w) / P1 + w / P2)', params: [pos('P1', 'pure component 1 (kelvin for Tg)'), pos('P2', 'pure component 2')], ref: 'fox1956' },
-  { id: 'gordon-taylor', family: 'mixing', name: 'Gordon-Taylor', shape: 'weighted mean with one constant', eq: '((1 - w) * P1 + k * w * P2) / ((1 - w) + k * w)', params: [any('P1', 'pure component 1'), any('P2', 'pure component 2'), pos('k', 'Gordon-Taylor constant')], ref: 'gordon1952' },
-  { id: 'kwei', family: 'mixing', name: 'Kwei', shape: 'weighted mean plus an interaction term', eq: '((1 - w) * P1 + k * w * P2) / ((1 - w) + k * w) + q * w * (1 - w)', params: [any('P1', 'pure component 1'), any('P2', 'pure component 2'), pos('k', 'Gordon-Taylor constant'), any('q', 'interaction strength')], ref: 'kwei1984' },
+  { id: 'gordon-taylor', family: 'mixing', name: 'Gordon-Taylor', shape: 'weighted mean with one constant', eq: '((1 - w) * P1 + k * w * P2) / ((1 - w) + k * w)', params: [any('P1', 'pure component 1'), pos('k', 'Gordon-Taylor constant'), any('P2', 'pure component 2')], ref: 'gordon1952' },
+  { id: 'kwei', family: 'mixing', name: 'Kwei', shape: 'weighted mean plus an interaction term', eq: '((1 - w) * P1 + k * w * P2) / ((1 - w) + k * w) + q * w * (1 - w)', params: [any('P1', 'pure component 1'), pos('k', 'Gordon-Taylor constant'), any('P2', 'pure component 2'), any('q', 'interaction strength')], ref: 'kwei1984' },
   { id: 'mix-quadratic', family: 'mixing', name: 'Linear with one interaction term (Jenckel-Heusch form)', shape: 'parabola', eq: '(1 - w) * P1 + w * P2 + b * w * (1 - w)', params: [any('P1', 'pure component 1'), any('P2', 'pure component 2'), any('b', 'interaction strength')], ref: 'jenckel1953' },
 
   // ---- strength against porosity ----
@@ -149,14 +153,39 @@ export const familyById = (id) => FAMILIES.find((f) => f.id === id) ?? null
 export const lawsOf = (familyId) => LAWS.filter((l) => l.family === familyId)
 export const symbolOf = (law) => familyById(law.family).x
 
-// Bounds and starting points for a law on these data. d: { x: number[], y: number[] } (y on the original scale).
+// A law's equation compiled, in the family's symbol. Where the law says it has no value (VFT at or below its Vogel temperature),
+// the compiled equation has none either, so nothing downstream plots, plans or judges with a number the law does not give.
+const compiled = new Map()
+export function lawModel(law) {
+  if (compiled.has(law.id)) return compiled.get(law.id)
+  const base = compile(law.eq, [symbolOf(law)])
+  let model = base
+  if (law.defined) {
+    const named = (theta) => Object.fromEntries(base.params.map((n, j) => [n, theta[j]]))
+    model = {
+      ...base,
+      value: (x, theta) => (law.defined(x[0], named(theta)) ? base.value(x, theta) : NaN),
+      valueGrad: (x, theta, grad) => {
+        if (law.defined(x[0], named(theta))) return base.valueGrad(x, theta, grad)
+        for (let i = 0; i < grad.length; i++) grad[i] = NaN
+        return NaN
+      },
+    }
+  }
+  compiled.set(law.id, model)
+  return model
+}
+
+// Bounds and starting points for a law on these data, in the order the fitter uses: the order in which the parameters first
+// appear in the equation, which need not be the order they are described in. d: { x: number[], y: number[] } (y on the original scale).
 export function lawSetup(law, d) {
   const info = { ...d, xmin: Math.min(...d.x), xmax: Math.max(...d.x) }
   const val = (b, fallback) => (typeof b === 'function' ? b(info) : b ?? fallback)
-  const lower = law.params.map((p) => val(p.lower, -Infinity))
-  const upper = law.params.map((p) => val(p.upper, Infinity))
+  const at = lawModel(law).params.map((name) => law.params.findIndex((p) => p.name === name))
+  const lower = at.map((i) => val(law.params[i].lower, -Infinity))
+  const upper = at.map((i) => val(law.params[i].upper, Infinity))
   let starts = []
-  try { starts = law.start ? law.start(info) : [] } catch { starts = [] }
+  try { starts = (law.start ? law.start(info) : []).map((s) => at.map((i) => s[i])) } catch { starts = [] }
   return { lower, upper, starts }
 }
 

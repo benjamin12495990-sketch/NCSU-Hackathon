@@ -144,8 +144,8 @@ the equation you believe explains them. The page then:
 
 1. fits your equation, and any others you list, to the measurements;
 2. plays devil's advocate: it fits every equation in its library and shows those your measurements cannot rule out;
-3. says where things stand in one sentence ("no clear difference", "ahead, but not decisively", "strong evidence"), with a
-   warning when the leading equation misses the points in a pattern;
+3. says where things stand in one sentence ("no clear difference", "ahead, but not decisively", "strong evidence"), and says
+   instead that the leading equation "does not fit these measurements" when it fails its own fit check;
 4. marks the next measurement expected to tell the explanations apart, shows what each one predicts there, and lets you compare
    it with a point you were going to measure anyway;
 5. takes the result when you have it, refits, and proposes the next one.
@@ -160,18 +160,23 @@ listed, so they add up to 100% even when every listed equation is wrong: the pag
 What has been checked, and how far it goes:
 
 - The fitter reproduces the certified answers of the 17 NIST reference problems bundled with its tests, from both of NIST's
-  starting points. The statistics are checked against SciPy and NumPy (`scripts/rival_reference_values.py`).
+  starting points; with no starting values, as on the page, 16 of the 17 (three random seeds tested). The statistics are checked
+  against SciPy and NumPy (`scripts/rival_reference_values.py`).
+- A review of the code and of the guide (seven reports, 124 findings, many overlapping) found faults, among them a page that
+  went blank on some inputs and a verdict of "very strong evidence" for a curve that missed the data. They were corrected
+  (DEC-048, LES-026, LES-027 in `docs/DECISIONS.md`). What that review did not cover is listed in the guide's section 7.
 - **In simulation** with the true law listed (5 scenarios, 400 runs each), the proposed measurements were clearly better than
   evenly spaced ones pooled over the scenarios: after two added measurements the true law was identified in 17.0 percentage points
-  [15.5, 18.5] more of the runs, and one scenario at a time clearly better in 4 of 5. After four added measurements the difference
-  was 1.1 points [0.7, 1.6]: four evenly spaced points with both ends included nearly catch up.
+  [15.4, 18.6] more of the runs, and one scenario at a time clearly better in 4 of 5. After four added measurements the difference
+  was 1.1 points [0.7, 1.6]: four evenly spaced points with both ends included nearly catch up. These are the figures of the
+  study's second run, on the corrected code with the script unchanged; the first run gave 17.0 [15.5, 18.5] and 1.1 [0.7, 1.6].
 - When the true law was **not** listed, the page declared a wrong law decided in 100% of simulated runs after one proposed
   measurement, and its misfit warning came only after four. A second check, added after seeing that (post-hoc), did not help.
-- No comparison on laboratory data has been made. The equations in the library are textbook forms; for 17 of 30 cited sources a
-  matching record was found in OpenAlex, and none was compared with the paper's text.
+- No comparison on laboratory data has been made. The equations in the library are textbook forms; for 17 of the 33 papers cited
+  for them a matching record was found in OpenAlex, and none was compared with the paper's text.
 
 Details: `research/rival_models/README.md` (the simulation study), `research/references/rival_models.md` (sources and every number
-that is a convention or a choice), DEC-047 in `docs/DECISIONS.md`.
+that is a convention or a choice), DEC-047 and DEC-048 in `docs/DECISIONS.md`.
 
 ## The trained families
 

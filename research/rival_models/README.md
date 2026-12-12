@@ -26,6 +26,11 @@ first run exactly (same seeds), so the two summaries differ only by the added fi
 
 ## Results
 
+The tables in this section are from the **first run**. After it, a code review found faults in the page's code, they were
+corrected, and the study was run a second time with the script unchanged. The page and the how-to guide quote the second run,
+because that is the code they ship; it is in "Run again after the review" below. The two runs agree to within 0.2 percentage
+points on every pooled figure.
+
 Share of runs correctly decided:
 
 | Scenario (simulated, 400 runs each) | Added | Proposed | Evenly spaced | Random |
@@ -107,10 +112,98 @@ Limits a reviewer would raise first:
 4. One "true law not listed" scenario is one case, not a rate.
 5. Nothing here has been tried in a laboratory.
 
+## Run again after the review (2026-12-12)
+
+A review of the code behind the page (reviewers reading the fitter, the statistics, the equation library and the page) found
+faults, and they were corrected. The corrections that can move a number in this study: the fitter (damping for each fitted number
+separately, limits on fitted numbers, numbers that enter an equation linearly solved exactly); the calculation of how much a
+measurement is expected to settle; which candidate points are considered (round values across the range in place of 241 evenly
+spaced ones, and none where a listed equation has no value or its curve is not determined by the measurements); and two listed
+equations that are the same curve being counted once.
+
+What did not change between the two runs: `scripts/rival_simulation.mjs` (not edited), so the scenarios, the seeds, the three ways
+of choosing a point, the outcome, the primary comparison and the pass rule are those fixed before the first run.
+
+What a reader should know: the second run was made after the first run's results had been seen. The corrections came from reading
+the code, not from these numbers, and nothing was tuned on them; but the order is as stated, and only the first run was made
+blind. The post-hoc check stays post-hoc in both.
+
+| Comparison (percentage points, pooled over the five scenarios) | First run | Second run (after the review) |
+| --- | --- | --- |
+| designed minus even after 1 | 23.4 [21.6, 25.4]; clearly better in 5 of 5 | 23.5 [21.7, 25.4]; clearly better in 5 of 5 |
+| designed minus even after 2 (primary) | 17.0 [15.5, 18.5]; clearly better in 4 of 5 | 17.0 [15.4, 18.6]; clearly better in 4 of 5 |
+| designed minus even after 4 | 1.1 [0.7, 1.6]; clearly better in 2 of 5 | 1.1 [0.7, 1.6]; clearly better in 2 of 5 |
+| designed minus random after 1 | 29.7 [27.7, 31.8]; clearly better in 5 of 5 | 29.8 [27.8, 31.8]; clearly better in 5 of 5 |
+| designed minus random after 2 | 29.3 [27.6, 31.1]; clearly better in 4 of 5 | 29.3 [27.6, 31.1]; clearly better in 4 of 5 |
+| designed minus random after 4 | 17.7 [16.4, 18.9]; clearly better in 4 of 5 | 17.7 [16.4, 18.9]; clearly better in 4 of 5 |
+
+The verdicts are the same in both runs: clearly better than evenly spaced points pooled after one and after two added
+measurements (one scenario at a time in 5 of 5 and 4 of 5), about one percentage point after four, and a wrong law reaching 95%
+in every run when the true law is not listed. All of it is simulated.
+
+Second run in full:
+
+| Scenario (simulated, 400 runs each) | Added | Proposed | Evenly spaced | Random |
+| --- | --- | --- | --- | --- |
+| First-order growth (true) against second-order | 0 | 1% | 1% | 1% |
+|  | 1 | 92% | 55% | 56% |
+|  | 2 | 99% | 87% | 77% |
+|  | 4 | 100% | 99% | 95% |
+| Gordon-Taylor (true) against Fox and the linear rule | 0 | 12% | 12% | 12% |
+|  | 1 | 48% | 26% | 16% |
+|  | 2 | 93% | 44% | 21% |
+|  | 4 | 100% | 95% | 38% |
+| Hall-Petch (true) against inverse grain size | 0 | 52% | 52% | 52% |
+|  | 1 | 100% | 78% | 68% |
+|  | 2 | 100% | 87% | 75% |
+|  | 4 | 100% | 100% | 86% |
+| Langmuir (true) against Freundlich | 0 | 78% | 78% | 78% |
+|  | 1 | 100% | 99% | 98% |
+|  | 2 | 100% | 100% | 100% |
+|  | 4 | 100% | 100% | 100% |
+| VFT (true) against Arrhenius, log scale | 0 | 27% | 27% | 27% |
+|  | 1 | 100% | 64% | 53% |
+|  | 2 | 100% | 89% | 73% |
+|  | 4 | 100% | 100% | 93% |
+
+| Comparison (percentage points of runs correctly decided, pooled over the five scenarios) | Difference [95% interval] | One scenario at a time: clearly better in |
+| --- | --- | --- |
+| designed minus even after 1 | 23.5 [21.7, 25.4] | 5 of 5 (firstorder 36.8 [32.0, 41.5]; gordontaylor 22.0 [16.5, 27.5]; hallpetch 21.8 [18.0, 25.8]; langmuir 1.5 [0.5, 2.8]; vft 35.5 [31.0, 40.3]) |
+| designed minus even after 2 (primary) | 17.0 [15.4, 18.6] | 4 of 5 (firstorder 12.5 [9.3, 16.0]; gordontaylor 49.0 [44.0, 54.3]; hallpetch 12.8 [9.8, 16.0]; langmuir 0.0 [0.0, 0.0]; vft 10.8 [7.8, 13.8]) |
+| designed minus even after 4 | 1.1 [0.7, 1.6] | 2 of 5 (firstorder 1.5 [0.5, 2.8]; gordontaylor 4.3 [2.5, 6.3]; hallpetch 0.0 [0.0, 0.0]; langmuir 0.0 [0.0, 0.0]; vft 0.0 [0.0, 0.0]) |
+| designed minus random after 1 | 29.8 [27.8, 31.8] | 5 of 5 (firstorder 35.8 [31.0, 40.5]; gordontaylor 32.0 [26.5, 37.5]; hallpetch 32.5 [28.0, 36.8]; langmuir 2.3 [1.0, 3.8]; vft 46.3 [41.3, 51.5]) |
+| designed minus random after 2 | 29.3 [27.6, 31.1] | 4 of 5 (firstorder 22.0 [18.3, 26.5]; gordontaylor 72.3 [67.8, 76.5]; hallpetch 24.8 [20.8, 29.3]; langmuir 0.5 [0.0, 1.3]; vft 27.3 [23.0, 31.8]) |
+| designed minus random after 4 | 17.7 [16.4, 18.9] | 4 of 5 (firstorder 5.5 [3.3, 7.8]; gordontaylor 61.8 [56.8, 66.3]; hallpetch 14.0 [10.8, 17.5]; langmuir 0.0 [0.0, 0.0]; vft 7.0 [4.5, 9.5]) |
+
+| True law not listed (True law not listed: Sips data, Langmuir against Freundlich) | After 1 added | After 2 | After 4 |
+| --- | --- | --- | --- |
+| A wrong law holds at least 95% (proposed points) | 100% | 100% | 100% |
+| The fit check flags the leader (proposed points) | 0% | 0% | 97% |
+| Post-hoc: a result outside every 99% range, so far (proposed points) | 1% | 1% | 1% |
+
+| Post-hoc check, true law listed: share of runs in which it fired at least once in four added measurements | Proposed | Evenly spaced | Random |
+| --- | --- | --- | --- |
+| First-order growth (true) against second-order | 6% | 4% | 4% |
+| Gordon-Taylor (true) against Fox and the linear rule | 6% | 6% | 4% |
+| Hall-Petch (true) against inverse grain size | 4% | 4% | 4% |
+| Langmuir (true) against Freundlich | 6% | 4% | 3% |
+| VFT (true) against Arrhenius, log scale | 4% | 4% | 3% |
+
+| Stated chance that the first proposed measurement decides, against what happened | Runs not yet decided at the start | Stated (mean) | Happened |
+| --- | --- | --- | --- |
+| First-order growth (true) against second-order | 398 | 87% | 92% |
+| Gordon-Taylor (true) against Fox and the linear rule | 351 | 32% | 48% |
+| Hall-Petch (true) against inverse grain size | 185 | 100% | 100% |
+| Langmuir (true) against Freundlich | 89 | 100% | 100% |
+| True law not listed: Sips data, Langmuir against Freundlich | 385 | 97% | 100% |
+| VFT (true) against Arrhenius, log scale | 294 | 67% | 100% |
+
 ## Files
 
-- `simulation_summary.json`: the summary of the first run (what the page quotes for everything fixed in advance).
+- `simulation_summary.json`: the summary of the first run.
 - `posthoc_surprise/simulation_summary.json`: the same with the post-hoc field.
+- `after_review/simulation_summary.json`: the summary of the second run (what the page and `docs/RIVALS_GUIDE.md` quote), and
+  `after_review/sim_<scenario>.json.gz`: every run of it.
 - `posthoc_surprise/sim_<scenario>.json.gz`: every run of the rerun (which contains everything the first run did). The
   uncompressed per-run files are not in git.
 
@@ -124,5 +217,6 @@ for s in langmuir vft firstorder hallpetch gordontaylor unlisted; do node script
 node scripts/rival_simulation.mjs --combine --out /tmp/rival_check
 ```
 
-The seeds are fixed, so the same Node version gives the same numbers (checked once: the rerun above). A different Node version
+The seeds are fixed, so the same Node version and the same code give the same numbers (checked once: the rerun into
+`posthoc_surprise/`). With the code as it is now, the commands reproduce `after_review/`, not the first run. A different Node version
 may round differently in the last digit of a fit and change a count by a run or two; that has not been tried.
