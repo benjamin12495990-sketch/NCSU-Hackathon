@@ -3,6 +3,7 @@
 // below it. The summary takes focus when a run finishes, and a polite live region says in words that it did.
 import './runsummary.css'
 import { kg, pct } from '../lib/runSummaryText.js'
+import { FREEZE_AIR } from '../lib/otherSplits.js'
 
 export default function RunSummary({ result, summaryRef, announce, label, changes = [], children }) {
   if (!result) return null
@@ -19,6 +20,7 @@ export default function RunSummary({ result, summaryRef, announce, label, change
           Out of date: you changed {changes.join(', ')} since this was made. {label}. Press Design mixes to make a new list.
         </p>
       )}
+      {result.req?.freeze?.on && <p className="warn">{FREEZE_AIR}</p>}
       {best ? (
         <>
           <dl className="runstats">

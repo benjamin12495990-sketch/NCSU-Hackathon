@@ -22,6 +22,7 @@ import { DOMAINS } from './lib/domains.js'
 import { initialDomain, parseRoute, writeRoute } from './lib/route.js'
 import { rememberControls } from './lib/controlMemory.js'
 import { useSessionState } from './lib/useSessionState.js'
+import { CANNOT_TAKE, DATASET_ROWS, DATASET_ROWS_USED, FREEZE_AIR, OTHER_SPLITS, TAKES, fmt2, oneSplitQualifier } from './lib/otherSplits.js'
 
 // Three.js is big, so the 3D stage is downloaded only when a result is shown.
 const MixStage = lazy(() => import('./components/MixStage.jsx'))
@@ -309,11 +310,40 @@ export default function App() {
         <h1>Low-carbon concrete mixes</h1>
         <p className="lede">
           Say how strong the concrete must be. The app proposes new mixes predicted to reach that
-          strength and ranks them by embodied CO<sub>2</sub>. For civil and materials engineering
+          compressive strength and ranks them by embodied CO<sub>2</sub>. For civil and materials engineering
           researchers choosing which trial mixes to cast, when every lab test means waiting 28 days
-          for the concrete to cure. This page generates concrete mixes. Alloys and solid electrolytes have
-          their own generators in the menu; the other materials on this page are existing ones, shown for comparison.
+          for the concrete to cure. Other materials are in the menu.
         </p>
+        {/* The four things an outside expert checks first, on the first screen (audit 2026-12-12): what it predicts, from what data,
+            how far off it is on mixes it never saw, and what it cannot take. */}
+        <dl className="facts" aria-label="What this tool is">
+          <div>
+            <dt>Predicts</dt>
+            <dd>Compressive strength at {AGES[0]} to {AGES.at(-1)} days, from the amounts in a mix</dd>
+          </div>
+          <div>
+            <dt>Learned from</dt>
+            <dd>
+              {DATASET_ROWS.toLocaleString('en-US')} public lab results ({m?.dataset ?? 'UCI Concrete Compressive Strength (Yeh, 1998)'});{' '}
+              {DATASET_ROWS_USED.toLocaleString('en-US')} after dropping exact repeats. One dataset: expect larger misses on your own materials.
+            </dd>
+          </div>
+          <div>
+            <dt>Off by, on mixes it never saw</dt>
+            <dd>
+              {m ? `${m.test_mae_MPa.toFixed(1)} MPa on average on this page's split of ${m.test_mixes} mixes; ` : ''}
+              {fmt2(OTHER_SPLITS.min)} to {fmt2(OTHER_SPLITS.max)} MPa on {OTHER_SPLITS.n} other splits.{' '}
+              <button type="button" className="linklike"
+                onClick={() => document.getElementById('how-wrong')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                How this can be wrong
+              </button>
+            </dd>
+          </div>
+          <div>
+            <dt>Takes only</dt>
+            <dd>{TAKES[0].toUpperCase() + TAKES.slice(1)}. Not {CANNOT_TAKE}; nothing about curing conditions.</dd>
+          </div>
+        </dl>
       </section>
 
       <form
@@ -420,6 +450,7 @@ export default function App() {
                 {result.limits.maxWaterBinder != null && ` water / binder capped at ${result.limits.maxWaterBinder}`}. Details below.
               </p>
             )}
+            {result.req?.freeze?.on && <p className="warn">{FREEZE_AIR}</p>}
             <div className="picks">
               {picks.map((p) => (
                 <button
@@ -509,7 +540,7 @@ export default function App() {
                       <th rowSpan={2} className="num">vs best tested</th>
                       <th rowSpan={2} className="num">Differs by (kg)</th>
                       <th rowSpan={2}>Neighbour check, with the 3 nearest lab results</th>
-                      <th rowSpan={2}><span className="sr">Evidence and 3D view</span></th>
+                      <th rowSpan={2} className="actions"><span className="sr">Evidence and 3D view</span></th>
                     </tr>
                     <tr>
                       <th className="num">Cement</th><th className="num">Slag</th><th className="num">Fly ash</th>
@@ -535,7 +566,7 @@ export default function App() {
                           </span>
                           <span className="label">{c.neighbours.map((n) => n.strength.toFixed(0)).join(', ')} MPa measured</span>
                         </td>
-                        <td>
+                        <td className="actions">
                           <span className="rowactions">
                             <button type="button" className="chip" aria-pressed={evidenceFor === i}
                               aria-label={`Show the evidence for candidate ${i + 1}`} onClick={() => showEvidence(i)}>
@@ -595,16 +626,22 @@ export default function App() {
       {/* Training the network is a way to look inside the model, not a step of the design: it follows the results. */}
       <NeuralNet data={data} result={result} />
 
-      <section className="caveat">
+      <section className="caveat" id="how-wrong" tabIndex={-1}>
         <h2>How this can be wrong</h2>
         {m ? (
           <div className="split">
             <ul>
               <li>
                 On {m.test_rows} lab results from {m.test_mixes} mixes held out of training, the expected strength is
-                off by <strong>{m.test_mae_MPa.toFixed(1)} MPa on average</strong> (R² {m.test_r2.toFixed(2)}).
-                A random split that lets the same mix appear in training and testing would have reported{' '}
+                off by <strong>{m.test_mae_MPa.toFixed(1)} MPa on average</strong> (R² {m.test_r2.toFixed(2)}).{' '}
+                {oneSplitQualifier()} A random split that lets the same mix appear in training and testing would have reported{' '}
                 {m.random_split_mae_MPa.toFixed(1)} MPa, so we do not use it.
+              </li>
+              <li>
+                <strong>One dataset.</strong> Every result comes from one public collection of {DATASET_ROWS.toLocaleString('en-US')} lab
+                results. Published work reports large accuracy drops when a model trained on it is tested on mixes from other labs, so
+                expect a larger miss on your own materials until you have checked it against some of your own results. It cannot take{' '}
+                {CANNOT_TAKE}.
               </li>
               <li>
                 The cautious estimate is built to be beaten by 9 lab results in 10. On the held-out mixes it was

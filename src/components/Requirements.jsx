@@ -23,7 +23,7 @@ export default function Requirements({ req, setReq, field, onPreset }) {
         text={HUMIDITY[req.humidity.level - 1].label} />
       <ReqRow name="Freezing temperatures" on={req.freeze.on} onToggle={(on) => set('freeze', { on })}
         min={1} max={3} step={1} value={req.freeze.level} onValue={(level) => set('freeze', { level })}
-        text={FREEZE[req.freeze.level - 1].label} />
+        text={`${FREEZE[req.freeze.level - 1].label}. Also needs entrained air, which this tool cannot design`} />
       <ReqRow name="Wear" on={req.wear.on} onToggle={(on) => set('wear', { on })}
         min={1} max={3} step={1} value={req.wear.level} onValue={(level) => set('wear', { level })}
         text={WEAR[req.wear.level - 1]} />
