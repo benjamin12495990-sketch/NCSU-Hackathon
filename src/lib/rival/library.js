@@ -40,8 +40,8 @@ export const FAMILIES = [
   { id: 'saturation', label: 'Uptake that saturates (adsorption isotherms)', x: 'c', hint: 'c is the concentration or pressure; the value is the amount taken up.' },
   { id: 'growth', label: 'Growth toward a plateau over time', x: 't', hint: 't is time from the start, zero or positive.' },
   { id: 'decay', label: 'Decay over time', x: 't', hint: 't is time from the start, zero or positive.' },
-  { id: 'mixing', label: 'Property of a two-component blend or copolymer', x: 'w', hint: 'w is the fraction of component 2, from 0 to 1. P1 and P2 are the pure-component values.' },
-  { id: 'porosity', label: 'Strength against porosity', x: 'p', hint: 'p is the pore fraction, from 0 to 1.' },
+  { id: 'mixing', label: 'Property of a two-component blend or copolymer', x: 'w', domain: 'fraction', hint: 'w is the fraction of component 2, from 0 to 1. P1 and P2 are the pure-component values.' },
+  { id: 'porosity', label: 'Strength against porosity', x: 'p', domain: 'fraction', hint: 'p is the pore fraction, from 0 to 1.' },
   { id: 'watercement', label: 'Concrete strength against water/cement ratio', x: 'r', hint: 'r is the water/cement ratio by mass.' },
   { id: 'grainsize', label: 'Strength against grain size', x: 'd', hint: 'd is the grain size, in one unit throughout.' },
   { id: 'flow', label: 'Flow curves (shear stress against shear rate)', x: 'g', hint: 'g is the shear rate; the value is the shear stress.' },
@@ -160,9 +160,15 @@ export function lawSetup(law, d) {
   return { lower, upper, starts }
 }
 
-// Can this law be evaluated on these x values at all?
-export function lawApplies(law, xs) {
-  if (law.needs === 'xpos') return xs.every((v) => v > 0)
-  if (law.needs === 'xnonneg') return xs.every((v) => v >= 0)
-  return true
+// Is this law written for a fraction (a family with domain: 'fraction')? Outside 0 to 1 its formula still has a value, but its
+// parameters no longer mean what their names say (a "pure component" value at w = 35 is not one), so it is not used there.
+export const forFraction = (law) => familyById(law.family)?.domain === 'fraction'
+
+// Why this law cannot be used on these x values, as a sentence, or null if it can.
+export function lawProblem(law, xs) {
+  if (forFraction(law) && !xs.every((v) => v >= 0 && v <= 1)) return 'This law is written for a fraction: it needs every input value between 0 and 1. If yours are percentages, divide them by 100.'
+  if (law.needs === 'xpos' && !xs.every((v) => v > 0)) return 'This law needs every input value above zero.'
+  if (law.needs === 'xnonneg' && !xs.every((v) => v >= 0)) return 'This law needs every input value at zero or above.'
+  return null
 }
+export const lawApplies = (law, xs) => lawProblem(law, xs) === null

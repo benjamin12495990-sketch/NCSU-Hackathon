@@ -6,7 +6,7 @@ import { compile, logOf, symbolsOf, parse, ExprError } from './expr.js'
 import { fitModel, predict } from './fit.js'
 import { judge } from './evidence.js'
 import { candidateGrid, maxSeparation, plan, predictAll } from './design.js'
-import { LAWS, lawApplies, lawById, lawSetup, symbolOf } from './library.js'
+import { LAWS, forFraction, lawApplies, lawById, lawProblem, lawSetup, symbolOf } from './library.js'
 import { normInv, tInv } from './stats.js'
 
 export const MIN_SHARE = 1e-4 // explanations below this share are left out of the planning (they no longer matter to it)
@@ -49,7 +49,8 @@ export function fitOne(spec, prep, xName) {
   try {
     const symbol = law ? symbolOf(law) : inputSymbol(spec.eq, xName)
     const base = compile(law ? law.eq : spec.eq, [symbol])
-    if (law && !lawApplies(law, prep.raw.x)) return { ...spec, symbol, error: law.needs === 'xpos' ? 'This law needs every input value above zero.' : 'This law needs every input value at zero or above.' }
+    const problem = law ? lawProblem(law, prep.raw.x) : null
+    if (problem) return { ...spec, symbol, error: problem }
     const model = prep.log ? logOf(base) : base
     const setup = law ? lawSetup(law, prep.raw) : { lower: undefined, upper: undefined, starts: [] }
     const starts = [...(spec.starts ?? []), ...setup.starts]
@@ -162,7 +163,9 @@ export function findRivals(project, analysis, { max = 5, maxParams = 4 } = {}) {
   const cands = []
   for (const law of LAWS) {
     if (listed.has(law.id) || law.params.length > maxParams || n - law.params.length < 2) continue
-    if (!lawApplies(law, xs)) continue
+    // A law must have a value over the whole range that can be measured; a law written for a fraction is held to the measured
+    // values only, because the range assumed when none is typed reaches a little past them.
+    if (!lawApplies(law, forFraction(law) ? prep.raw.x : xs)) continue
     const f = fitOne({ id: `law:${law.id}`, name: law.name, eq: law.eq, lawId: law.id }, prep, project.xName)
     if (!f.error) cands.push(f)
   }

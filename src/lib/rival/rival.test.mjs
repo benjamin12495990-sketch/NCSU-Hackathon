@@ -12,7 +12,7 @@ import { fitModel } from './fit.js'
 import { judge, verdict } from './evidence.js'
 import { candidateGrid, entropy, infoGain, plan } from './design.js'
 import { analyse, findRivals, inputSymbol } from './engine.js'
-import { FAMILIES, LAWS, lawApplies, lawSetup, symbolOf } from './library.js'
+import { FAMILIES, LAWS, forFraction, lawApplies, lawById, lawProblem, lawSetup, symbolOf } from './library.js'
 import { EXAMPLES, simulate } from './examples.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -241,6 +241,43 @@ test('devil’s advocate: with only the wrong law listed, the search brings in t
   // no two kept rivals are the same curve
   const ids = found.rivals.map((r) => r.lawId)
   assert.ok(ids.filter((id) => hyperbolas.has(id)).length <= 1, ids.join())
+})
+
+test('a law written for a fraction is used only on inputs between 0 and 1', () => {
+  const fox = lawById('fox'), balshin = lawById('balshin')
+  assert.ok(forFraction(fox) && forFraction(balshin) && !forFraction(lawById('line')))
+  assert.equal(lawProblem(fox, [0, 0.4, 1]), null)
+  assert.match(lawProblem(fox, [0, 2, 10]), /between 0 and 1/)
+  assert.match(lawProblem(balshin, [5, 20, 35]), /between 0 and 1.*percentages/) // a pore fraction typed as a percentage
+  // listed by the person on time data: the page refuses it with that sentence instead of fitting "pure component" values to it
+  const rows = [[0, 100.9], [2, 93.1], [4, 89.6], [6, 82.4], [8, 79.9], [10, 73.2]].map(([x, y]) => ({ x, y }))
+  const settings = { logScale: false, noise: { mode: 'estimate' }, range: { lo: 0, hi: 60, step: null }, count: 1, replicates: 1 }
+  const project = { rows, xName: 'time', settings, models: [{ id: 'a', name: 'Exponential', lawId: 'decay-exp' }, { id: 'b', name: 'Fox', lawId: 'fox' }] }
+  const a = analyse(project)
+  assert.match(a.entries.find((e) => e.id === 'b').error, /between 0 and 1/)
+  assert.equal(a.entries.find((e) => e.id === 'a').error, null)
+  // and the search for rivals does not bring one in for such data
+  const found = findRivals({ ...project, models: [project.models[0]] }, analyse({ ...project, models: [project.models[0]] }))
+  assert.ok(found.rivals.length > 0)
+  for (const r of found.rivals) assert.ok(!forFraction(lawById(r.lawId)), `${r.lawId} offered for time data`)
+  assert.ok(found.rivals.some((r) => r.lawId === 'decay-second'), 'the hyperbolic decay is a rival of the exponential on these rows')
+})
+
+test('the search for rivals still reaches the laws that suit the data when no range is typed', () => {
+  // grain sizes from 5 to 50, all above zero: the assumed range must not reach zero, or Hall-Petch (no value at d = 0) is never tried
+  const r = rng(11)
+  const rows = [5, 8, 12, 18, 25, 35, 50].map((d) => ({ x: d, y: 150 + 600 / Math.sqrt(d) + 2 * r.normal() }))
+  const lo = 2.5, hi = 61.25 // what the page assumes for these inputs (autoRange, tested in project.test.mjs)
+  const project = { rows, xName: 'd', models: [{ id: 'a', name: 'Inverse grain size', lawId: 'grain-inverse' }],
+    settings: { logScale: false, noise: { mode: 'estimate' }, range: { lo, hi, step: null }, count: 1, replicates: 1 } }
+  const found = findRivals(project, analyse(project))
+  assert.ok(found.rivals.some((q) => q.lawId === 'hall-petch'), `rivals: ${found.rivals.map((q) => q.lawId).join(', ')}`)
+  // compositions from 0.1 to 0.9: the assumed range reaches a little past 1, and the blend laws must still be tried
+  const mix = [0.1, 0.25, 0.4, 0.55, 0.7, 0.9].map((w) => ({ x: w, y: 1 / ((1 - w) / 380 + w / 290) + 0.8 * r.normal() }))
+  const blend = { rows: mix, xName: 'w', models: [{ id: 'a', name: 'Straight line', lawId: 'line' }],
+    settings: { logScale: false, noise: { mode: 'estimate' }, range: { lo: 0, hi: 1.1, step: null }, count: 1, replicates: 1 } }
+  const rivals = findRivals(blend, analyse(blend)).rivals
+  assert.ok(rivals.some((q) => forFraction(lawById(q.lawId))), `rivals: ${rivals.map((q) => q.lawId).join(', ')}`)
 })
 
 test('simulate() draws repeatable measurements from an example’s hidden law', () => {

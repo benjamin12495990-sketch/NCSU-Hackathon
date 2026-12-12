@@ -3,7 +3,8 @@
 // 95% interval is on one side of zero, and for each scenario only when its own interval is; "no clear difference" otherwise.
 
 const pts = (v) => (100 * v).toFixed(0)
-const iv = (p) => `${pts(p.diff)} percentage points [${pts(p.lo)}, ${pts(p.hi)}]`
+const pt1 = (v) => (100 * v).toFixed(1) // differences and their intervals: one decimal, so that a bound is never rounded past its value
+const iv = (p) => `${pt1(p.diff)} percentage points [${pt1(p.lo)}, ${pt1(p.hi)}]`
 
 // summary: research/rival_models/simulation_summary.json. posthoc: the same study rerun with the check that was added after the
 // first results were seen (research/rival_models/posthoc_surprise/simulation_summary.json), or null.

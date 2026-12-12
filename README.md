@@ -150,6 +150,10 @@ the equation you believe explains them. The page then:
    it with a point you were going to measure anyway;
 5. takes the result when you have it, refits, and proposes the next one.
 
+**How to use it:** [`docs/RIVALS_GUIDE.md`](docs/RIVALS_GUIDE.md) has a five-minute tour on a built-in example, a walk-through for
+your own measurements, every control on the page, and what each message means. The sentences and numbers it quotes from the page
+are checked by `src/lib/rival/guide.test.mjs`.
+
 It runs in the browser; nothing is uploaded and no model is trained. The shares of the evidence come from BIC over the equations
 listed, so they add up to 100% even when every listed equation is wrong: the page says so next to them.
 
@@ -491,8 +495,9 @@ pre-registered champion lost to a straight-line fit on log(age) (RMSE 11.50 agai
 
 | File | What it does |
 | --- | --- |
-| `src/lib/rival/` | The rival-explanations tool without the page: equation parser with exact derivatives (`expr.js`), fitter (`fit.js`), evidence and fit checks (`evidence.js`), measurement planning (`design.js`), equation library and its sources (`library.js`, `references.js`), examples, and four test files. |
+| `src/lib/rival/` | The rival-explanations tool without the page: equation parser with exact derivatives (`expr.js`), fitter (`fit.js`), evidence and fit checks (`evidence.js`), measurement planning (`design.js`), equation library and its sources (`library.js`, `references.js`), examples, and five test files. |
 | `src/components/rival/` | The rival-explanations page and its plot. |
+| `docs/RIVALS_GUIDE.md`, `docs/rivals_guide/` | How to use the rival-explanations page, with its screenshots. `src/lib/rival/guide.test.mjs` fails if the page stops producing what the guide quotes. |
 | `scripts/rival_simulation.mjs`, `research/rival_models/` | The simulation study of the proposed measurements, and its results. |
 | `scripts/rival_reference_values.py` | Writes the SciPy and NumPy reference values the tests compare against. |
 | `train/train.py` | Trains both models, measures test error, and writes the JSON files below. |

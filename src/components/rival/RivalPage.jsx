@@ -11,7 +11,7 @@ import { CHECKED, FITTER_NOTE, REFERENCES } from '../../lib/rival/references.js'
 import { studyText } from '../../lib/rival/study.js'
 import studySummary from '../../../research/rival_models/simulation_summary.json'
 import studyPosthoc from '../../../research/rival_models/posthoc_surprise/simulation_summary.json'
-import { LETTERS, STORE_KEY, blankProject, equationOf, fmt, fromExample, labSheet, newId, num, odds, parseTable, pct, rangeDigits, readProject, toEngine } from '../../lib/rival/project.js'
+import { LETTERS, STORE_KEY, blankProject, equationOf, fmt, fromExample, labSheet, newId, num, odds, parseTable, pct, pointsText, rangeDigits, readProject, toEngine } from '../../lib/rival/project.js'
 import RivalPlot, { HistoryChart } from './RivalPlot.jsx'
 import { DASHES } from './dashes.js'
 import './rival.css'
@@ -28,6 +28,7 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 const withUnit = (name, unit) => (unit ? `${name} (${unit})` : name)
+const GUIDE = 'https://github.com/benjamin12495990-sketch/NCSU-Hackathon/blob/main/docs/RIVALS_GUIDE.md'
 const stepCache = new Map() // the analysis of a given set of rows and explanations, so the history is not refitted on every keystroke
 
 const ADEQUACY = {
@@ -155,6 +156,8 @@ export default function RivalPage({ onBack }) {
   const settled = ranked.length > 1 && leadShare >= DECIDED_SHARE
   const stale = shown !== eng
   const usedRows = ok ? analysis.prep.used.length : 0
+  const leftOut = ok ? analysis.prep.dropped : []
+  const leftOutLog = leftOut.filter((r) => analysis.prep.log && !(r.y > 0)).length, leftOutSd = leftOut.length - leftOutLog
   const compareX = num(compare)
   const compareAt = Number.isFinite(compareX) && planning?.curve?.length
     ? planning.curve.filter((c) => c && Number.isFinite(c.frac)).reduce((a, c) => (!a || Math.abs(c.x - compareX) < Math.abs(a.x - compareX) ? c : a), null) : null
@@ -182,6 +185,7 @@ export default function RivalPage({ onBack }) {
           <button type="button" className="quiet" onClick={() => download('rival-explanations-project.json', JSON.stringify(project, null, 1), 'application/json')}>Save project</button>
           <label className="quiet rv-file">Open project<input type="file" accept=".json,application/json" onChange={(e) => { openFile(e.target.files[0]); e.target.value = '' }} /></label>
         </div>
+        <p className="note">New here? The <a href={GUIDE}>how-to guide</a> walks through an example, then through using your own measurements.</p>
         {fileError && <p className="error" role="alert">{fileError}</p>}
         {example && (
           <p className="note rv-example">
@@ -191,7 +195,7 @@ export default function RivalPage({ onBack }) {
       </section>
 
       <section className="card fam-section">
-        <div className="sectionhead"><h2>1. Your measurements</h2><span className="note rv-count">{usedRows} usable {usedRows === 1 ? 'row' : 'rows'}{eng.incomplete.length ? `, ${eng.incomplete.length} incomplete` : ''}</span></div>
+        <div className="sectionhead"><h2>1. Your measurements</h2><span className="note rv-count">{usedRows} usable {usedRows === 1 ? 'row' : 'rows'}{eng.incomplete.length ? `, ${eng.incomplete.length} incomplete` : ''}{leftOut.length ? `, ${leftOut.length} left out` : ''}</span></div>
         <div className="rv-two">
           <div>
             <div className="tablewrap rv-tablewrap">
@@ -213,6 +217,8 @@ export default function RivalPage({ onBack }) {
               </table>
             </div>
             <p className="rv-actions"><button type="button" className="chip" onClick={() => patch({ rows: [...project.rows, { id: newId('r'), x: '', y: '', sd: '' }] })}>+ Add a row</button></p>
+            {leftOutLog > 0 && <p className="note" role="status">{leftOutLog} {leftOutLog === 1 ? 'row is' : 'rows are'} left out: a value of zero or below cannot be used on the log scale.</p>}
+            {leftOutSd > 0 && <p className="note" role="status">{leftOutSd} {leftOutSd === 1 ? 'row is' : 'rows are'} left out: no error (±) above zero is entered for {leftOutSd === 1 ? 'it' : 'them'}.</p>}
           </div>
           <div className="rv-side">
             <div className="fields two">
@@ -257,7 +263,7 @@ export default function RivalPage({ onBack }) {
                   <span className={m.id === leaderId ? 'rv-letter lead' : 'rv-letter'}>{letters.get(m.id)}</span>
                   <Swatch index={i} lead={m.id === leaderId} />
                   <strong className="rv-name">{m.name}</strong>
-                  {m.on !== false && row?.judged && <ShareBar share={e.share} />}
+                  {m.on !== false && row?.judged && ranked.length > 1 && <ShareBar share={e.share} />}
                   <span className="rv-modelbtns">
                     <label className="rv-check small"><input type="checkbox" checked={m.on !== false} onChange={(ev) => patch({ models: project.models.map((q) => (q.id === m.id ? { ...q, on: ev.target.checked } : q)) })} /> include</label>
                     <button type="button" className="rv-x" aria-label={`Remove ${m.name}`} onClick={() => patch({ models: project.models.filter((q) => q.id !== m.id) })}>×</button>
@@ -353,7 +359,7 @@ export default function RivalPage({ onBack }) {
       {ok && (
         <section className={stale ? 'card fam-section rv-stale' : 'card fam-section'} aria-busy={stale}>
           <div className="sectionhead"><h2>3. Where things stand</h2></div>
-          <p className="rv-verdict">{verdict.sentence}</p>
+          <p className="rv-verdict">{!project.models.length ? 'No explanation is listed yet. Add the equation you believe in step 2.' : !eng.models.length ? 'Every listed explanation is switched off. Tick “include” on at least one in step 2.' : verdict.sentence}</p>
           {((verdict.caveats ?? []).length > 0 || unexpected.length > 0) && (
             <ul className="findings">
               {unexpected.map((k) => <li key={k} className="bad">Added measurement {k} ({project.xName || 'x'} = {fmt(steps[k].x)}) lay outside the 99% range of every listed explanation. The right explanation may not be on the list: check that measurement, and try “Find rivals for me”.</li>)}
@@ -374,7 +380,7 @@ export default function RivalPage({ onBack }) {
                       <tr key={r.id}>
                         <td><span className={r.id === leaderId ? 'rv-letter lead' : 'rv-letter'}>{letters.get(r.id)}</span></td>
                         <td className="wraps">{r.name}</td>
-                        <td><ShareBar share={r.share} /></td>
+                        <td>{ranked.length > 1 ? <ShareBar share={r.share} /> : <span className="note">nothing to compare it with</span>}</td>
                         <td className="num">{r.p}</td>
                         <td className="num">{analysis.prep.known ? `${fmt(Math.sqrt(r.S / Math.max(1, r.n)), 3)} σ` : r.residualSd != null ? (analysis.prep.log ? pct(r.residualSd) : fmt(r.residualSd, 3)) : '–'}</td>
                         <td className="lab-detail num">{fmt(r.bic, 5)}</td><td className="lab-detail num">{fmt(r.aicc, 5)}</td>
@@ -404,7 +410,7 @@ export default function RivalPage({ onBack }) {
           </div>
           {picks.length > 0 ? (
             <p className="rv-verdict">
-              {settled ? 'The listed explanations are already told apart. To test that verdict hardest, measure' : 'Measure'} at {project.xName || 'x'} = {picks.map((p) => fmt(p.x)).join(', then ')}{project.xUnit ? ` ${project.xUnit}` : ''}{planning.replicates > 1 ? `, ${planning.replicates} times each` : ''}.
+              {settled ? 'The listed explanations are already told apart. To test that verdict hardest, measure' : 'Measure'} at {project.xName || 'x'} = {pointsText(picks.map((p) => p.x), project.xUnit)}{planning.replicates > 1 ? `, ${planning.replicates} times each` : ''}.
               <span className="rv-sub"> {picks.length === 1 ? 'This one measurement is' : `Together these ${picks.length} are`} expected to settle {pct(picks[picks.length - 1].frac)} of the open question{picks.length === 1 && !settled ? `, with a ${pct(picks[0].pDecide)} chance of leaving one explanation with at least 95%` : ''}.</span>
             </p>
           ) : planning.reason === 'decided' ? (
@@ -440,8 +446,9 @@ export default function RivalPage({ onBack }) {
           {(s.lo === '' || s.hi === '') && eng.auto && <p className="note">No range entered, so the page assumes the measured range widened by a quarter on each side. Set it to what your equipment can reach: the proposal often sits at an end of the range.</p>}
           {compareAt && picks.length > 0 && (
             <p className="note" role="status">
-              A measurement at {project.xName || 'x'} = {fmt(compareAt.x)} is expected to settle <strong>{pct(compareAt.frac)}</strong> of the open question; the proposed point, <strong>{pct(picks[0].frac)}</strong>.
-              {compareAt.frac < 0.5 * picks[0].frac ? ' At your point the listed explanations predict nearly the same value, so the result would agree with all of them.' : ''}
+              A measurement at {project.xName || 'x'} = {fmt(compareAt.x)}{project.xUnit ? ` ${project.xUnit}` : ''} is expected to settle <strong>{pct(compareAt.frac)}</strong> of the open question; the proposed point, <strong>{pct(picks[0].frac)}</strong>.
+              {compareAt.frac < 0.05 && picks[0].frac >= 0.1 ? ' At your point the listed explanations predict nearly the same value, so the result would agree with all of them.'
+                : compareAt.frac < 0.5 * picks[0].frac ? ' At your point the predictions of the listed explanations lie closer together, so the result is less likely to tell them apart.' : ''}
             </p>
           )}
           {picks.length > 0 && (
@@ -474,8 +481,8 @@ export default function RivalPage({ onBack }) {
             {picks.map((p, i) => (
               <div key={`${p.x}-${i}`} className="rv-recordrow">
                 <span className="rv-recordx">{project.xName || 'x'} = <strong>{fmt(p.x)}</strong></span>
-                <input inputMode="decimal" value={results[p.x] ?? ''} aria-label={`Measured ${project.yName || 'y'} at ${project.xName || 'x'} = ${fmt(p.x)}`} placeholder={`measured ${yLabel}`} onChange={(e) => setResults({ ...results, [p.x]: e.target.value })} />
-                <button type="button" className="quiet" disabled={!Number.isFinite(num(results[p.x]))} onClick={() => { record(p.x, num(results[p.x]), false); setResults({ ...results, [p.x]: '' }) }}>Add this result</button>
+                <input inputMode="decimal" value={results[`${i}|${p.x}`] ?? ''} aria-label={`Measured ${project.yName || 'y'} at ${project.xName || 'x'} = ${fmt(p.x)}${picks.length > 1 ? `, proposed point ${i + 1}` : ''}`} placeholder={`measured ${yLabel}`} onChange={(e) => setResults({ ...results, [`${i}|${p.x}`]: e.target.value })} />
+                <button type="button" className="quiet" disabled={!Number.isFinite(num(results[`${i}|${p.x}`]))} onClick={() => { record(p.x, num(results[`${i}|${p.x}`]), false); setResults({ ...results, [`${i}|${p.x}`]: '' }) }}>Add this result</button>
                 {example?.truth && <button type="button" className="quiet" onClick={() => { record(p.x, Number(simulate(example, p.x, 5000 + project.rows.length * 7 + simCount).toPrecision(4)), true); setSimCount(simCount + 1) }}>Simulate it</button>}
               </div>
             ))}

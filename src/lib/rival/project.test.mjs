@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { autoRange, blankProject, fmt, fromExample, labSheet, num, odds, parseTable, pct, rangeDigits, readProject, toEngine } from './project.js'
+import { autoRange, blankProject, equationOf, fmt, fromExample, labSheet, num, odds, parseTable, pct, pointsText, rangeDigits, readProject, toEngine } from './project.js'
 import { EXAMPLES } from './examples.js'
 import { analyse } from './engine.js'
 import { LAWS } from './library.js'
@@ -49,6 +49,28 @@ test('the range assumed when none is typed stays on the measured side of zero', 
   assert.deepEqual(autoRange([-10, 10]), { lo: -15, hi: 15 })
   assert.equal(autoRange([5]), null)
   assert.equal(autoRange([5, 5]), null)
+})
+
+test('the assumed range never touches zero when every measured input is on one side of it', () => {
+  // a range that reached zero would keep every law with no value there (a power law, 1/x, a logarithm) out of the search for rivals
+  assert.deepEqual(autoRange([1, 10]), { lo: 0.5, hi: 12.25 })
+  assert.deepEqual(autoRange([5, 50]), { lo: 2.5, hi: 61.25 })
+  assert.deepEqual(autoRange([-10, -1]), { lo: -12.25, hi: -0.5 })
+  assert.deepEqual(autoRange([-10, 0]), { lo: -12.5, hi: 0 })
+  assert.deepEqual(autoRange([340, 400]), { lo: 325, hi: 415 })
+})
+
+test('a typed equation is shown without its left-hand side, and a library law in its own symbols', () => {
+  assert.equal(equationOf({ eq: 'signal = s0 / (1 + k * time)' }).text, 's0 / (1 + k * time)')
+  assert.equal(equationOf({ eq: 'a * x + b' }).text, 'a * x + b')
+  assert.equal(equationOf({ lawId: 'line', eq: 'ignored' }).text, 'a + b * x')
+})
+
+test('proposed points as a phrase, with a repeated point named as a repeat', () => {
+  assert.equal(pointsText([260], 'K'), '260 K')
+  assert.equal(pointsText([260, 305], 'K'), '260 K, then 305 K')
+  assert.equal(pointsText([60, 60], 'min'), '60 min, then again at 60 min')
+  assert.equal(pointsText([1.5, 2, 2]), '1.5, then 2, then again at 2')
 })
 
 test('toEngine drops empty lines, counts unreadable ones and clamps the planning settings', () => {
@@ -114,6 +136,10 @@ test('the sentence about the simulation study follows the wording table of docs/
   const real = JSON.parse(readFileSync(join(here, '..', '..', '..', 'research', 'rival_models', 'simulation_summary.json'), 'utf8'))
   const text = studyText(real)
   assert.match(text, /^In simulation/)
+  // an interval is printed to one decimal, so neither end is rounded past its value
+  const pt1 = (v) => (100 * v).toFixed(1), two = real.pooled['designed-minus-even-after-2'], four = real.pooled['designed-minus-even-after-4']
+  assert.ok(text.includes(`${pt1(two.diff)} percentage points [${pt1(two.lo)}, ${pt1(two.hi)}]`), text)
+  assert.ok(text.includes(`${pt1(four.diff)} percentage points [${pt1(four.lo)}, ${pt1(four.hi)}]`), text)
   const p = real.pooled['designed-minus-even-after-2']
   const allScenarios = p.perScenario.every((s) => s.lo > 0)
   if (p.lo > 0 && allScenarios) assert.match(text, /clearly better/)

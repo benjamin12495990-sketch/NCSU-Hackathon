@@ -65,7 +65,9 @@ export function fromExample(ex) {
 }
 
 // The range the planner searches when none is typed: the measured range widened by a quarter on each side, kept on the measured
-// side of zero (a concentration or a temperature in kelvin does not go negative just because the range was widened).
+// side of zero (a concentration or a temperature in kelvin does not go negative just because the range was widened). Values that
+// are all above zero stay above zero: the range stops halfway between zero and the smallest one, because many laws (a power law,
+// 1/x, a logarithm) have no value at zero, and a range that touched zero would keep them out of the search for rivals.
 export function autoRange(xs) {
   const v = xs.filter(Number.isFinite)
   if (v.length < 2) return null
@@ -73,8 +75,10 @@ export function autoRange(xs) {
   if (!(hi > lo)) return null
   const pad = 0.25 * (hi - lo)
   let a = lo - pad, b = hi + pad
-  if (lo >= 0 && a < 0) a = 0
-  if (hi <= 0 && b > 0) b = 0
+  if (lo > 0 && a <= 0) a = lo / 2
+  else if (lo === 0 && a < 0) a = 0
+  if (hi < 0 && b >= 0) b = hi / 2
+  else if (hi === 0 && b > 0) b = 0
   return { lo: Number(a.toPrecision(6)), hi: Number(b.toPrecision(6)) }
 }
 
@@ -101,10 +105,18 @@ export function toEngine(project) {
   }
 }
 
-// The equation of an explanation as it is shown: a library law in its own symbols, a typed one as typed.
+// The equation of an explanation as it is shown: a library law in its own symbols, a typed one as typed, without a leading
+// "name =" (the page writes the name of what is measured in front of every equation itself).
 export function equationOf(model) {
   const law = model.lawId ? lawById(model.lawId) : null
-  return law ? { text: law.eq, symbol: symbolOf(law), law } : { text: model.eq, symbol: null, law: null }
+  return law ? { text: law.eq, symbol: symbolOf(law), law } : { text: String(model.eq ?? '').replace(/^[^=]*=\s*/, ''), symbol: null, law: null }
+}
+
+// The proposed points as a phrase: "260 K", "260 K, then 305 K", and "60 min, then again at 60 min" when the best second
+// measurement is a repeat of the first.
+export function pointsText(xs, unit = '') {
+  const u = unit ? ` ${unit}` : ''
+  return xs.map((x, i) => `${i === 0 ? '' : x === xs[i - 1] ? 'then again at ' : 'then '}${fmt(x)}${u}`).join(', ')
 }
 
 // A block pasted from a spreadsheet or a CSV file: columns split on tabs, semicolons, commas or runs of spaces (the first of
