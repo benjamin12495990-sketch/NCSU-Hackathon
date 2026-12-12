@@ -13,16 +13,19 @@ export const README = join(dirname(fileURLToPath(import.meta.url)), '..', 'READM
 
 function how(d) {
   if (d.id === 'concrete') return 'its own page; the designer runs gradient-boosted trees in your browser'
+  if (d.tool) return 'no trained model; fitting and planning run in your browser on the measurements you enter (`src/lib/rival/`)'
   if (d.pipeline) return 'models trained in the GPU pipeline, read from `public/pipeline/`'
   if (d.trainedOffline) return 'a model trained and checked offline (`domains/' + d.id + '/`)'
   return 'trains a small network in your browser (`FamilyPage.jsx`, files in `public/model/' + d.id + '/`)'
 }
 
 export function liveList(domains = DOMAINS) {
-  const fams = domains.filter((d) => !d.overview)
+  const fams = domains.filter((d) => !d.overview && !d.tool)
   const live = fams.filter((d) => d.live)
+  const tools = domains.filter((d) => d.tool)
   const lines = [
-    `The menu has ${fams.length} simulations (families of materials), ${live.length} of them live, plus ${domains.length - fams.length} overview page.`,
+    `The menu has ${fams.length} simulations (families of materials), ${live.length} of them live, plus ${domains.filter((d) => d.overview).length} overview page.`
+      + (tools.length ? ` It also has ${tools.length} general tool${tools.length > 1 ? 's' : ''} that ${tools.length > 1 ? 'are' : 'is'} not tied to a family: ${tools.map((d) => d.label).join(', ')}.` : ''),
     '',
     ...domains.map((d) => `- **${d.label}**${d.overview ? ' (overview)' : d.live ? '' : ' (planned, not live)'}: ${d.purposeText}. `
       + (d.overview ? '' : d.live ? `Live: ${how(d)}.` : 'Choosing it shows what it would predict, vary and rank by.')).map((l) => l.trimEnd()),

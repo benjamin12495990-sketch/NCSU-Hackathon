@@ -1,0 +1,36 @@
+// The sentences the page writes about the simulation study (scripts/rival_simulation.mjs), built from its summary file so that
+// the page cannot drift from the numbers. The wording follows the table in docs/AGENTS.md: "clearly better" only when the whole
+// 95% interval is on one side of zero, and for each scenario only when its own interval is; "no clear difference" otherwise.
+
+const pts = (v) => (100 * v).toFixed(0)
+const iv = (p) => `${pts(p.diff)} percentage points [${pts(p.lo)}, ${pts(p.hi)}]`
+
+// summary: research/rival_models/simulation_summary.json. posthoc: the same study rerun with the check that was added after the
+// first results were seen (research/rival_models/posthoc_surprise/simulation_summary.json), or null.
+export function studyText(summary, posthoc = null) {
+  const p = summary.pooled['designed-minus-even-after-2']
+  const N = p.perScenario.length, K = p.perScenario.filter((q) => q.lo > 0).length
+  const setting = `In simulation (${N} sets of rival laws with the true one listed, ${summary.scenarios[0]?.runs ?? '?'} runs each), `
+  const what = `after two added measurements the true law held at least 95% of the evidence in ${iv(p)} more of the runs`
+  let head
+  if (p.lo > 0 && K === N) head = `${setting}the proposed measurements were clearly better than evenly spaced ones, in each of the ${N} scenarios: ${what}.`
+  else if (p.lo > 0) head = `${setting}pooled over the scenarios the proposed measurements were clearly better than evenly spaced ones: ${what}. One scenario at a time they were clearly better in ${K} of ${N}.`
+  else if (p.hi < 0) head = `${setting}the proposed measurements were clearly worse than evenly spaced ones: ${what}.`
+  else head = `${setting}there was no clear difference between the proposed measurements and evenly spaced ones: ${what}.`
+
+  const p4 = summary.pooled['designed-minus-even-after-4'], pr = summary.pooled['designed-minus-random-after-2']
+  let more = ''
+  if (p4) more += ` After four added measurements the difference was ${iv(p4)}${Math.abs(p4.diff) < 0.05 ? ': four evenly spaced points, ends included, nearly catch up' : ''}.`
+  if (pr) more += ` Against points drawn at random the difference after two was ${iv(pr)}.`
+  const cal = summary.scenarios.filter((q) => !q.misspecified && q.calibration).map((q) => q.calibration.happened - q.calibration.stated)
+  if (cal.length) more += ` The stated chance that one measurement decides differed from what happened by ${pts(Math.min(...cal))} to ${pts(Math.max(...cal))} points (positive: it understated); the true law was fixed in each scenario, so this is not a proper test of that number.`
+
+  const un = summary.scenarios.find((q) => q.misspecified)
+  if (un) more += ` When the true law was not listed, one of the wrong laws reached 95% in ${pts(un.after[1].designed.wrong)}% of runs after one proposed measurement; the check for a pattern in the misses flagged it in ${pts(un.after[1].designed.leaderFlagged)}% of runs at that point and in ${pts(un.after[4].designed.leaderFlagged)}% after four.`
+  const hit = posthoc?.scenarios.find((q) => q.misspecified)?.surprise
+  if (hit) {
+    const falseAlarm = Math.max(...posthoc.scenarios.filter((q) => !q.misspecified && q.surprise).map((q) => q.surprise.designed.any))
+    more += ` A check added after those results were seen (post-hoc), which flags a result outside the 99% range of every listed explanation, fired on the first proposed measurement in ${pts(hit.designed.first)}% of those runs and on at least one of four in ${pts(hit.designed.any)}%; with the true law listed it fired in at most ${pts(falseAlarm)}% of runs${hit.designed.any <= falseAlarm ? ', so in this scenario it did not help' : ''}.`
+  }
+  return `${head}${more} These are simulated measurements with a known law and bell-shaped scatter; no comparison on laboratory data has been made.`
+}
