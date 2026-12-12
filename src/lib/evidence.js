@@ -2,6 +2,8 @@
 // own metrics. Used by the evidence panel on the page and by the experiment plan, so both say the same thing. No score is invented:
 // every sentence is a count, a measured value or a fact about the data.
 
+import { FREEZE_AIR } from './otherSplits.js'
+
 // Conditions that change real strength but are not in the model's data (the UCI set records seven amounts and the age only).
 export const NOT_IN_DATA = [
   'curing temperature and humidity',
@@ -33,6 +35,7 @@ export function candidateEvidence(c, result, metrics) {
   if (result.limits?.maxWaterBinder != null) {
     statements.push(`Water / binder ${c.waterBinder.toFixed(2)}, within the cap of ${result.limits.maxWaterBinder} set by your environment.`)
   }
+  if (result.req?.freeze?.on) statements.push(FREEZE_AIR)
   statements.push(`Not in the model's data: ${NOT_IN_DATA.join('; ')}. Two batches of the same recipe can differ for these reasons.`)
   return { statements, neighbours, backing, closeWithin }
 }

@@ -6,6 +6,7 @@
 // the model's own test metrics (public/model/metrics.json). The plan is made in the browser and saved as a file; it is sent nowhere.
 
 import { candidateEvidence } from './evidence.js'
+import { OTHER_SPLITS } from './otherSplits.js'
 
 export const PLAN_FORMAT = 'formulation-designer-experiment-plan'
 // 2: each candidate carries the page's evidence statements, and the lab record has the batched amounts and the curing temperature.
@@ -74,6 +75,8 @@ export function makeExperimentPlan(result, ctx) {
         expected_strength_mean_error_mpa: metrics.test_mae_MPa ?? null,
         share_of_results_at_or_above_the_cautious_estimate: cover ?? null,
         share_aimed_for: 0.9,
+        // The figures above come from one split by mix; the same model on eight other splits (research/nn_vs_trees.json).
+        other_splits: { count: OTHER_SPLITS.n, mean_error_mpa: OTHER_SPLITS.mean, min_mean_error_mpa: OTHER_SPLITS.min, max_mean_error_mpa: OTHER_SPLITS.max },
       },
     },
     decision: {

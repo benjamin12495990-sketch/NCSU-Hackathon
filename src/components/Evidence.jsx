@@ -1,4 +1,5 @@
 import { candidateEvidence } from '../lib/evidence.js'
+import { oneSplitQualifier } from '../lib/otherSplits.js'
 
 const short = (hex) => (hex ? `${hex.slice(0, 8)}…` : 'not available in this browser')
 
@@ -77,7 +78,7 @@ export default function Evidence({ c, rank, result, data }) {
           <dd>
             {m.test_rows} lab results from {m.test_mixes} mixes held out of training: the expected strength was off by {m.test_mae_MPa.toFixed(1)} MPa
             on average, and the cautious estimate was beaten by {Math.round(m.lower_estimate_coverage * 100)} results in 100. That is an average over
-            past mixes of every kind, not this candidate's chance of passing.
+            past mixes of every kind, not this candidate's chance of passing. {oneSplitQualifier()}
           </dd>
         </div>
         <div>

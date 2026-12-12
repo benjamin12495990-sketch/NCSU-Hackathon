@@ -176,6 +176,18 @@ table.ranked thead tr:first-child th { border-bottom: 1px solid var(--line); }
 table.ranked td:nth-child(2) { padding-right: 14px; }
 table.ranked td strong, table.compact td strong { display: block; font-weight: 600; }
 table.ranked .chem { font-size: 0.78rem; margin-top: 2px; }
+/* The table is wider than the page at every desktop width, so the Evidence and 3D buttons stay pinned to the right edge while the
+   rest scrolls under them (audit 2026-12-12: the 3D button was out of view). Slimmer buttons keep that column narrow. */
+table.ranked .actions { position: sticky; right: 0; z-index: 1; background: var(--card); border-left: 1px solid var(--line); }
+table.ranked tr.on td.actions { background: var(--accent-soft); }
+table.ranked .actions .chip { padding: 4px 9px; }
+/* The first screen of the concrete page: what it predicts, from what data, how far off, and what it cannot take. */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(15em, 1fr)); gap: 0; margin: 0 0 22px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
+.facts > div { padding: 10px 14px; border-right: 1px solid var(--line); min-width: 0; }
+.facts > div:last-child { border-right: 0; }
+.facts dt { margin: 0 0 3px; font-size: 0.8rem; color: var(--muted); }
+.facts dd { margin: 0; font-size: 0.9rem; line-height: 1.4; }
+@media (max-width: 720px) { .facts > div { border-right: 0; border-bottom: 1px solid var(--line); } .facts > div:last-child { border-bottom: 0; } }
 table.ranked .flag { font-size: 0.76rem; white-space: nowrap; }
 table.ranked .chip { padding: 3px 10px; }
 table.ranked td.num, table.compact td.num { font-variant-numeric: tabular-nums; }
