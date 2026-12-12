@@ -30,8 +30,9 @@ const FamilyPage = lazy(() => import('./components/FamilyPage.jsx'))
 // The families trained in the GPU pipeline share another page (src/components/sim/), and the overview lists every nightly task.
 const SimPage = lazy(() => import('./components/sim/SimPage.jsx'))
 const SimDashboard = lazy(() => import('./components/sim/SimDashboard.jsx'))
+const RivalPage = lazy(() => import('./components/rival/RivalPage.jsx'))
 const PAGES = { materials: FamilyPage, insulators: FamilyPage, polymers: FamilyPage, corrosives: SimPage, cleaning: SimPage, electrolytes: SimPage,
-                crystals: SimPage, chemistry: SimPage, nightly: SimDashboard }
+                crystals: SimPage, chemistry: SimPage, nightly: SimDashboard, rivals: RivalPage }
 
 const PRESETS = [
   { label: 'Light duty', mpa: 15 },
@@ -145,8 +146,9 @@ export default function App() {
   const mainRef = useRef(null)
   const mode = useMode()
   useEffect(() => {
-    if (domainId === 'concrete' || !mainRef.current) return undefined
-    return rememberControls(DOMAINS.find((d) => d.id === domainId).slug, mainRef.current)
+    const current = DOMAINS.find((d) => d.id === domainId)
+    if (domainId === 'concrete' || current.ownState || !mainRef.current) return undefined // ownState: the page saves its own inputs
+    return rememberControls(current.slug, mainRef.current)
   }, [domainId])
 
   // A finished run moves the viewer to its summary: scrolled into view, focused (so keyboard users continue from it), and announced.

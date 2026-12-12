@@ -43,3 +43,7 @@ venv/
 
 # Lab pilot: lab data and sealed predictions never enter git (pilot/README.md)
 pilot/private/
+
+# Rival-explanations simulation study: the per-run files are kept compressed (research/rival_models/README.md)
+research/rival_models/**/sim_*.json
+research/rival_models/sim_*.json
