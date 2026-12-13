@@ -164,6 +164,10 @@ Nothing in the project enforces:
 
 ## 4. The evidence
 
+(The table-family row below is from the 2026-11-26 report. With more data, the nightly of 2026-12-11
+(`public/pipeline/index.json`) shows no clear difference between networks and trees for electrolytes (630 rows) or
+polymers (1,025 rows); `docs/results/README.md` gives the intervals.)
+
 Crystal results from `docs/results/20261122T014943Z_overnight_REPORT_20261126T2001.md`; intervals are 95% paired
 bootstrap over whole groups, network minus strongest trees (negative favours the network). All crystal labels are
 DFT-calculated. The held-out-element split is new in cycle 3 (`docs/results/README.md`, "Already-scored test splits"); the

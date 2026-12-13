@@ -903,10 +903,10 @@ nightly's own out-of-fold predictions in `public/pipeline/tab_cleaning_tension.j
 - **If adopted:** a separate reviewed commit makes the nightly train these settings as this family's network, in place of its sweep.
 - **If not:** nothing changes. The settings stay a candidate until there is data the search has not seen (new sources, a pilot batch).
 - **Not decided here:** the recommended model (trees). The TEST groups already compared the evolved network with the trees once
-  (DEC-038), and the other 726 rows chose the settings, so no line against the trees here is a clean test.
+  (DEC-038), and the other 736 rows chose the settings, so no line against the trees here is a clean test.
 - **Reported, deciding nothing:** evolved vs trees, and the blend with the evolved network vs trees and vs the nightly blend, on TEST
   rows and on all rows; per-fold MAE; each seed alone; the 90% cross-conformal half-width and coverage. The all-row lines are
-  optimistic for the evolved settings, because 726 of the 972 rows are the rows the search ranked settings on.
+  optimistic for the evolved settings, because 736 of the 972 rows are the rows the search ranked settings on.
 
 **Guesses, written before the run.**
 - The primary passes: about 40% [Speculative]. On TEST groups the evolved network beats the nightly network by about 0.5 mN/m, with an
@@ -934,7 +934,7 @@ python -m gpu.trial_evolved_tension score --run gpu/runs/trials/cleaning_tension
 | Blend with evolved vs nightly blend | all rows | 4.666 vs 4.936 | -0.269 (-0.608 to +0.006) | not clear |
 
 - **The guesses:** a pass was put at about 40%, and a TEST difference of about -0.5 (it was -0.42). The guess that the all-row line
-  would look clearly better was wrong: even with 726 of its rows used to choose the settings, its interval crosses 0.
+  would look clearly better was wrong: even with 736 of its rows used to choose the settings, its interval crosses 0.
 - **The evolved network's 90% interval:** ±9.85 mN/m with 90.2% coverage (cross-conformal), against ±11.3 and 89.3% for the nightly
   network. Reported only.
 - **Seed noise is large:** single evolved networks score 5.39 to 6.09 on the TEST groups; the 5-seed average 5.48.

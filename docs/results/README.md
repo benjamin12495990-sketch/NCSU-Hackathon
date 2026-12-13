@@ -235,6 +235,13 @@ Hf, I, He, Ce, Cr), so "90%" should not be quoted for a material with an element
 
 ### Table families
 
+(These verdicts are from the 2026-11-26 report. Two have since changed with more data: in the nightly of 2026-12-11
+(`public/pipeline/index.json`), polymers with 1,025 rows show no clear difference between the network average and the
+nightly's trees (+1.2 [-0.088, +2.44] K) or between the blend and the trees (-0.57 [-1.31, +0.115] K), and solid
+electrolytes with 630 rows show no clear difference between the network average and the trees (+0.129 [-0.0067,
++0.305] log10 S/cm).
+The text below stays as written.)
+
 - One network at a time is never clearly better than the tuned trees in any of 5 runs of any family, except concrete
   (exploratory: clearly better in 2 of 5, clearly worse in 2).
 - The average of 5 networks is clearly better than one tree model on polymers (-1.51 [-2.89, -0.0985] K), water solubility

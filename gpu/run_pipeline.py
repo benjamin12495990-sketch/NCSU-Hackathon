@@ -150,8 +150,9 @@ def _stage(msg):
 def arm_startup_watchdog(minutes, root):
     """If start-up (reading the data, the GPU check, making the run folder) is not finished after `minutes`, write where every thread is
     stuck to <root>/startup_hang.txt and stop the program. faulthandler does it from a C thread, so it also works when the main thread is
-    inside a driver call that never returns. On 2026-11-27 and 2026-11-28 the scheduled nightly started, wrote one line and then sat
-    silent until the task's 10-hour limit ended it (exit code 3221225786), with no run folder and nothing else in the log."""
+    inside a driver call that never returns. On 2026-11-27 and 2026-11-28 the scheduled nightly started, wrote one line and then ended
+    with exit code 3221225786, with no run folder and nothing else in the log. The cause is unknown (LES-020): no Windows log showed
+    sleep, and a hang until the task's 10-hour limit does not fit the second failure. This watchdog is a precaution, not a fix."""
     global _WATCHDOG_FILE
     import faulthandler
     try:
@@ -651,9 +652,9 @@ def main(argv=None):
         guard_console(root)
         if '--dry-run' in argv:
             return run(argv)
-        # Ask Windows to stay awake from the first second, not only once the jobs start: a laptop woken by the nightly's wake timer
-        # goes back to sleep after about 2 minutes unless a program asks it not to, and loading the data and setting up the GPU
-        # can take longer than that (on 2026-11-27 the nightly froze in start-up until the task's 10-hour limit killed it).
+        # Ask Windows to stay awake from the first second, not only once the jobs start: a laptop woken by a wake timer can go back
+        # to sleep after a few minutes unless a program asks it not to, and loading the data and setting up the GPU takes time.
+        # A precaution, not a fix: the start-up failures of 2026-11-27 and 2026-11-28 have no known cause (LES-020).
         print(f'{time.strftime("%Y-%m-%d %H:%M:%S")}  pipeline program started (process {os.getpid()}); asking Windows to stay awake', flush=True)
         arm_startup_watchdog(float(argv[argv.index('--startup-minutes') + 1]) if '--startup-minutes' in argv else 15.0, root)
         with KeepAwake(), RunLock(root):
