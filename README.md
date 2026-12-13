@@ -164,14 +164,18 @@ What has been checked, and how far it goes:
   with each of three random seeds (and of ten in one further run; before DEC-049, 16 of the 17). The statistics are checked against SciPy and NumPy (`scripts/rival_reference_values.py`).
 - A review of the code and of the guide (seven reports, 124 findings, many overlapping) found faults, among them a page that
   went blank on some inputs and a verdict of "very strong evidence" for a curve that missed the data. They were corrected
-  (DEC-048, LES-026, LES-027 in `docs/DECISIONS.md`). What that review did not cover is listed in the guide's section 7.
+  (DEC-048, LES-026, LES-027 in `docs/DECISIONS.md`; the baseline caveat in the study bullet below is DEC-050 and LES-029). What that review did not cover is listed in the guide's section 7.
 - **In simulation** with the true law listed (5 scenarios, 400 runs each), the proposed measurements were clearly better than
   evenly spaced ones taken in a random order, pooled over the scenarios: after two added measurements the true law was identified
-  in 17.0 percentage points [15.4, 18.6] more of the runs, and one scenario at a time clearly better in 4 of 5. After four added
-  measurements the difference was 1.1 points [0.7, 1.6]: four evenly spaced points with both ends included nearly catch up. These
-  are the figures of the study's second and third runs (after the review, and after DEC-049), with the script unchanged; the first
-  run gave 17.0 [15.5, 18.5] and 1.1 [0.7, 1.6]. In the 338 of 2,000 runs whose random order began with both ends of the range, the two did equally well
-  after two added measurements (post-hoc). Measuring the two ends first was not tried as a baseline.
+  in 17.0 percentage points [15.4, 18.6] more of the runs, and one scenario at a time clearly better in 4 of 5. **But against a
+  baseline that measures the two ends of the range first, added after those results were seen (post-hoc, DEC-050), the pooled lead
+  after two added measurements is 0.9 points [0.3, 1.5]: clearly better, by under one point; one scenario at a time clearly better
+  in 1 of 5 and clearly worse in 1 of 5. Most of the 17-point gain is therefore the value of measuring both ends of the range,
+  which a person can do without the page.** After four added measurements the difference from evenly spaced points was 1.1 points
+  [0.7, 1.6] and from the ends-first baseline 0.8 [0.4, 1.2]. All five scenarios start from a narrow cluster and give the page a
+  range, where the ends are the obvious choice; the page's advantage where they are not has not been tested. These are the figures
+  of the study's fourth run (the first three arms are identical to the third run's, and the third and second runs gave the same
+  figures as each other); the first run gave 17.0 [15.5, 18.5] and 1.1 [0.7, 1.6].
 - When the true law was **not** listed, the page declared a wrong law decided in 100% of simulated runs after one proposed
   measurement, and its misfit warning came only after four. A second check, added after seeing that (post-hoc), did not help.
 - No comparison on laboratory data has been made. The equations in the library are textbook forms; for 17 of the 33 papers cited

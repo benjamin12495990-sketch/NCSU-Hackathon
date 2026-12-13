@@ -9,7 +9,7 @@ import { FAMILIES, LAWS, lawById, lawsOf, symbolOf } from '../../lib/rival/libra
 import { EXAMPLES, exampleById, simulate } from '../../lib/rival/examples.js'
 import { CHECKED, FITTER_NOTE, REFERENCES } from '../../lib/rival/references.js'
 import { studyText } from '../../lib/rival/study.js'
-import studySummary from '../../../research/rival_models/after_units/simulation_summary.json'
+import studySummary from '../../../research/rival_models/after_endsfirst/simulation_summary.json'
 import { LETTERS, MAX_MODELS, MAX_ROWS, STORE_KEY, aPct, blankProject, equationOf, fmt, fromExample, labSheet, newId, notNumber, num, numbers, odds, parseTable, pct, percent, pointsText, rangeDigits, readProject, resultRow, scatterText, toEngine, typicalError } from '../../lib/rival/project.js'
 import RivalPlot, { HistoryChart } from './RivalPlot.jsx'
 import { DASHES } from './dashes.js'

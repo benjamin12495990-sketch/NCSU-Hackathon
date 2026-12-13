@@ -8,7 +8,10 @@
 //   strategies   designed = the page's proposal, one measurement at a time
 //                even     = four points evenly spaced over the range, ends included, taken in a random order
 //                random   = points drawn uniformly over the range
-//   pairing      the three strategies share the starting measurements and the random error of the k-th added measurement
+//   ends         (post-hoc, added after DEC-049's run, see DEC-050 and research/rival_models/README.md) the two ends of the range
+//                first, then the two evenly spaced points between them, in that order: what a person who knows the system might do.
+//                It uses no random numbers, so the other three strategies and their intervals are exactly as they were without it.
+//   pairing      the strategies share the starting measurements and the random error of the k-th added measurement
 //   outcome      "correctly decided": the law the data were made from holds at least 95% of the evidence
 //   primary      designed minus even, share of runs correctly decided after 2 added measurements, pooled over the five
 //                scenarios whose true law is listed; 95% interval by resampling runs within each scenario (2,000 resamples)
@@ -29,7 +32,7 @@ import { DECIDED_SHARE } from '../src/lib/rival/evidence.js'
 const outArg = process.argv.indexOf('--out')
 const OUT = outArg > 0 ? process.argv[outArg + 1] : join(dirname(fileURLToPath(import.meta.url)), '..', 'research', 'rival_models') // --out: a rehearsal's folder
 const BUDGET = 4
-const STRATEGIES = ['designed', 'even', 'random']
+const STRATEGIES = ['designed', 'even', 'random', 'ends']
 
 // truth: a library law and its parameter values (by name). start: where the first measurements are. noise: sd, relative or absolute.
 export const SCENARIOS = [
@@ -63,6 +66,7 @@ function runScenario(sc, runs) {
     const zs = Array.from({ length: BUDGET }, () => noise.normal()) // the k-th added measurement has the same error under every strategy
     const order = rng(7e6 * (si + 1) + r)
     const even = Array.from({ length: BUDGET }, (_, j) => snap(sc.range.lo + ((sc.range.hi - sc.range.lo) * j) / (BUDGET - 1)))
+    const ends = [even[0], even[BUDGET - 1], ...even.slice(1, BUDGET - 1)] // before the shuffle below
     for (let i = even.length - 1; i > 0; i--) { const j = Math.floor(order() * (i + 1)); [even[i], even[j]] = [even[j], even[i]] }
     const random = Array.from({ length: BUDGET }, () => snap(sc.range.lo + (sc.range.hi - sc.range.lo) * order()))
     const run = { r }
@@ -81,7 +85,7 @@ function runScenario(sc, runs) {
           const pick = a.planning.picks[0]
           rec.said.push(pick ? { pDecide: pick.pDecide, frac: pick.frac } : null)
           x = pick?.x ?? a.planning.check?.x ?? even[k] // nothing to plan: test the leader where it differs most from the runner-up
-        } else x = strategy === 'even' ? even[k] : random[k]
+        } else x = strategy === 'even' ? even[k] : strategy === 'ends' ? ends[k] : random[k]
         rec.x.push(x)
         const y = measure(x, zs[k])
         rec.surprised.push(surprise(a, x, y)?.none ?? null) // added after the first results were seen: post-hoc
@@ -125,7 +129,7 @@ function combine() {
   // pooled paired difference over the scenarios whose true law is listed, resampling runs within each scenario
   const listed = all.filter((d) => !SCENARIOS.find((s) => s.id === d.scenario).misspecified)
   const boot = rng(20261212)
-  for (const other of ['even', 'random']) for (const k of [1, 2, 4]) {
+  for (const other of ['even', 'random', 'ends']) for (const k of [1, 2, 4]) { // 'ends' last: the resampling stream of the others is unchanged
     const diffs = listed.map((d) => { const sc = SCENARIOS.find((s) => s.id === d.scenario); return d.runs.map((r) => correct(sc, r.designed, k) - correct(sc, r[other], k)) })
     const point = mean(diffs.map(mean))
     const reps = []
@@ -137,7 +141,7 @@ function combine() {
       rr.sort((a, b) => a - b)
       return { id: d.scenario, diff: mean(v), lo: quantile(rr, 0.025), hi: quantile(rr, 0.975) }
     })
-    summary.pooled[`designed-minus-${other}-after-${k}`] = { diff: point, lo: quantile(reps, 0.025), hi: quantile(reps, 0.975), perScenario: per, primary: other === 'even' && k === 2 }
+    summary.pooled[`designed-minus-${other}-after-${k}`] = { diff: point, lo: quantile(reps, 0.025), hi: quantile(reps, 0.975), perScenario: per, primary: other === 'even' && k === 2, ...(other === 'ends' ? { posthoc: true } : {}) }
   }
   writeFileSync(join(OUT, 'simulation_summary.json'), JSON.stringify(summary, null, 1) + '\n')
   return summary

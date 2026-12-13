@@ -6,16 +6,16 @@ const pts = (v) => (100 * v).toFixed(0)
 const pt1 = (v) => (100 * v).toFixed(1) // differences and their intervals: one decimal, so that a bound is never rounded past its value
 const iv = (p) => `${pt1(p.diff)} percentage points [${pt1(p.lo)}, ${pt1(p.hi)}]`
 
-// summary: a summary file of the study. The page passes research/rival_models/after_units/simulation_summary.json, the study's
-// third run, on the code the page ships (the first run is in the folder above it, the second in after_review/;
-// research/rival_models/README.md compares them). posthoc: a summary that carries the check added after the first results were seen (the same file), or null.
+// summary: a summary file of the study. The page passes research/rival_models/after_endsfirst/simulation_summary.json, the study's
+// fourth run, on the code the page ships (the first run is in the folder above it, the second and third in after_review/ and
+// after_units/; research/rival_models/README.md compares them). posthoc: a summary that carries the check added after the first results were seen (the same file), or null.
 export function studyText(summary, posthoc = null) {
   const p = summary.pooled['designed-minus-even-after-2']
   const N = p.perScenario.length, K = p.perScenario.filter((q) => q.lo > 0).length
   const setting = `In simulation (${N} sets of rival laws with the true one listed, ${summary.scenarios[0]?.runs ?? '?'} runs each), `
   const what = `after two added measurements the true law held at least 95% of the evidence in ${iv(p)} more of the runs`
   let head
-  const even = 'evenly spaced ones taken in a random order' // the study's baseline; with both ends first it was not run
+  const even = 'evenly spaced ones taken in a random order' // the study's baseline; the ends-first baseline comes next
   if (p.lo > 0 && K === N) head = `${setting}the proposed measurements were clearly better than ${even}, in each of the ${N} scenarios: ${what}.`
   else if (p.lo > 0) head = `${setting}pooled over the scenarios the proposed measurements were clearly better than ${even}: ${what}. One scenario at a time they were clearly better in ${K} of ${N}.`
   else if (p.hi < 0) head = `${setting}the proposed measurements were clearly worse than ${even}: ${what}.`
@@ -23,6 +23,18 @@ export function studyText(summary, posthoc = null) {
 
   const p4 = summary.pooled['designed-minus-even-after-4'], pr = summary.pooled['designed-minus-random-after-2']
   let more = ''
+  // The baseline a person who knows the system might use: both ends of the range first. It was added after the other results were
+  // seen, so it is post-hoc, and the wording follows its own interval, pooled and one scenario at a time.
+  const pe = summary.pooled['designed-minus-ends-after-2']
+  if (pe) {
+    const NE = pe.perScenario.length, better = pe.perScenario.filter((q) => q.lo > 0).length, worse = pe.perScenario.filter((q) => q.hi < 0).length
+    const base = 'a baseline that measured both ends of the range first (added after the results above were seen: post-hoc)'
+    const per = pe.lo > 0 && better === NE ? `, in each of the ${NE} scenarios`
+      : `; one scenario at a time clearly better in ${better} of ${NE}${worse ? ` and clearly worse in ${worse} of ${NE}` : ''}`
+    const verdict = pe.lo > 0 ? 'clearly better' : pe.hi < 0 ? 'clearly worse' : 'not clearly different'
+    more += ` Against ${base}, the proposed measurements were ${verdict} pooled after two added measurements: the difference was ${iv(pe)}${per}.`
+    if (Math.abs(pe.diff) < Math.abs(p.diff) / 2) more += ' So most of the gain over evenly spaced points in a random order is the value of measuring the two ends of the range, which a person can do without the page.'
+  }
   if (p4) more += ` After four added measurements the difference was ${iv(p4)}${Math.abs(p4.diff) < 0.05 ? ': four evenly spaced points, ends included, nearly catch up' : ''}.`
   if (pr) more += ` Against points drawn at random the difference after two was ${iv(pr)}.`
   const cal = summary.scenarios.filter((q) => !q.misspecified && q.calibration).map((q) => q.calibration.happened - q.calibration.stated)

@@ -680,24 +680,27 @@ could plausibly take, given the number of simulated runs. "Pooled" means the fiv
   better than evenly spaced ones taken in a random order, after two added measurements: the true law held at least 95% of the
   evidence in 17.0 percentage points [15.4, 18.6] more of the runs (in brackets, the 95% interval from resampling the runs of
   each scenario). One scenario at a time, they were clearly better in 4 of 5.
-- In that random order, the evenly spaced points included both ends of the range after two measurements in only 338 of 2,000
-  runs. In those runs they did as well as the proposed ones (336 runs decided correctly each; counted after the results were
-  seen). Measuring the two ends first was not tried as a baseline.
+- A baseline that measures the two ends of the range first, added after those results were seen (so post-hoc), leaves the proposed
+  measurements 0.9 percentage points [0.3, 1.5] ahead after two added measurements, pooled: clearly better, but by under one
+  point. One scenario at a time they were clearly better in 1 of 5 and clearly worse in 1 of 5. Most of the gain over the random
+  order is therefore the value of measuring the two ends of the range, which you can do without the page. (In the random order,
+  the evenly spaced points included both ends after two measurements in only 338 of 2,000 runs.)
 - After four added measurements the proposed points were still clearly better pooled, by 1.1 percentage points [0.7, 1.6],
-  and one scenario at a time in 2 of 5. Four evenly spaced points, both ends
+  and one scenario at a time in 2 of 5 (0.8 [0.4, 1.2] against the two ends first). Four evenly spaced points, both ends
   included, nearly catch up. The gain is in how few measurements are needed, not in where one ends up.
 - The chance of "leaving one explanation with at least 95%" that step 4 of the page states for the first proposed measurement
   was below what happened wherever the two differed: 87% stated against 92% happened, 32% against 48%, 67% against 100%, and 97%
   against 100% in the case with the true law left off the list, where the law that reached 95% was a wrong one. The true law was
   fixed in each scenario, while that figure averages over which law is true, so this is not a proper test of it.
 - The scenarios were chosen by the tool's author and all start from measurements in a narrow range, which is where a planned
-  measurement helps most. The comparison is with evenly spaced points, both ends included; a person who knows the system might
-  choose better than that.
+  measurement helps most. The comparisons are with evenly spaced points in a random order and with the two ends first; a person who
+  knows the system might choose better than either, and where the two ends are not the obvious choice the page's advantage has not
+  been tested.
 - A second warning was added after the first results were seen (post-hoc): a result outside the 99% range of every listed
   explanation. In the case with the true law left off the list it fired in 1% of runs over four proposed measurements; with the
   true law listed it fired in up to 6%. In that case it did not help.
-- These figures are from the study's third run, on the code the page ships, with the study script unchanged. The second run
-  (after the faults found in review were corrected) gave the same figures. The first run gave 17.0 [15.5, 18.5] and 1.1 [0.7,
+- These figures are from the study's fourth run, on the code the page ships. Its first three strategies are identical, run by
+  run, to the third run's, and the second run (after the faults found in review were corrected) gave the same figures. The first run gave 17.0 [15.5, 18.5] and 1.1 [0.7,
   1.6]. Only the first run was made before any result was seen.
 
 The full tables, and the limits a reviewer would raise first, are in `research/rival_models/README.md`.

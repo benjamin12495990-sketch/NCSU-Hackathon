@@ -8,14 +8,17 @@ known**. Nothing here is a laboratory result, and no comparison on laboratory da
 
 By the author's account, fixed before the first full run. The repository cannot show that order: the script, the first run's
 results and this file were first committed together. The header of `scripts/rival_simulation.mjs` lists the design; its
-"post-hoc" line was added after the first results, and its usage line shows `--runs 200` where the study used 400.
+"post-hoc" line, and its "ends" strategy, were added after results had been seen, and its usage line shows `--runs 200` where the study used 400.
 
 - Six scenarios: a true law, the rival laws listed, six (in one case five) starting measurements in a narrow part of the range,
   bell-shaped scatter. In five scenarios the true law is on the list; in the sixth it is not.
 - Three ways of choosing the next measurement, four measurements each, one at a time: the page's proposal ("proposed"); four
   points evenly spaced over the range with both ends included, in a random order ("evenly spaced"); points drawn uniformly at
   random ("random").
-- Pairing: within a run the three share the starting measurements and the random error of the k-th added measurement.
+- Added afterwards, post-hoc (DEC-050): a fourth way, "ends first": the two ends of the range, then the two evenly spaced points
+  between them, in that order. It is not part of the design that was fixed before the first run; it was added after three runs had
+  been seen, at the request of the person who asked for this study to be checked. See "Fourth run" below.
+- Pairing: within a run the strategies share the starting measurements and the random error of the k-th added measurement.
 - Outcome: "correctly decided" means the true law holds at least 95% of the evidence (the page's own mark).
 - Primary comparison: proposed minus evenly spaced, share of runs correctly decided after two added measurements, pooled over the
   five scenarios with the true law listed; 95% interval by resampling runs within each scenario 2,000 times.
@@ -30,8 +33,9 @@ first run exactly (same seeds), so the two summaries differ only by the added fi
 
 The tables in this section are from the **first run**. After it, a code review found faults in the page's code, they were
 corrected, and the study was run a second time with the script unchanged. A third run followed a change to the fitter's starting
-points (DEC-049). The page and the how-to guide quote the third run, because that is the code they ship; the second and third are
-in "Run again after the review" below, and they give the same figures. The two runs agree to within 0.2 percentage
+points (DEC-049), and a fourth added a baseline (DEC-050). The page and the how-to guide quote the fourth run, because that is the
+code they ship; the second and third are in "Run again after the review" below, and they give the same figures; the fourth is in
+"Fourth run" below. The two runs agree to within 0.2 percentage
 points on every pooled figure.
 
 Share of runs correctly decided:
@@ -93,11 +97,15 @@ Share of runs correctly decided:
 
 ## What this does and does not show
 
-- **Clearly better early, nearly level later.** Pooled over the five scenarios, the proposed measurements are clearly better than
-  evenly spaced ones taken in a random order (limit 3) after one and after two added measurements; one scenario at a time, in
-  five of five after one and in four of five after two (in the fifth, Langmuir against Freundlich, both had reached 100%). After
-  four added measurements the pooled difference is about one percentage point: four evenly spaced points with both ends included
-  nearly catch up. The gain is in how few measurements are needed, not in where one ends up.
+- **Clearly better than a random order; barely better than the two ends first.** Pooled over the five scenarios, the proposed
+  measurements are clearly better than evenly spaced ones taken in a random order (limit 3) after one and after two added
+  measurements; one scenario at a time, in five of five after one and in four of five after two (in the fifth, Langmuir against
+  Freundlich, both had reached 100%). But against a baseline that measures both ends of the range first (post-hoc, DEC-050, "Fourth
+  run" below), the pooled lead after two added measurements is 0.9 points [0.3, 1.5]: clearly better pooled, by under one point;
+  one scenario at a time clearly better in 1 of 5 and clearly worse in 1 of 5. Most of the headline gain is therefore the value of
+  measuring both ends, which needs no tool. After four added measurements the pooled difference from evenly spaced points is about
+  one percentage point: four evenly spaced points with both ends included nearly catch up. The gain is in how few measurements
+  are needed, not in where one ends up.
 - **Against random points**, pooled, the proposed ones are clearly better at one, two and four added measurements; one scenario
   at a time, in five, four and four of five.
 - **When the true law is not listed, the page decides for a wrong one**, as it must: the shares add up to 100% over the list.
@@ -116,12 +124,14 @@ Limits a reviewer would raise first:
    the linear rule and Fox in Gordon-Taylor), the larger law is the true one. Had the simpler one been true, it could not have
    reached the 95% mark: with n measurements BIC lets it lead by at most the square root of n to 1 (71% with 6, 76% with 10).
 2. The scatter is bell-shaped, independent and of the stated kind. Real instruments drift and produce outliers.
-3. The baseline takes four evenly spaced points, both ends included, in a random order. After two added measurements it had
-   both ends of the range in only 338 of the 2,000 runs with the true law listed, and in those runs it decided correctly as often
-   as the proposal (336 runs each, in both study runs; counted after the results were seen, so post-hoc). Measuring the two ends
-   first was not run as a baseline; those runs suggest it would do about as well as the proposal after two measurements. A
-   person who knows the system might choose better still.
+3. The headline baseline takes four evenly spaced points, both ends included, in a random order. After two added measurements it
+   had both ends of the range in only 338 of the 2,000 runs with the true law listed. A baseline that measures both ends first was
+   therefore added afterwards (post-hoc, DEC-050; "Fourth run" below). Against it the pooled lead after two added measurements is
+   0.9 points [0.3, 1.5]. A person who knows the system might choose better still, and the scenarios (limit 5) favour measuring
+   the ends.
 4. One "true law not listed" scenario is one case, not a rate.
+5. All five scenarios start from measurements in a narrow part of the range and give the page a range to plan over, where the two
+   ends are the obvious next choice. How the proposal compares where the ends are not the obvious choice has not been tested.
 5. Nothing here has been tried in a laboratory.
 6. The lists of rivals were fixed by hand, two or three laws each. The page's own search ("Find rivals for me"), which fits every
    equation of the library, was not part of the study. With six to ten measurements it often offers a law that fits better than
@@ -225,14 +235,42 @@ Second run in full:
 | True law not listed: Sips data, Langmuir against Freundlich | 385 | 97% | 100% |
 | VFT (true) against Arrhenius, log scale | 294 | 67% | 100% |
 
+**Fourth run, with an ends-first baseline (DEC-050).** A fourth strategy was added to `scripts/rival_simulation.mjs`: the two
+ends of the range, then the two evenly spaced points between them, in that order ("ends first"). It uses no random numbers, so the
+other three strategies are unchanged: in `after_endsfirst/` their per-run records are identical to the third run's in all 2,400
+runs (checked), and so is every interval that does not involve the new arm. A second check: in the 190 runs where the evenly
+spaced arm happened to measure the low end and then the high end, the new arm's records are identical through the second
+measurement. The strategy was added after the earlier runs had been seen, so everything below is post-hoc; the pass rule and the
+primary comparison (proposed minus evenly spaced after two) are unchanged.
+
+| Share of runs correctly decided after two added measurements | Proposed | Evenly spaced (random order) | Ends first |
+| --- | --- | --- | --- |
+| First-order approach | 99.2% | 86.8% | 93.0% |
+| Gordon-Taylor | 93.2% | 44.2% | 95.0% |
+| Hall-Petch | 100% | 87.2% | 100% |
+| Langmuir | 100% | 100% | 100% |
+| VFT | 100% | 89.2% | 100% |
+
+| Proposed minus ends first (percentage points, pooled over the five scenarios, post-hoc) | Difference |
+| --- | --- |
+| after 2 added measurements | 0.9 [0.3, 1.5]; one scenario at a time clearly better in 1 of 5 (first-order approach, 6.3 [3.8, 9.0]), clearly worse in 1 of 5 (Gordon-Taylor, -1.8 [-3.5, -0.3]), no clear difference in 3 of 5 (both at 100%) |
+| after 4 added measurements | 0.8 [0.4, 1.2]; clearly better in 2 of 5 (first-order approach 1.0 [0.3, 2.0], Gordon-Taylor 3.0 [1.3, 4.8]) |
+| after 1 added measurement | 24.4 [23.2, 25.5]; not a fair test: by then the ends-first arm has measured only the low end |
+
+Read plainly: pooled, the proposal is clearly better than measuring both ends first, but by under one percentage point after two
+and after four added measurements, and clearly worse in one scenario. Most of its 17-point lead over the evenly spaced points in a
+random order is the value of measuring both ends of the range first. The five scenarios are the author's own and all start from a
+narrow cluster, so this does not show that the planner is no better than the ends where the ends are not the obvious choice.
+
 ## Files
 
 - `simulation_summary.json`: the summary of the first run.
 - `posthoc_surprise/simulation_summary.json`: the same with the post-hoc field.
 - `after_review/simulation_summary.json`: the summary of the second run, and `after_review/sim_<scenario>.json.gz`: every run of
   it.
-- `after_units/simulation_summary.json`: the summary of the third run (what the page and `docs/RIVALS_GUIDE.md` quote), and
-  `after_units/sim_<scenario>.json.gz`: every run of it.
+- `after_units/simulation_summary.json`: the summary of the third run, and `after_units/sim_<scenario>.json.gz`: every run of it.
+- `after_endsfirst/simulation_summary.json`: the summary of the fourth run (what the page and `docs/RIVALS_GUIDE.md` quote), and
+  `after_endsfirst/sim_<scenario>.json.gz`: every run of it.
 - `posthoc_surprise/sim_<scenario>.json.gz`: every run of the rerun (which contains everything the first run did). The
   uncompressed per-run files are not in git.
 
@@ -247,5 +285,5 @@ node scripts/rival_simulation.mjs --combine --out /tmp/rival_check
 ```
 
 The seeds are fixed, so the same Node version and the same code give the same numbers (checked once: the rerun into
-`posthoc_surprise/`). With the code as it is now, the commands reproduce `after_units/`, not the earlier runs. A different Node version
+`posthoc_surprise/`). With the code as it is now, the commands reproduce `after_endsfirst/`, not the earlier runs. A different Node version
 may round differently in the last digit of a fit and change a count by a run or two; that has not been tried.

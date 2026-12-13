@@ -176,7 +176,7 @@ test('guide, sections 5 and 9: the marks and limits the guide names are those of
 })
 
 test('guide, section 7: the study numbers are those of the summary file', () => {
-  const s = JSON.parse(readFileSync(join(root, 'research', 'rival_models', 'after_units', 'simulation_summary.json'), 'utf8'))
+  const s = JSON.parse(readFileSync(join(root, 'research', 'rival_models', 'after_endsfirst', 'simulation_summary.json'), 'utf8'))
   // the first run, which the guide gives next to the second
   const s1 = JSON.parse(readFileSync(join(root, 'research', 'rival_models', 'simulation_summary.json'), 'utf8'))
   const iv1 = (q) => `${(100 * q.diff).toFixed(1)} [${(100 * q.lo).toFixed(1)}, ${(100 * q.hi).toFixed(1)}]`
@@ -188,6 +188,14 @@ test('guide, section 7: the study numbers are those of the summary file', () => 
   const two = s.pooled['designed-minus-even-after-2'], four = s.pooled['designed-minus-even-after-4']
   assert.ok(two.lo > 0, 'the guide says "clearly better": the whole interval must be above zero')
   says(`${pt(two.diff)} percentage points [${pt(two.lo)}, ${pt(two.hi)}]`)
+  // the ends-first baseline (post-hoc): the guide states its numbers and the K of N of its own scenarios
+  const ends = s.pooled['designed-minus-ends-after-2'], ends4 = s.pooled['designed-minus-ends-after-4']
+  assert.ok(ends.lo > 0 && ends.posthoc, 'the guide says "clearly better, but by under one point": the whole interval is above zero, and it is post-hoc')
+  assert.ok(ends.diff < 0.01, 'the guide says "by under one point"')
+  const better = ends.perScenario.filter((q) => q.lo > 0).length, worse = ends.perScenario.filter((q) => q.hi < 0).length
+  says(`leaves the proposed measurements ${pt(ends.diff)} percentage points [${pt(ends.lo)}, ${pt(ends.hi)}] ahead after two added measurements`)
+  says(`they were clearly better in ${better} of ${ends.perScenario.length} and clearly worse in ${worse} of ${ends.perScenario.length}`)
+  says(`(${pt(ends4.diff)} [${pt(ends4.lo)}, ${pt(ends4.hi)}] against the two ends first)`)
   says(`clearly better in ${two.perScenario.filter((q) => q.lo > 0).length} of ${two.perScenario.length}`)
   says(`${pt(four.diff)} percentage points [${pt(four.lo)}, ${pt(four.hi)}]`)
   const listed = s.scenarios.filter((q) => !q.misspecified), un = s.scenarios.find((q) => q.misspecified)

@@ -255,7 +255,7 @@ test('every library law cites a source that is in the reference list', () => {
 
 test('the sentence about the simulation study follows the wording table of docs/AGENTS.md', () => {
   const here = dirname(fileURLToPath(import.meta.url))
-  const real = JSON.parse(readFileSync(join(here, '..', '..', '..', 'research', 'rival_models', 'after_units', 'simulation_summary.json'), 'utf8'))
+  const real = JSON.parse(readFileSync(join(here, '..', '..', '..', 'research', 'rival_models', 'after_endsfirst', 'simulation_summary.json'), 'utf8'))
   const text = studyText(real, real)
   assert.match(text, /A check added after those results were seen \(post-hoc\)/)
   assert.match(text, /^In simulation/)
@@ -275,6 +275,18 @@ test('the sentence about the simulation study follows the wording table of docs/
   assert.match(studyText(fake(0.1, 0.2, [[0.05, 0.3], [-0.1, 0.1]])), /clearly better in 1 of 2/)
   assert.match(studyText(fake(0.1, 0.2, [[0.05, 0.3], [0.02, 0.1]])), /in each of the 2 scenarios/)
   assert.match(studyText(fake(-0.3, -0.1, [[-0.3, -0.1], [-0.3, -0.1]])), /clearly worse/)
+  // the ends-first baseline (post-hoc): its numbers are printed as they are, with the wording of its own interval
+  const e = real.pooled['designed-minus-ends-after-2']
+  assert.ok(text.includes(`${pt1(e.diff)} percentage points [${pt1(e.lo)}, ${pt1(e.hi)}]`), text)
+  assert.match(text, /both ends of the range first \(added after the results above were seen: post-hoc\)/)
+  const withEnds = (lo, hi, per) => studyText({ ...real, pooled: { ...real.pooled, 'designed-minus-ends-after-2': { diff: (lo + hi) / 2, lo, hi, perScenario: per.map(([a, b], i) => ({ id: `s${i}`, diff: (a + b) / 2, lo: a, hi: b })) } } })
+  assert.match(withEnds(0.003, 0.015, [[0.04, 0.09], [-0.035, -0.0025], [0, 0]]), /clearly better pooled.*clearly better in 1 of 3 and clearly worse in 1 of 3/)
+  assert.match(withEnds(-0.01, 0.02, [[-0.1, 0.1], [-0.1, 0.1]]), /not clearly different pooled/)
+  assert.match(withEnds(-0.3, -0.1, [[-0.3, -0.1], [-0.3, -0.1]]), /clearly worse pooled/)
+  assert.match(withEnds(0.1, 0.2, [[0.1, 0.2], [0.1, 0.2]]), /in each of the 2 scenarios/)
+  // the closing sentence about the two ends appears only when the ends-first gain is under half the gain over the random order
+  assert.match(text, /most of the gain over evenly spaced points in a random order is the value of measuring the two ends/)
+  assert.doesNotMatch(withEnds(0.1, 0.2, [[0.1, 0.2], [0.1, 0.2]]), /most of the gain over evenly spaced points/)
 })
 
 test('a result recorded when each row has its own error gets an error too, so the fit does not leave it out', () => {
