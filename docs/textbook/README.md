@@ -32,6 +32,8 @@ all. Numbers about the project name the repository file they came from. The conc
 **Corrections made with this edition.** Writing it turned up six documentation slips, fixed on 12 December 2026 and recorded as
 LES-026 in `docs/DECISIONS.md`. The book's notes on them were brought up to date before printing.
 
+**Erratum since printing (13 December 2026).** The family cards for alloys and polymers now show their confirmed licences (Apache License 2.0 and CC BY 4.0, with the Zenodo citation for polymers; LES-027). Two notes in the book say the cards are still behind and are now out of date: the caution box in section 4.2 that lists three records of the alloy licence, and the caution box in section 4.3 that says the polymer card still reads "not confirmed". The PDF and sources were not rebuilt for two sentences, which would add another 25 MB file to the repository history; the next rebuild should drop both notes.
+
 **HTML version.** `edition2/textbook.html` is the same book as one web page, with search, a contents sidebar and a dark theme. It
 loads MathJax, Mermaid and fonts from the web, so it needs an internet connection.
 

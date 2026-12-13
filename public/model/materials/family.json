@@ -13,7 +13,7 @@
  "data": {
   "source": "https://raw.githubusercontent.com/CitrineInformatics/MPEA_dataset/master/MPEA_dataset.csv",
   "citation": "Borg et al., Scientific Data 7, 430 (2020)",
-  "licence": "licence not confirmed",
+  "licence": "Apache License 2.0",
   "rows": 530,
   "groups": 377,
   "groupWord": "distinct alloys",
