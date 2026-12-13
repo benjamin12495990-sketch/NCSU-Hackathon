@@ -3,6 +3,8 @@
 // FamilyPage.jsx with files in public/model/<id>/; the GPU-pipeline families use sim/SimPage.jsx with files in public/pipeline/).
 // pipeline: true marks a family trained in the GPU pipeline (its "Trained offline" card in public/model/<id>/pipeline.json is
 // shown only if its page is not live); noPlan: true means docs/SCOPE.md has no design plan for it yet. The rest are plans.
+// tool: true marks a general tool that is not a family of materials (it has no trained model); ownState: true means the page
+// keeps its own inputs between visits, so App.jsx does not replay its form controls.
 export const DOMAINS = [
   { id: 'nightly', slug: 'nightly', purpose: 'Benchmarks', purposeText: 'Every task the nightly pipeline trains, with its current accuracy: nothing is generated here', label: 'All simulations: nightly results', live: true, overview: true, predict: 'Every task the nightly pipeline trains', vary: '-', rankBy: '-' },
   { id: 'concrete', slug: 'concrete', purpose: 'Generate candidates', purposeText: 'Proposes new concrete mixes for a strength you choose, ranked by embodied CO₂', label: 'Concrete', live: true, predict: 'Compressive strength at a chosen curing age', vary: 'Mix proportions', rankBy: 'Embodied CO₂' },
@@ -14,6 +16,7 @@ export const DOMAINS = [
   { id: 'materials', slug: 'alloys', purpose: 'Generate candidates', purposeText: 'Trains a network in your browser, then proposes new alloy compositions for a hardness you choose', label: 'Alloys (hardness)', live: true, predict: 'Any measured property, such as hardness, conductivity or density', vary: 'Composition and processing', rankBy: 'Cost, scarcity and CO₂' },
   { id: 'electrolytes', slug: 'electrolytes', purpose: 'Generate candidates', purposeText: 'Proposes new lithium solid-electrolyte compositions for a conductivity you choose, with the nearest measured ones', label: 'Solid electrolytes (Li-ion conductivity)', live: true, pipeline: true, predict: 'Room-temperature ionic conductivity of lithium solid electrolytes', vary: 'Composition (element fractions)', rankBy: 'Predicted conductivity, cautious estimate' },
   { id: 'chemistry', slug: 'solubility', purpose: 'Screen existing records', purposeText: 'Screens existing compounds by water solubility and lets you inspect the picks that missed the measured target', label: 'General chemistry (water solubility)', live: true, trainedOffline: true, predict: 'Solubility, boiling point, reaction yield, viscosity', vary: 'Molecular structure and mixture', rankBy: 'Synthesis difficulty and cost' },
+  { id: 'rivals', slug: 'rivals', purpose: 'Plan a measurement', purposeText: 'Fits the equation you believe to your own measurements, brings in rival equations that fit them about as well, and marks the next measurement most likely to tell them apart', label: 'Rival explanations (any data)', live: true, tool: true, ownState: true, predict: 'Which of several equations explains your measurements', vary: 'Where the next measurement is made', rankBy: 'Expected information about which equation is right' },
 ]
 
 export const domainBySlug = (slug) => DOMAINS.find((d) => d.slug === slug) ?? null

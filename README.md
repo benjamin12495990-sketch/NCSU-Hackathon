@@ -14,7 +14,7 @@ The page is titled **Formulation Designer**. The three-bar button at the top lef
 from `src/lib/domains.js` by `node scripts/readme_live_list.mjs --write`, and `npm test` fails when the two disagree.
 
 <!-- live-list:start (written by scripts/readme_live_list.mjs from src/lib/domains.js; do not edit by hand) -->
-The menu has 9 simulations (families of materials), 9 of them live, plus 1 overview page.
+The menu has 9 simulations (families of materials), 9 of them live, plus 1 overview page. It also has 1 general tool that is not tied to a family: Rival explanations (any data).
 
 - **All simulations: nightly results** (overview): Every task the nightly pipeline trains, with its current accuracy: nothing is generated here.
 - **Concrete**: Proposes new concrete mixes for a strength you choose, ranked by embodied CO₂. Live: its own page; the designer runs gradient-boosted trees in your browser.
@@ -26,6 +26,7 @@ The menu has 9 simulations (families of materials), 9 of them live, plus 1 overv
 - **Alloys (hardness)**: Trains a network in your browser, then proposes new alloy compositions for a hardness you choose. Live: trains a small network in your browser (`FamilyPage.jsx`, files in `public/model/materials/`).
 - **Solid electrolytes (Li-ion conductivity)**: Proposes new lithium solid-electrolyte compositions for a conductivity you choose, with the nearest measured ones. Live: models trained in the GPU pipeline, read from `public/pipeline/`.
 - **General chemistry (water solubility)**: Screens existing compounds by water solubility and lets you inspect the picks that missed the measured target. Live: a model trained and checked offline (`domains/chemistry/`).
+- **Rival explanations (any data)**: Fits the equation you believe to your own measurements, brings in rival equations that fit them about as well, and marks the next measurement most likely to tell them apart. Live: no trained model; fitting and planning run in your browser on the measurements you enter (`src/lib/rival/`).
 <!-- live-list:end -->
 
 The switch at the
@@ -135,6 +136,53 @@ Not used by the live page: the neural network in `pipeline/` (an alternative mod
 less accurate) and `docs/`, which holds plans. In `domains/`, the folders `materials`, `insulators`,
 `polymers` and `chemistry` hold the data-preparation script and trainer each family was built with;
 the other folders are plans.
+
+## Rival explanations: a tool for any measurements (`#/rivals`)
+
+The other pages work on one family of materials. This one works on whatever you measured. You paste a few measurements and add
+the equation you believe explains them. The page then:
+
+1. fits your equation, and any others you list, to the measurements;
+2. plays devil's advocate: it fits every equation in its library and shows those your measurements cannot rule out;
+3. says where things stand in one sentence ("no clear difference", "ahead, but not decisively", "strong evidence"), and says
+   instead that the leading equation "does not fit these measurements" when it fails its own fit check;
+4. marks the next measurement expected to tell the explanations apart, shows what each one predicts there, and lets you compare
+   it with a point you were going to measure anyway;
+5. takes the result when you have it, refits, and proposes the next one.
+
+**How to use it:** [`docs/RIVALS_GUIDE.md`](docs/RIVALS_GUIDE.md) has a five-minute tour on a built-in example, a walk-through for
+your own measurements, every control on the page, and what each message means. The numbers and verdict sentences it quotes from the page
+are worked out again by `src/lib/rival/guide.test.mjs`; the rest of the quoted wording was read off the page.
+
+It runs in the browser; nothing is uploaded and no model is trained. The shares of the evidence come from BIC over the equations
+listed, so they add up to 100% even when every listed equation is wrong: the page says so next to them.
+
+What has been checked, and how far it goes:
+
+- The fitter reproduces the certified answers of the 17 NIST reference problems bundled with its tests, from both of NIST's
+  starting points (each together with its usual several hundred random starts); with no starting values, as on the page, all 17
+  with each of three random seeds (and of ten in one further run; before DEC-049, 16 of the 17). The statistics are checked against SciPy and NumPy (`scripts/rival_reference_values.py`).
+- A review of the code and of the guide (seven reports, 124 findings, many overlapping) found faults, among them a page that
+  went blank on some inputs and a verdict of "very strong evidence" for a curve that missed the data. They were corrected
+  (DEC-048, LES-028, LES-029 in `docs/DECISIONS.md`; the baseline caveat in the study bullet below is DEC-050 and LES-031). What that review did not cover is listed in the guide's section 7.
+- **In simulation** with the true law listed (5 scenarios, 400 runs each), the proposed measurements were clearly better than
+  evenly spaced ones taken in a random order, pooled over the scenarios: after two added measurements the true law was identified
+  in 17.0 percentage points [15.4, 18.6] more of the runs, and one scenario at a time clearly better in 4 of 5. **But against a
+  baseline that measures the two ends of the range first, added after those results were seen (post-hoc, DEC-050), the pooled lead
+  after two added measurements is 0.9 points [0.3, 1.5]: clearly better, by under one point; one scenario at a time clearly better
+  in 1 of 5 and clearly worse in 1 of 5. Most of the 17-point gain is therefore the value of measuring both ends of the range,
+  which a person can do without the page.** After four added measurements the difference from evenly spaced points was 1.1 points
+  [0.7, 1.6] and from the ends-first baseline 0.8 [0.4, 1.2]. All five scenarios start from a narrow cluster and give the page a
+  range, where the ends are the obvious choice; the page's advantage where they are not has not been tested. These are the figures
+  of the study's fourth run (the first three arms are identical to the third run's, and the third and second runs gave the same
+  figures as each other); the first run gave 17.0 [15.5, 18.5] and 1.1 [0.7, 1.6].
+- When the true law was **not** listed, the page declared a wrong law decided in 100% of simulated runs after one proposed
+  measurement, and its misfit warning came only after four. A second check, added after seeing that (post-hoc), did not help.
+- No comparison on laboratory data has been made. The equations in the library are textbook forms; for 17 of the 33 papers cited
+  for them a matching record was found in OpenAlex, and none was compared with the paper's text.
+
+Details: `research/rival_models/README.md` (the simulation study), `research/references/rival_models.md` (sources and every number
+that is a convention or a choice), DEC-047 and DEC-048 in `docs/DECISIONS.md`.
 
 ## The trained families
 
@@ -458,6 +506,11 @@ pre-registered champion lost to a straight-line fit on log(age) (RMSE 11.50 agai
 
 | File | What it does |
 | --- | --- |
+| `src/lib/rival/` | The rival-explanations tool without the page: equation parser with exact derivatives (`expr.js`), fitter (`fit.js`), evidence and fit checks (`evidence.js`), measurement planning (`design.js`), equation library and its sources (`library.js`, `references.js`), examples, and five test files. |
+| `src/components/rival/` | The rival-explanations page and its plot. |
+| `docs/RIVALS_GUIDE.md`, `docs/rivals_guide/` | How to use the rival-explanations page, with its screenshots. `src/lib/rival/guide.test.mjs` fails if the page's code stops producing the numbers and verdicts the guide quotes. |
+| `scripts/rival_simulation.mjs`, `research/rival_models/` | The simulation study of the proposed measurements, and its results. |
+| `scripts/rival_reference_values.py` | Writes the SciPy and NumPy reference values the tests compare against. |
 | `train/train.py` | Trains both models, measures test error, and writes the JSON files below. |
 | `train/data/concrete.csv` | The UCI dataset with short column names. |
 | `public/model/features.json` | Ingredient and feature order. Python and JavaScript both follow it. |

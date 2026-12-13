@@ -60,7 +60,7 @@ export default function DomainMenu({ domains, activeId, onSelect, children }) {
           <div className="scrim" aria-hidden="true" onClick={() => setOpen(false)} />
           <nav id="simulation-menu" ref={drawer} className="drawer" aria-label="Simulations" onBlur={onBlur}>
             <p className="drawer-title">Simulations</p>
-            <p className="drawer-sub">Generate candidates proposes new ones. Screen existing records filters measured or calculated data. Benchmarks reports how accurate each model is.</p>
+            <p className="drawer-sub">Generate candidates proposes new ones. Screen existing records filters measured or calculated data. Benchmarks reports how accurate each model is. Plan a measurement works on measurements you enter.</p>
             <ul>
               {domains.map((d) => (
                 <li key={d.id}>
