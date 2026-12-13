@@ -1,0 +1,457 @@
+<section class="chapter" id="ch-02" data-part="Part I The project">
+  <header class="chhead">
+    <p class="chnum">Chapter 2</p>
+    <h2>Cement and concrete science</h2>
+    <p class="chlede">The concrete designer predicts strength from seven amounts and an age. This chapter explains, from the chemistry up, why those numbers carry most of the information: how cement is made and why it emits CO<sub>2</sub>, why strength rises with age and falls with water, what slag, fly ash and superplasticizer change, and how strength is measured and a mix designed. It ends by mapping the dataset's nine inputs onto the science and the page's sweep test.</p>
+  </header>
+
+  <h3 id="ch-02-1">2.1 Concrete is rock held together by a paste that hardens by chemistry</h3>
+  <p><em>Concrete</em> is a composite of two phases. The <em>aggregates</em>, gravel (coarse aggregate) and sand (fine aggregate), are inert pieces of rock that make up most of the volume. The <em>paste</em>, cement and any supplementary binders mixed with water, coats every grain, fills the gaps between grains, and over hours and days turns from a fluid into a solid by chemical reaction. Admixtures such as superplasticizer change how the fresh paste flows, and some air is always trapped (more is added deliberately for freezing exposure, Chapter 3).</p>
+  <p>Rock is strong, stiff and cheap but comes in pieces; the paste is the glue that makes them act as one solid and lets the whole be cast to shape. The paste is also the weak and the expensive part, in money and in carbon, so good concrete uses as little paste as will fill the voids and coat the aggregate. Hardened concrete is strong in compression (ordinary structural concrete 20 to 50 MPa) and weak in tension (roughly a tenth of that <span class="unv">[unverified]</span>), hence steel reinforcement. Its weakest zone is usually a thin, more porous layer of paste around each aggregate particle, the <em>interfacial transition zone</em>.</p>
+  <h4>Typical proportions by volume, and the dataset's ranges</h4>
+  <p>Textbook concretes are about 60 to 75 percent aggregate by volume, 7 to 15 percent cement, 14 to 21 percent water and 1 to 3 percent entrapped air <span class="unv">[unverified]</span>. The dataset records masses, and the ingredients differ in density, so dividing the ranges the labs covered (<code>public/model/space.json</code>) by the densities in <code>public/model/factors.json</code> converts them into absolute volumes, the volume each ingredient's solid material would occupy:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Ingredient</th><th class="n">Range in data, kg/m<sup>3</sup></th><th class="n">Density used, kg/m<sup>3</sup></th><th class="n">Absolute volume, m<sup>3</sup> per m<sup>3</sup></th></tr></thead>
+    <tbody>
+      <tr><td>Cement</td><td class="n">102 to 540</td><td class="n">3150</td><td class="n">0.032 to 0.171</td></tr>
+      <tr><td>Blast-furnace slag</td><td class="n">0 to 359.4</td><td class="n">2880</td><td class="n">0 to 0.125</td></tr>
+      <tr><td>Fly ash</td><td class="n">0 to 200.05</td><td class="n">2200</td><td class="n">0 to 0.091</td></tr>
+      <tr><td>Water</td><td class="n">121.75 to 246.95</td><td class="n">1000</td><td class="n">0.122 to 0.247</td></tr>
+      <tr><td>Superplasticizer</td><td class="n">0 to 32.2</td><td class="n">1080</td><td class="n">0 to 0.030</td></tr>
+      <tr><td>Coarse aggregate</td><td class="n">801 to 1145</td><td class="n">2680</td><td class="n">0.299 to 0.427</td></tr>
+      <tr><td>Fine aggregate</td><td class="n">594 to 992.6</td><td class="n">2650</td><td class="n">0.224 to 0.375</td></tr>
+    </tbody>
+  </table></div>
+  <p>Aggregates occupy roughly 0.6 to 0.75 of each cubic metre. Because the volumes of a real mix must add up to one cubic metre, the dataset's amounts are not independent (section 2.14); and since there is no column for air, a recorded mix's absolute volumes sum to slightly less than 1 m<sup>3</sup>, the rest being unweighed entrapped air. The total mass of the 253 earliest-age training rows is 2,227 to 2,463.5 kg per m<sup>3</sup>, median 2,357.6 (<code>docs/MODEL_UNDERSTANDING.md</code>, check C5), the familiar density of normal-weight concrete.</p>
+
+  <h3 id="ch-02-2">2.2 Portland cement is made by burning limestone, which releases CO<sub>2</sub> twice</h3>
+  <p><em>Portland cement</em> is a fine grey powder made in three steps. Limestone (mostly calcium carbonate, CaCO<sub>3</sub>) and clay or shale (sources of silica, alumina and iron oxide) are quarried, crushed and ground together into a <em>raw meal</em>, typically about four parts limestone to one part clay <span class="unv">[unverified]</span>. The raw meal is heated in a kiln to about 1,450 °C, where it partly melts and reacts into nodules of <em>clinker</em>. The clinker is cooled quickly and ground with a few percent of gypsum (calcium sulfate dihydrate) into cement.</p>
+  <pre class="mermaid">flowchart TB
+  A[Limestone and clay] --> B[Raw mill: raw meal]
+  B --> C[Preheater: drying]
+  C --> D[Calciner about 900 C: CaCO3 to CaO + CO2]
+  D --> E[Rotary kiln about 1450 C: clinkering]
+  E --> F[Cooler: quench]
+  F --> G[Finish mill with gypsum]
+  G --> H[Portland cement]
+  D -. process CO2 .-> X[Stack]
+  E -. fuel CO2 .-> X</pre>
+  <h4>Calcination: the chemical source of CO<sub>2</sub></h4>
+  <p>Between roughly 700 and 900 °C the carbonate decomposes:</p>
+  \[ \mathrm{CaCO_3 \;\longrightarrow\; CaO + CO_2}, \qquad \Delta H \approx +178\ \text{kJ mol}^{-1}\ \text{(endothermic)} \]
+  <p>(enthalpy a standard value <span class="unv">[unverified]</span>). Each mole of lime (CaO, molar mass 56.08 g/mol) liberates one mole of carbon dioxide (44.01 g/mol), so every kilogram of CaO that comes from carbonate releases</p>
+  \[ \frac{44.01}{56.08} = 0.785\ \text{kg CO}_2 . \]
+  <p>This CO<sub>2</sub> is chemistry, not combustion: no fuel switch can remove it, only less clinker, or capture at the stack. The reaction is also strongly endothermic, so it must be driven by heat, which is the second source.</p>
+  <div class="example"><p class="exh">Worked example: is 0.82 kg CO<sub>2</sub> per kg of cement the right size?</p>
+    <p>The project's factor for Portland cement is 0.82 kg CO<sub>2</sub>e per kg (<code>public/model/factors.json</code>, Flower and Sanjayan 2007, Australian data including transport to the batching plant). A first-principles estimate should land near it. Take typical values, none of them from the project:</p>
+    <ol>
+      <li>Clinker is about 63 to 65 percent CaO by mass (the cement analyses in <code>research/oxides_a.json</code> and <code>research/oxides_b.json</code> use 63 to 63.5 percent CaO). Process CO<sub>2</sub>: \(0.65 \times 0.785 = 0.51\) kg per kg clinker.</li>
+      <li>A modern dry-process kiln uses about 3.2 to 3.5 GJ of fuel heat per tonne of clinker, and coal emits about 0.095 kg CO<sub>2</sub> per MJ <span class="unv">[unverified]</span>: \(3.3 \times 0.095 \approx 0.31\) kg per kg clinker.</li>
+      <li>Ordinary Portland cement is about 95 percent clinker and 5 percent gypsum; grinding and plant electricity add a few hundredths <span class="unv">[unverified]</span>: \((0.51 + 0.31)\times 0.95 + 0.04 \approx 0.82\) kg CO<sub>2</sub> per kg cement.</li>
+    </ol>
+    <p>The agreement is closer than the inputs deserve; the point is that the published factor is the right size and about 60 percent of it is unavoidable calcination (Chapter 3).</p>
+  </div>
+  <h4>Clinkering</h4>
+  <p>As the meal heats, lime combines with silica, first to dicalcium silicate and then, once a liquid melt of aluminate and ferrite forms above about 1,300 °C, to tricalcium silicate <span class="unv">[unverified]</span>. Rapid cooling crystallises the melt into the aluminate and ferrite phases and preserves the tricalcium silicate. Section 2.3 names the four phases.</p>
+
+  <h3 id="ch-02-3">2.3 Clinker is four phases, written in cement chemists' notation</h3>
+  <p>Cement chemists abbreviate oxides with single letters:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Letter</th><th>Oxide</th><th class="n">Molar mass, g/mol</th><th>Letter</th><th>Oxide</th><th class="n">Molar mass, g/mol</th></tr></thead>
+    <tbody>
+      <tr><td>C</td><td>CaO</td><td class="n">56.08</td><td>H</td><td>H<sub>2</sub>O</td><td class="n">18.02</td></tr>
+      <tr><td>S</td><td>SiO<sub>2</sub></td><td class="n">60.08</td><td>\(\bar{\mathrm S}\)</td><td>SO<sub>3</sub></td><td class="n">80.06</td></tr>
+      <tr><td>A</td><td>Al<sub>2</sub>O<sub>3</sub></td><td class="n">101.96</td><td>\(\bar{\mathrm C}\)</td><td>CO<sub>2</sub></td><td class="n">44.01</td></tr>
+      <tr><td>F</td><td>Fe<sub>2</sub>O<sub>3</sub></td><td class="n">159.69</td><td>M</td><td>MgO</td><td class="n">40.30</td></tr>
+    </tbody>
+  </table></div>
+  <p>So C<sub>3</sub>S means 3CaO·SiO<sub>2</sub>, that is Ca<sub>3</sub>SiO<sub>5</sub>; CH means CaO·H<sub>2</sub>O, that is Ca(OH)<sub>2</sub>. The four main clinker phases, with typical mass shares in an ordinary Portland cement <span class="unv">[unverified: typical textbook ranges]</span>, are:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Phase (mineral name)</th><th>Cement notation</th><th>Formula</th><th class="n">Typical share</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td>Tricalcium silicate (alite)</td><td>C<sub>3</sub>S</td><td>Ca<sub>3</sub>SiO<sub>5</sub></td><td class="n">50 to 70%</td><td>Reacts within hours to days; most of the strength up to 28 days</td></tr>
+      <tr><td>Dicalcium silicate (belite)</td><td>C<sub>2</sub>S</td><td>Ca<sub>2</sub>SiO<sub>4</sub></td><td class="n">15 to 30%</td><td>Reacts slowly; strength gain after 28 days</td></tr>
+      <tr><td>Tricalcium aluminate (aluminate)</td><td>C<sub>3</sub>A</td><td>Ca<sub>3</sub>Al<sub>2</sub>O<sub>6</sub></td><td class="n">5 to 10%</td><td>Reacts in minutes with large heat; would cause a "flash set" without gypsum; little strength; vulnerable to sulfate attack</td></tr>
+      <tr><td>Tetracalcium aluminoferrite (ferrite)</td><td>C<sub>4</sub>AF</td><td>Ca<sub>4</sub>Al<sub>2</sub>Fe<sub>2</sub>O<sub>10</sub></td><td class="n">5 to 15%</td><td>Moderate reaction; little strength; gives grey colour</td></tr>
+    </tbody>
+  </table></div>
+  <h4>The Bogue calculation: phases from an oxide analysis</h4>
+  <p>A laboratory analyses cement by X-ray fluorescence, which reports oxide mass percentages, not phases. R. H. Bogue's calculation estimates the phases by assuming equilibrium crystallisation and pure phases, and allocating the oxides in a fixed order. Write \(C, S, A, F, \bar S\) for the mass percentages of CaO, SiO<sub>2</sub>, Al<sub>2</sub>O<sub>3</sub>, Fe<sub>2</sub>O<sub>3</sub> and SO<sub>3</sub>.</p>
+  <p>All iron goes to ferrite: C<sub>4</sub>AF (molar mass 485.96) contains one Fe<sub>2</sub>O<sub>3</sub>, so \(\mathrm{C_4AF} = (485.96/159.69)F = 3.043F\), which takes \(0.6385F\) of alumina. The remaining alumina goes to aluminate (270.19 g/mol): \(\mathrm{C_3A} = 2.650A - 1.692F\). All sulfate is calcium sulfate, taking \(0.700\bar S\) of lime. The lime left over, \(C' = C - 1.650A - 0.351F - 0.700\bar S\), and all the silica form C<sub>3</sub>S (mass \(x\)) and C<sub>2</sub>S (mass \(y\)), whose lime fractions are 0.7368 and 0.6512 and silica fractions 0.2632 and 0.3488:</p>
+  \[ \begin{aligned} 0.7368\,x + 0.6512\,y &amp;= C' \\ 0.2632\,x + 0.3488\,y &amp;= S \end{aligned} \]
+  <p>The determinant is 0.0856, and Cramer's rule gives \(x = 4.071C' - 7.600S\) and \(y = 2.867S - 0.7544x\).</p>
+  <p>Substituting \(C'\) gives the familiar form:</p>
+  \[ \begin{aligned} \mathrm{C_3S} &amp;= 4.071C - 7.600S - 6.718A - 1.430F - 2.852\bar S \\ \mathrm{C_2S} &amp;= 2.867S - 0.7544\,\mathrm{C_3S} \\ \mathrm{C_3A} &amp;= 2.650A - 1.692F \\ \mathrm{C_4AF} &amp;= 3.043F \end{aligned} \]
+  <div class="example"><p class="exh">Worked example: the Bogue phases of the two cement analyses in the repository</p>
+    <p>The repository holds two oxide analyses of cement, both described in Chapter 3. <code>research/oxides_a.json</code> uses typical textbook values: CaO 63.5, SiO<sub>2</sub> 20.5, Al<sub>2</sub>O<sub>3</sub> 5.0, Fe<sub>2</sub>O<sub>3</sub> 3.0, SO<sub>3</sub> 2.8. <code>research/oxides_b.json</code> uses midpoints of ranges seen in one abstract: CaO 63.0, SiO<sub>2</sub> 22.0, Al<sub>2</sub>O<sub>3</sub> 5.5, Fe<sub>2</sub>O<sub>3</sub> 3.0, with SO<sub>3</sub> not seen (take the typical 2.8 to compare like with like).</p>
+    <p>For the first: \(\mathrm{C_3S} = 4.071(63.5) - 7.600(20.5) - 6.718(5.0) - 1.430(3.0) - 2.852(2.8) = 258.51 - 155.80 - 33.59 - 4.29 - 7.99 = 56.8\%\); \(\mathrm{C_2S} = 2.867(20.5) - 0.7544(56.8) = 15.9\%\); \(\mathrm{C_3A} = 13.25 - 5.08 = 8.2\%\); \(\mathrm{C_4AF} = 9.1\%\). A textbook ordinary Portland cement.</p>
+    <p>For the second: \(\mathrm{C_3S} = 40.0\%\), \(\mathrm{C_2S} = 32.9\%\), \(\mathrm{C_3A} = 9.5\%\), \(\mathrm{C_4AF} = 9.1\%\): a slow-hardening, belite-rich cement. Differences of 1.5 points of silica and 0.5 of lime and alumina move alite by 17 points (the silica coefficient is −7.6): small, uncertain oxide numbers can drive large derived quantities, a lesson that returns with Chapter 3's paste formula. (Modern laboratories measure phases directly by X-ray diffraction.)</p>
+  </div>
+
+  <h3 id="ch-02-4">2.4 Hydration turns the phases into C-S-H, portlandite and sulfoaluminates</h3>
+  <p><em>Hydration</em> is the set of reactions between cement and water. The products are solids that occupy more volume than the cement they came from (though less than cement plus water together), so they grow into the water-filled space between grains and bind them. In the idealised equations below, C-S-H is written as C<sub>3</sub>S<sub>2</sub>H<sub>3</sub>; the real calcium silicate hydrate is a poorly crystalline gel of variable composition, with a calcium-to-silicon ratio near 1.7 in a pure Portland cement paste and more water than this formula shows <span class="unv">[unverified: typical value]</span>.</p>
+  <h4>The silicates: strength and portlandite</h4>
+  \[ \begin{aligned} 2\,\mathrm{C_3S} + 6\,\mathrm{H} &amp;\longrightarrow \mathrm{C_3S_2H_3} + 3\,\mathrm{CH} \\ 2\,\mathrm{Ca_3SiO_5} + 6\,\mathrm{H_2O} &amp;\longrightarrow \mathrm{Ca_3Si_2O_7\cdot 3H_2O} + 3\,\mathrm{Ca(OH)_2} \end{aligned} \]
+  <p>Check the balance in ordinary notation. Left: Ca \(2\times3 = 6\); Si 2; O \(2\times5 + 6 = 16\); H 12. Right: the hydrate has Ca 3, Si 2, O \(7 + 3 = 10\), H 6; three portlandite add Ca 3, O 6, H 6. Totals Ca 6, Si 2, O 16, H 12. Balanced.</p>
+  \[ \begin{aligned} 2\,\mathrm{C_2S} + 4\,\mathrm{H} &amp;\longrightarrow \mathrm{C_3S_2H_3} + \mathrm{CH} \\ 2\,\mathrm{Ca_2SiO_4} + 4\,\mathrm{H_2O} &amp;\longrightarrow \mathrm{Ca_3Si_2O_7\cdot 3H_2O} + \mathrm{Ca(OH)_2} \end{aligned} \]
+  <p>Left: Ca 4, Si 2, O 12, H 8. Right: Ca \(3+1\), Si 2, O \(10 + 2\), H \(6 + 2\). Balanced.</p>
+  <p>Portlandite, Ca(OH)<sub>2</sub> or CH, adds little strength but keeps the pore solution strongly alkaline (pH about 12.5 to 13.5 <span class="unv">[unverified]</span>), protecting embedded steel. Its amount follows from the molar masses (C<sub>3</sub>S 228.32, C<sub>2</sub>S 172.24, CH 74.09 g/mol): complete hydration of 1 kg of C<sub>3</sub>S gives \(3(74.09)/(2 \times 228.32) = 0.487\) kg of CH; 1 kg of C<sub>2</sub>S gives only \(74.09/(2\times 172.24) = 0.215\) kg. Alite makes more than twice as much portlandite per kilogram as belite, and this portlandite is exactly what slag and fly ash later consume (section 2.10).</p>
+  <h4>The aluminates: ettringite and monosulfate</h4>
+  <p>Without gypsum, C<sub>3</sub>A reacts with water within minutes into calcium aluminate hydrates that stiffen the paste before it can be placed, a <em>flash set</em>. Gypsum (C\(\bar{\mathrm S}\)H<sub>2</sub>, CaSO<sub>4</sub>·2H<sub>2</sub>O) diverts the reaction into <em>ettringite</em>, which coats the aluminate grains and slows them:</p>
+  \[ \begin{aligned} \mathrm{C_3A} + 3\,\mathrm{C\bar S H_2} + 26\,\mathrm{H} &amp;\longrightarrow \mathrm{C_6A\bar S_3H_{32}} \\ \mathrm{Ca_3Al_2O_6} + 3\,\mathrm{CaSO_4\cdot 2H_2O} + 26\,\mathrm{H_2O} &amp;\longrightarrow \mathrm{Ca_6Al_2(SO_4)_3(OH)_{12}\cdot 26H_2O} \end{aligned} \]
+  <p>Left: Ca \(3 + 3 = 6\); Al 2; S 3; O \(6 + 3(4+2) + 26 = 50\); H \(3 \times 4 + 52 = 64\). Right: Ca 6, Al 2, S 3, O \(12 + 12 + 26 = 50\), H \(12 + 52 = 64\). Balanced. Note the 32 waters bound per formula unit: ettringite is a bulky, water-rich needle crystal.</p>
+  <p>When the gypsum is used up, usually within a day, the remaining C<sub>3</sub>A reacts with the ettringite to form <em>monosulfate</em>:</p>
+  \[ 2\,\mathrm{C_3A} + \mathrm{C_6A\bar S_3H_{32}} + 4\,\mathrm{H} \longrightarrow 3\,\mathrm{C_4A\bar S H_{12}} \]
+  <p>Balance in oxide units: C \(6 + 6 = 12 = 3\times4\); A \(2 + 1 = 3\); \(\bar{\mathrm S}\) 3; H \(32 + 4 = 36 = 3 \times 12\). If sulfate later enters from soil or seawater, monosulfate converts back to expansive ettringite and cracks the paste: the chemistry behind the sulfate exposure classes of Chapter 3.</p>
+  <p>The ferrite phase reacts similarly but more slowly, with iron partly replacing aluminium in the products.</p>
+  <h4>What a mature paste is made of</h4>
+  <p>By volume of solids, a well-hydrated paste is roughly 50 to 60 percent C-S-H, 20 to 25 percent portlandite and 15 to 20 percent sulfoaluminates, plus unreacted cement <span class="unv">[unverified: typical ranges]</span>. C-S-H, nanometre-scale sheets separated by water-filled gel pores, is the binder; Powers' model (section 2.8) treats it with its gel pores as one material, the "gel".</p>
+  <aside class="note"><p>Why alite's reaction slows after the first day, by diffusion through product layers or by slower C-S-H growth, is still debated (Scrivener and Nonat 2011). For this book the shape of the outcome matters: fast early, slow late, never quite finished.</p></aside>
+
+  <h3 id="ch-02-5">2.5 Hydration releases heat in five stages</h3>
+  <p>Every reaction above is exothermic. Measuring the heat flow of a hydrating paste in an isothermal calorimeter gives a curve with a characteristic shape, conventionally divided into five stages <span class="unv">[unverified: timings are typical for ordinary Portland cement at 20 °C]</span>:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Stage</th><th>Typical time</th><th>What happens</th><th>Practical meaning</th></tr></thead>
+    <tbody>
+      <tr><td>I Initial reaction</td><td>first minutes</td><td>Wetting, dissolution of ions, rapid early reaction of C<sub>3</sub>A with gypsum to ettringite; a sharp heat spike</td><td>Mixing</td></tr>
+      <tr><td>II Induction (dormant)</td><td>about 1 to 3 h</td><td>Heat flow very low; ion concentrations build up</td><td>The paste stays workable: transport and placing happen here</td></tr>
+      <tr><td>III Acceleration</td><td>about 3 to 12 h</td><td>Rapid C<sub>3</sub>S hydration, C-S-H and CH grow; the main heat peak</td><td>Initial set, then final set; strength begins</td></tr>
+      <tr><td>IV Deceleration</td><td>about 12 to 36 h</td><td>Rate falls as space and fine grains are used up; a shoulder when gypsum runs out and aluminates react again</td><td>Strength rises quickly</td></tr>
+      <tr><td>V Slow continued reaction</td><td>days to years</td><td>Slow, diffusion-limited hydration of the remaining alite and of belite</td><td>The long tail of strength gain (section 2.6)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Complete hydration releases roughly 450 to 500 J per gram of ordinary Portland cement, more from alite than from belite <span class="unv">[unverified]</span>. Thin elements lose the heat; thick ones accumulate it.</p>
+  <div class="example"><p class="exh">Worked example: how hot does a large pour get?</p>
+    <p>Take 350 kg of cement per m<sup>3</sup> releasing 300 J/g in the first three days <span class="unv">[unverified: illustrative]</span>. The heat released per cubic metre is \(350{,}000\ \text{g} \times 300\ \text{J/g} = 1.05\times 10^{8}\) J. Concrete has density about 2,400 kg/m<sup>3</sup> and specific heat about 1,000 J/(kg K), so a heat capacity of \(2.4\times 10^{6}\) J/(m<sup>3</sup> K). If no heat escapes (the core of a large foundation), the temperature rise is</p>
+    \[ \Delta T = \frac{1.05\times 10^8}{2.4\times 10^6} \approx 44\ \text{K}. \]
+    <p>A core 44 K hotter than its surface cracks on cooling; slag and fly ash, which release less heat and later, were used against this long before their CO<sub>2</sub> benefit mattered.</p>
+  </div>
+
+  <h3 id="ch-02-6">2.6 Strength grows with age because the degree of hydration grows, roughly with the logarithm of time</h3>
+  <p>Define the <em>degree of hydration</em> \(\alpha(t)\) as the fraction of the cement that has reacted by age \(t\), from 0 at mixing towards a limit \(\alpha_u \le 1\). Strength is a function of how much solid product has formed and how well it fills the available space (section 2.8), so strength grows as \(\alpha\) grows. The question for a model of the dataset is the <em>shape</em> of strength against age.</p>
+  <h4>Why a logarithm appears</h4>
+  <p>Concrete strength measured at 3, 7, 28 and 90 days usually lies close to a straight line when plotted against the logarithm of age. A simple kinetic model shows how such behaviour arises; it is offered as an illustration, not as the mechanism. Suppose the reaction slows down exponentially as product accumulates, because each increment of product makes the remaining cement harder to reach:</p>
+  \[ \frac{d\alpha}{dt} = r_0\, e^{-k\alpha}, \]
+  <p>with \(r_0\) the initial rate and \(k\) a retardation constant. Separating variables, \(e^{k\alpha}\,d\alpha = r_0\,dt\), and integrating from \(\alpha = 0\) at \(t = 0\):</p>
+  \[ \frac{e^{k\alpha} - 1}{k} = r_0 t \quad\Longrightarrow\quad \alpha(t) = \frac{1}{k}\ln\!\left(1 + k r_0 t\right) \approx \frac{1}{k}\ln(k r_0) + \frac{1}{k}\ln t \quad (k r_0 t \gg 1). \]
+  <p>So after the first hours \(\alpha\) grows linearly in \(\ln t\), and if strength is roughly linear in \(\alpha\) over the range of interest, so is strength: \(f(t) \approx a + b\ln t\). It cannot hold forever (\(\alpha \le 1\)), and it ignores temperature, which changes \(r_0\).</p>
+  <p>This mattered in the project's sealed test, where models trained on results up to 7 days and selected on 14 and 28 days were scored on 56 to 365 days: a ridge regression with age entered as \(\ln(\text{age})\) reached RMSE 9.07 MPa and beat the pre-registered evolved network (11.50 MPa) by an interval excluding zero (LES-006, DEC-008). A model with the logarithmic shape built in extrapolates in age better than one that must infer it (Chapter 17).</p>
+  <h4>Code curves: CEB-FIP and fib</h4>
+  <p>Design codes encode the same shape. The CEB-FIP Model Code 1990 and the fib Model Code 2010 express the mean strength at age \(t\) days (cured at 20 °C) relative to 28 days as</p>
+  \[ f_{cm}(t) = \beta_{cc}(t)\, f_{cm,28}, \qquad \beta_{cc}(t) = \exp\!\left\{ s\left[1 - \left(\frac{28}{t}\right)^{1/2}\right] \right\}, \]
+  <p>where \(s\) depends on the cement: about 0.20 for rapid-hardening high-strength cements, 0.25 for normal and rapid-hardening cements, 0.38 for slow-hardening cements <span class="unv">[unverified]</span>. At \(t = 28\), \(\beta_{cc} = 1\); as \(t \to \infty\), \(\beta_{cc} \to e^{s}\), so a normal cement (\(s = 0.25\)) is predicted to gain at most \(e^{0.25} - 1 = 28\) percent beyond 28 days.</p>
+  <p>The project's neural network can be given this curve as an input. When the "textbook laws" switch is on, <code>src/lib/nn.js</code> computes, among other things, two hardening factors:</p>
+  <pre><code class="lang-js">    // 'physics' adds the textbook strength laws as ready-made inputs: Abrams/Bolomey on an "equivalent cement"
+    // (slag and fly ash counted through efficiency factors k), Feret's paste volume ratio, and a code-style age curve.
+    const w = row[iW], t = row[iAge], ceq = row[iC] + opts.kSlag * row[iS] + opts.kFly * row[iF]
+    const vBinder = row[iC] / 3.15 + row[iS] / 2.9 + row[iF] / 2.3 // litres of binder solids per cubic metre
+    const fast = Math.exp(0.25 * (1 - Math.sqrt(28 / t))), slow = Math.exp(0.5 * (1 - Math.sqrt(28 / t))) // fib/CEB-FIP hardening curves
+    const laws = {
+      abrams: w / ceq, bolomey: ceq / w, feret: (vBinder / (vBinder + w)) ** 2, paste: (vBinder + w) / 1000, ageCurve: fast,
+      bolomeyAge: (ceq / w) * fast, cementAge: (row[iC] / w) * fast, slagAge: (row[iS] / w) * slow, flyAge: (row[iF] / w) * slow,
+    }</code></pre>
+  <p class="codesrc">src/lib/nn.js, lines 123-131</p>
+  <p><code>ceq</code> is an "equivalent cement" in which slag and fly ash count at efficiency factors \(k\) (0.9 and 0.4 by default, which the README calls "our assumption"); <code>vBinder</code> converts binder masses to litres with densities 3.15, 2.9 and 2.3 (not quite the 2.88 and 2.2 of <code>factors.json</code>); <code>fast</code> is \(\beta_{cc}\) with \(s = 0.25\), and <code>slow</code> uses \(s = 0.5\), the code's own choice for slag and fly ash. The design behind the switch (<code>PANEL_DESIGN</code>) uses only <code>abrams</code>, <code>bolomey</code>, <code>feret</code> and <code>bolomeyAge</code> (Chapter 8).</p>
+  <figure class="fig"><svg viewBox="0 0 640 380" role="img" aria-label="Compressive strength against age on a logarithmic axis for two hardening curves with 28-day strength 40 MPa">
+    <line x1="70" y1="320" x2="610" y2="320" stroke="currentColor"/>
+    <line x1="70" y1="40" x2="70" y2="320" stroke="currentColor"/>
+    <g class="mut" stroke="currentColor" fill="none" stroke-dasharray="2 4">
+      <line x1="70" y1="273.3" x2="610" y2="273.3"/><line x1="70" y1="226.7" x2="610" y2="226.7"/><line x1="70" y1="180" x2="610" y2="180"/><line x1="70" y1="133.3" x2="610" y2="133.3"/><line x1="70" y1="86.7" x2="610" y2="86.7"/>
+      <line x1="375" y1="40" x2="375" y2="320"/>
+    </g>
+    <g font-size="13" fill="currentColor" text-anchor="middle">
+      <text x="70" y="338">1</text><text x="170.6" y="338">3</text><text x="248.1" y="338">7</text><text x="311.5" y="338">14</text><text x="375" y="338">28</text><text x="438.4" y="338">56</text><text x="481.9" y="338">90</text><text x="545.3" y="338">180</text><text x="610" y="338">365</text>
+      <text x="340" y="366">Age, days (logarithmic scale)</text>
+    </g>
+    <g font-size="13" fill="currentColor" text-anchor="end">
+      <text x="62" y="324">0</text><text x="62" y="277">10</text><text x="62" y="231">20</text><text x="62" y="184">30</text><text x="62" y="137">40</text><text x="62" y="91">50</text><text x="62" y="44">60</text>
+    </g>
+    <text x="20" y="180" font-size="13" fill="currentColor" transform="rotate(-90 20 180)" text-anchor="middle">Strength, MPa</text>
+    <path class="acc" fill="none" stroke="currentColor" stroke-width="2.5" d="M70.0,256.2 L88.0,247.7 L106.0,239.1 L124.0,230.5 L142.0,221.8 L160.0,213.3 L178.0,204.9 L196.0,196.7 L214.0,188.8 L232.0,181.2 L250.0,173.9 L268.0,166.9 L286.0,160.4 L304.0,154.2 L322.0,148.4 L340.0,142.9 L358.0,137.8 L376.0,133.1 L394.0,128.7 L412.0,124.6 L430.0,120.8 L448.0,117.3 L466.0,114.1 L484.0,111.2 L502.0,108.5 L520.0,106.0 L538.0,103.7 L556.0,101.6 L574.0,99.7 L592.0,97.9 L610.0,96.4"/>
+    <path fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="7 4" d="M70.0,298.2 L88.0,292.0 L106.0,285.0 L124.0,277.1 L142.0,268.4 L160.0,259.0 L178.0,249.0 L196.0,238.5 L214.0,227.7 L232.0,216.7 L250.0,205.6 L268.0,194.5 L286.0,183.5 L304.0,172.7 L322.0,162.2 L340.0,152.0 L358.0,142.2 L376.0,132.8 L394.0,123.9 L412.0,115.4 L430.0,107.5 L448.0,100.0 L466.0,92.9 L484.0,86.4 L502.0,80.3 L520.0,74.6 L538.0,69.3 L556.0,64.5 L574.0,60.0 L592.0,55.8 L610.0,52.0"/>
+    <g font-size="13" fill="currentColor">
+      <text x="420" y="135" class="acc">s = 0.25 (nn.js "fast")</text>
+      <text x="440" y="72">s = 0.5 (nn.js "slow")</text>
+      <text x="90" y="62" class="mut">Illustrative: 28-day strength set to 40 MPa</text>
+    </g>
+  </svg><figcaption>Strength against age from the CEB-FIP hardening function \(f(t) = f_{28}\exp\{s[1-(28/t)^{1/2}]\}\), with the two values of \(s\) that <code>src/lib/nn.js</code> uses. The 28-day strength of 40 MPa is illustrative, not a project number. The solid curve gives 13.7, 23.9, 31.2, 40, 44.7 and 47.9 MPa at 1, 3, 7, 28, 90 and 365 days; the dashed one 4.7, 14.3, 24.3, 40, 49.9 and 57.4 MPa. The dashed curve is the shape expected of slag- and fly-ash-rich mixes: weaker early, stronger late.</figcaption></figure>
+  <h4>Maturity: age is a proxy for temperature-weighted time</h4>
+  <p>Hydration is thermally activated, so a day at 10 °C does less than a day at 20 °C. The Arrhenius <em>equivalent age</em> (Freiesleben Hansen and Pedersen) replaces age by a temperature-weighted time:</p>
+  \[ t_e = \sum \exp\!\left[-\frac{E_a}{R}\left(\frac{1}{T} - \frac{1}{T_r}\right)\right]\Delta t, \]
+  <p>with \(T\) in kelvin, \(T_r = 293.15\) K, \(R = 8.314\) J/(mol K) and an apparent activation energy \(E_a\) of roughly 33 to 45 kJ/mol for Portland cement <span class="unv">[unverified]</span>. The older Nurse-Saul <em>maturity</em> function sums \((T - T_0)\,\Delta t\) instead.</p>
+  <div class="example"><p class="exh">Worked example: 28 days in a cold store</p>
+    <p>With \(E_a = 40\) kJ/mol, curing at 10 °C (283.15 K) instead of 20 °C gives a rate factor \(\exp[-(40{,}000/8.314)(1/283.15 - 1/293.15)] = \exp[-4811 \times 1.205\times10^{-4}] = \exp(-0.580) = 0.56\). Twenty-eight days at 10 °C are worth about \(28 \times 0.56 = 15.7\) equivalent days at 20 °C: on the solid curve of the figure, about 37 MPa instead of 40.</p>
+  </div>
+  <p>The UCI dataset records age but not curing temperature or humidity; <code>src/lib/evidence.js</code> lists "curing temperature and humidity" first among the conditions "not in the model's data." So every age in the dataset is an imperfect stand-in for equivalent age, and part of the model's error is curing history it cannot see. The data-source survey notes five BOxCrete rows cured at 10 °C that were kept out for exactly this reason: they "need a temperature input first" (<code>research/data_sources.md</code>).</p>
+
+  <h3 id="ch-02-7">2.7 Water/cement ratio sets most of the strength: Abrams' law</h3>
+  <p>In 1918 Duff Abrams, testing thousands of specimens at the Lewis Institute in Chicago, stated that for given materials and conditions the strength of concrete depends mainly on the ratio of water to cement, and proposed</p>
+  \[ f_c = \frac{A}{B^{\,w/c}}, \]
+  <p>where \(w/c\) is the water-to-cement ratio, and \(A\) (a strength, in MPa) and \(B\) (a dimensionless number greater than 1) are constants for given cement, aggregates, age and curing. Abrams' own 28-day constants are often quoted as \(A \approx 14{,}000\) psi (96.5 MPa) and \(B \approx 7\) <span class="unv">[unverified]</span>. In logarithms:</p>
+  \[ \ln f_c = \ln A - (w/c)\ln B . \]
+  <p>Strength falls exponentially with the water/cement ratio: each increase of \(\Delta\) in \(w/c\) divides strength by \(B^{\Delta}\), whatever the starting point. A plot of \(\ln f_c\) against \(w/c\) is a straight line with slope \(-\ln B\).</p>
+  <div class="example"><p class="exh">Worked example: what does 0.05 more water/cement cost?</p>
+    <p>With the illustrative constants of the figure below, \(A = 150\) MPa and \(B = 12\): at \(w/c = 0.40\), \(f_c = 150/12^{0.40} = 150/2.70 = 55.5\) MPa; at 0.45, \(f_c = 150/12^{0.45} = 150/3.06 = 49.0\) MPa. The ratio is \(12^{-0.05} = e^{-0.05\ln 12} = e^{-0.124} = 0.883\): an 11.7 percent loss, at any starting strength. This is why exposure classes cap \(w/c\) in steps of 0.05 (Chapter 3), and why the model-understanding probe of the site's trees (section 2.15) raises water/binder by exactly 0.05.</p>
+  </div>
+  <figure class="fig"><svg viewBox="0 0 640 380" role="img" aria-label="Compressive strength against water to cement ratio from Abrams law with illustrative constants, with the dataset's range of water to binder ratios shaded">
+    <rect class="soft" x="121.7" y="40" width="395.7" height="280"/>
+    <line x1="70" y1="320" x2="610" y2="320" stroke="currentColor"/>
+    <line x1="70" y1="40" x2="70" y2="320" stroke="currentColor"/>
+    <g class="mut" stroke="currentColor" fill="none" stroke-dasharray="2 4">
+      <line x1="70" y1="250" x2="610" y2="250"/><line x1="70" y1="180" x2="610" y2="180"/><line x1="70" y1="110" x2="610" y2="110"/>
+    </g>
+    <g font-size="13" fill="currentColor" text-anchor="middle">
+      <text x="70" y="338">0.2</text><text x="147.1" y="338">0.3</text><text x="224.3" y="338">0.4</text><text x="301.4" y="338">0.5</text><text x="378.6" y="338">0.6</text><text x="455.7" y="338">0.7</text><text x="532.9" y="338">0.8</text><text x="610" y="338">0.9</text>
+      <text x="340" y="366">Water / cement (or water / binder) ratio by mass</text>
+    </g>
+    <g font-size="13" fill="currentColor" text-anchor="end">
+      <text x="62" y="324">0</text><text x="62" y="254">20</text><text x="62" y="184">40</text><text x="62" y="114">60</text><text x="62" y="44">80</text>
+    </g>
+    <text x="20" y="180" font-size="13" fill="currentColor" transform="rotate(-90 20 180)" text-anchor="middle">Strength, MPa</text>
+    <path class="acc" fill="none" stroke="currentColor" stroke-width="2.5" d="M108.6,37.9 L127.9,54.9 L147.1,70.9 L166.4,85.9 L185.7,100.0 L205.0,113.2 L224.3,125.7 L243.6,137.4 L262.9,148.4 L282.1,158.7 L301.4,168.4 L320.7,177.6 L340.0,186.2 L359.3,194.2 L378.6,201.8 L397.9,208.9 L417.1,215.6 L436.4,221.9 L455.7,227.8 L475.0,233.4 L494.3,238.6 L513.6,243.5 L532.9,248.1 L552.1,252.4 L571.4,256.5"/>
+    <g fill="currentColor"><circle cx="224.3" cy="125.7" r="4"/><circle cx="301.4" cy="168.4" r="4"/><circle cx="378.6" cy="201.8" r="4"/></g>
+    <g font-size="13" fill="currentColor">
+      <text x="232" y="120">0.40: 55.5 MPa</text><text x="309" y="163">0.50: 43.3 MPa</text><text x="386" y="196">0.60: 33.8 MPa</text>
+      <text x="300" y="60" class="mut">Shaded: water/binder range in the dataset, 0.267 to 0.780</text>
+      <text x="300" y="80" class="mut">Illustrative constants: A = 150 MPa, B = 12</text>
+    </g>
+  </svg><figcaption>Abrams' law \(f_c = A/B^{w/c}\) with illustrative constants \(A = 150\) MPa and \(B = 12\), chosen only to give modern-looking 28-day strengths; they are not fitted to the project's data. The shaded band is the range of water/binder ratios the labs covered, from <code>public/model/space.json</code> (<code>limits.water_binder_ratio</code>). Strength falls from 71 MPa at 0.30 to 38 MPa at 0.55, by almost half.</figcaption></figure>
+  <h4>From water/cement to water/binder, and the other classical laws</h4>
+  <p>When slag or fly ash replace part of the cement, the natural generalisation is the water/<em>binder</em> ratio \(w/b = w/(c + s + f)\), the dataset's ninth input. Because a kilogram of fly ash contributes less strength than a kilogram of cement, especially early, engineers also use an <em>efficiency factor</em> \(k\): \(c_{eq} = c + k_s s + k_f f\). EN 206 allows \(k = 0.4\) for fly ash in its prescriptive rules <span class="unv">[unverified]</span>; the project's network assumes 0.9 for slag and 0.4 for fly ash. The right \(k\) depends on age (section 2.10).</p>
+  <p>Two other classical laws appear in the code. <em>Bolomey's</em> \(f_c = K(c/w - 0.5)\) is linear in the inverse ratio; <em>Feret's</em> \(f_c = K\,[V_c/(V_c + V_w + V_a)]^2\) uses volumes and air. In <code>nn.js</code>, <code>bolomey</code> is \(c_{eq}/w\) and <code>feret</code> drops the air term, which the data lack. Giving these laws to the network helped on 11 of 16 splits (−0.13 MPa, 95 percent interval −0.28 to +0.01) and halved its below-zero predictions, but against the trees it stayed a tie (README; <code>research/physics_inputs.json</code>).</p>
+
+  <h3 id="ch-02-8">2.8 Powers' gel-space ratio explains Abrams' law from the volumes in the paste</h3>
+  <p>Abrams' law is empirical. In the 1940s and 1950s T. C. Powers and T. L. Brownyard built a volumetric model of cement paste that explains it. Their central idea: strength depends on how completely the hydration product fills the space available to it.</p>
+  <h4>The volumes</h4>
+  <p>Work per gram of cement: unhydrated cement occupies about 0.319 cm<sup>3</sup>, mixing water \(w/c\) cm<sup>3</sup>. Powers measured that fully hydrated cement binds about 0.23 g of water chemically per gram ("non-evaporable" water) and that this water occupies only about three quarters of its free volume once combined (the chemical shrinkage) <span class="unv">[unverified: Powers' typical values]</span>. The solid product per gram of cement is therefore about \(0.319 + 0.75 \times 0.23 = 0.49\) cm<sup>3</sup>. The product (the "gel") also contains its own small pores, about 28 percent of its volume, so the gel volume per gram of hydrated cement is</p>
+  \[ V_{gel} = \frac{0.49}{1 - 0.28} \approx 0.68\ \text{cm}^3\ \text{per gram of cement hydrated}. \]
+  <p>At degree of hydration \(\alpha\), the gel occupies \(0.68\,\alpha\). The <em>space available</em> to it is the volume of the cement that has hydrated plus the original water space: \(0.319\,\alpha + w/c\) (neglecting air and bleeding). Powers defined the <em>gel-space ratio</em></p>
+  \[ X = \frac{\text{volume of gel}}{\text{space available to gel}} = \frac{0.68\,\alpha}{0.319\,\alpha + w/c}, \]
+  <p>and found that the compressive strength of his mortars followed a power law</p>
+  \[ f_c = f_0\, X^{\,n}, \]
+  <p>with \(f_0\) the intrinsic strength of the gel (he reported about 234 MPa for his mortar cubes) and \(n\) about 3 <span class="unv">[unverified]</span>.</p>
+  <h4>What the model explains</h4>
+  <p>Both of the dataset's dominant effects fall out of one formula. At fixed age, a lower \(w/c\) shrinks the denominator: less space to fill, so the same gel fills it better. At fixed \(w/c\), a higher \(\alpha\) (an older paste) increases the numerator faster than the denominator. Abrams' exponential law is a local approximation: differentiating \(\ln f_c = \ln f_0 + n\ln(0.68\alpha) - n\ln(0.319\alpha + w/c)\) with respect to \(w/c\) gives</p>
+  \[ \frac{\partial \ln f_c}{\partial (w/c)} = -\frac{n}{0.319\,\alpha + w/c}, \]
+  <p>which is Abrams' \(-\ln B\) at that point. So \(B\) is not a universal constant: it depends on age (through \(\alpha\)) and on where in the \(w/c\) range one sits, one reason why constants fitted to one data set transfer poorly to another.</p>
+  <h4>Capillary porosity</h4>
+  <p>The same bookkeeping gives the volume of <em>capillary pores</em>, the water-filled space not yet reached by gel. Per gram of cement, the total paste volume is \(0.319 + w/c\); unhydrated cement occupies \(0.319(1-\alpha)\) and gel \(0.68\alpha\). The rest is capillary space:</p>
+  \[ V_{cap} = 0.319 + \frac{w}{c} - 0.319(1-\alpha) - 0.68\alpha = \frac{w}{c} - 0.36\,\alpha, \qquad p_{cap} = \frac{w/c - 0.36\,\alpha}{0.319 + w/c}. \]
+  <p>Setting \(V_{cap} = 0\) at \(\alpha = 1\) gives \(w/c = 0.36\): below about 0.36 there is not enough space for all the cement to hydrate, so some stays unreacted forever, acting as a stiff filler. And because the gel pores must also be filled with water for hydration to continue, a sealed paste needs about \(0.23 + 0.19 \approx 0.42\) g of water per gram of cement to hydrate fully <span class="unv">[unverified: typical Powers values]</span>. The dataset's lowest water/binder ratio, 0.267, is well inside the "space-limited" regime, where superplasticizer is needed to make the mix workable at all (section 2.11).</p>
+  <div class="example"><p class="exh">Worked example: two pastes at 28 days</p>
+    <p>Take \(\alpha = 0.7\), a plausible 28-day value <span class="unv">[unverified]</span>, and Powers' constants \(f_0 = 234\) MPa, \(n = 3\).</p>
+    <p>\(w/c = 0.50\): \(X = 0.476/(0.223 + 0.50) = 0.658\); \(f_c = 234 \times 0.658^3 = 66.7\) MPa; \(p_{cap} = (0.50 - 0.252)/(0.819) = 0.30\).</p>
+    <p>\(w/c = 0.40\): \(X = 0.476/(0.223 + 0.40) = 0.764\); \(f_c = 234 \times 0.764^3 = 104\) MPa; \(p_{cap} = (0.40 - 0.252)/0.719 = 0.21\).</p>
+    <p>Lowering the ratio by 0.1 cuts capillary porosity by about a third and raises paste strength by about half. Concrete, with its weaker interfacial zones, reaches lower strengths; the direction and the mechanism are what carry over.</p>
+  </div>
+  <figure class="fig"><svg viewBox="0 0 640 380" role="img" aria-label="Powers' model: compressive strength against degree of hydration for three water to cement ratios">
+    <line x1="70" y1="320" x2="610" y2="320" stroke="currentColor"/>
+    <line x1="70" y1="40" x2="70" y2="320" stroke="currentColor"/>
+    <g class="mut" stroke="currentColor" fill="none" stroke-dasharray="2 4">
+      <line x1="70" y1="264" x2="610" y2="264"/><line x1="70" y1="208" x2="610" y2="208"/><line x1="70" y1="152" x2="610" y2="152"/><line x1="70" y1="96" x2="610" y2="96"/>
+    </g>
+    <g font-size="13" fill="currentColor" text-anchor="middle">
+      <text x="70" y="338">0</text><text x="178" y="338">0.2</text><text x="286" y="338">0.4</text><text x="394" y="338">0.6</text><text x="502" y="338">0.8</text><text x="610" y="338">1.0</text>
+      <text x="340" y="366">Degree of hydration α</text>
+    </g>
+    <g font-size="13" fill="currentColor" text-anchor="end">
+      <text x="62" y="324">0</text><text x="62" y="268">50</text><text x="62" y="212">100</text><text x="62" y="156">150</text><text x="62" y="100">200</text><text x="62" y="44">250</text>
+    </g>
+    <text x="20" y="180" font-size="13" fill="currentColor" transform="rotate(-90 20 180)" text-anchor="middle">Strength, MPa</text>
+    <path class="acc" fill="none" stroke="currentColor" stroke-width="2.5" d="M70.0,320.0 L96.2,319.8 L122.5,318.6 L148.8,315.9 L175.0,311.3 L201.2,304.9 L227.5,296.5 L253.8,286.3 L280.0,274.5 L306.2,261.2 L332.5,246.5 L358.8,230.7 L385.0,213.8 L411.2,196.1 L437.5,177.6 L463.8,158.4 L490.0,138.8 L516.2,118.7 L542.5,98.3 L568.8,77.6 L595.0,56.8"/>
+    <path fill="none" stroke="currentColor" stroke-width="2" d="M70.0,320.0 L97.0,319.9 L124.0,319.5 L151.0,318.3 L178.0,316.3 L205.0,313.4 L232.0,309.5 L259.0,304.6 L286.0,298.7 L313.0,291.8 L340.0,284.1 L367.0,275.5 L394.0,266.1 L421.0,256.1 L448.0,245.3 L475.0,233.9 L502.0,222.0 L529.0,209.6 L556.0,196.8 L583.0,183.6 L610.0,170.0"/>
+    <path fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="7 4" d="M70.0,320.0 L97.0,320.0 L124.0,319.7 L151.0,319.2 L178.0,318.2 L205.0,316.7 L232.0,314.6 L259.0,312.0 L286.0,308.8 L313.0,305.0 L340.0,300.6 L367.0,295.6 L394.0,290.1 L421.0,284.1 L448.0,277.6 L475.0,270.6 L502.0,263.1 L529.0,255.3 L556.0,247.0 L583.0,238.4 L610.0,229.4"/>
+    <g font-size="13" fill="currentColor">
+      <text x="470" y="64" class="acc">w/c 0.35</text><text x="540" y="164">w/c 0.50</text><text x="540" y="222">w/c 0.65</text>
+      <text x="90" y="62" class="mut">Powers: f = 234 X³, X = 0.68α / (0.319α + w/c)</text>
+      <text x="90" y="82" class="mut">The w/c 0.35 curve stops at α = 0.97: no space left</text>
+    </g>
+  </svg><figcaption>Powers' gel-space model with his reported mortar constants \(f_0 = 234\) MPa and \(n = 3\) (values from general knowledge, marked unverified in the text). At \(\alpha = 0.7\) the three pastes reach 134, 67 and 38 MPa. The curve for \(w/c = 0.35\) ends where the capillary space is used up (\(\alpha = 0.35/0.36\)). Mortar-cube strengths, higher than concrete reaches.</figcaption></figure>
+
+  <h3 id="ch-02-9">2.9 Pores weaken concrete and let water in, and their size depends on water and age</h3>
+  <p>A hardened paste is a porous solid, and the pores come in families that differ by orders of magnitude in size <span class="unv">[unverified: typical size ranges]</span>:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Pores</th><th>Typical size</th><th>Origin</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td>Gel pores</td><td>about 0.5 to 10 nm</td><td>Part of the C-S-H itself (28 percent of gel volume in Powers' model)</td><td>Hold water that drives shrinkage and creep; too small for flow</td></tr>
+      <tr><td>Capillary pores</td><td>about 10 nm to 10 µm</td><td>Mixing water not yet filled by hydration products (section 2.8)</td><td>Control strength and permeability</td></tr>
+      <tr><td>Entrained air</td><td>about 10 µm to 1 mm</td><td>Bubbles stabilised by an air-entraining admixture</td><td>Relieve freezing pressure (Chapter 3); lower strength</td></tr>
+      <tr><td>Entrapped air</td><td>about 1 mm and up</td><td>Air caught during mixing and placing</td><td>Weak spots; 1 to 3 percent of volume</td></tr>
+    </tbody>
+  </table></div>
+  <p>Two empirical laws relate strength to total porosity \(p\) in many brittle porous solids, cement paste included: Balshin's \(f = f_0 (1-p)^m\) and Ryshkewitch's \(f = f_0 e^{-kp}\), with material constants \(m\) and \(k\). Powers' \(X^n\) law is the same idea expressed through the gel-space ratio, since \(1 - X\) is the fraction of available space that is still capillary pore.</p>
+  <p>For durability, what matters is whether the capillary pores are <em>connected</em>. As hydration proceeds, gel blocks the channels until the remaining pores are isolated pockets joined only through gel pores, too fine for appreciable flow. Powers and colleagues estimated how long continuous moist curing takes to reach that point: a few days at \(w/c = 0.40\), about two weeks at 0.50, months at 0.60, and never above about 0.70 <span class="unv">[unverified]</span>. This is the physical basis of the water/cement caps in durability codes, which Chapter 3 turns into limits.</p>
+
+  <h3 id="ch-02-10">2.10 Slag and fly ash replace cement, cut CO<sub>2</sub>, and react more slowly</h3>
+  <p>A <em>supplementary cementitious material</em> (SCM) is a powder that is not Portland cement but takes part in the hardening reactions. The dataset records two, by mass per m<sup>3</sup>.</p>
+  <h4>Ground granulated blast-furnace slag: latent hydraulic</h4>
+  <p>In a blast furnace, limestone combines with the ore's silica and alumina into a molten calcium aluminosilicate that floats on the iron. Quenched rapidly in water, this slag solidifies as a glass; ground to cement fineness it is <em>ground granulated blast-furnace slag</em> (GGBS). Its composition, roughly 35 to 44 percent CaO, 31 to 36 percent SiO<sub>2</sub>, 12 to 16 percent Al<sub>2</sub>O<sub>3</sub> and some MgO (the ranges in <code>research/oxides_b.json</code>), sits between Portland cement and a pozzolan. Slag is <em>latent hydraulic</em>: it can form C-S-H with water by itself, but so slowly that in practice it needs an activator, the alkalis and portlandite released by the cement. In a blend, the cement hydrates first and raises the pH; the slag glass then dissolves and forms more C-S-H of lower calcium-to-silicon ratio.</p>
+  <h4>Fly ash: pozzolanic</h4>
+  <p>Coal burned in power stations leaves fine spherical particles of glass carried off with the flue gas and caught by filters: <em>fly ash</em>. Low-calcium ash from bituminous coal (ASTM C618 Class F) is mostly silica, alumina and iron oxide, for example the 48.04 percent SiO<sub>2</sub>, 27.62 percent Al<sub>2</sub>O<sub>3</sub> and 11.78 percent Fe<sub>2</sub>O<sub>3</sub> of the ash in <code>research/oxides_b.json</code>. High-calcium ash (Class C) has some cementing ability of its own. A Class F ash is a <em>pozzolan</em>: it does not react with water alone, but its glassy silica reacts with the portlandite produced by cement hydration:</p>
+  \[ \mathrm{CH + S + H \longrightarrow C\text{-}S\text{-}H} \]
+  <p>A balanced idealisation, in both notations:</p>
+  \[ \begin{aligned} 3\,\mathrm{CH} + 2\,\mathrm{S} &amp;\longrightarrow \mathrm{C_3S_2H_3} \\ 3\,\mathrm{Ca(OH)_2} + 2\,\mathrm{SiO_2} &amp;\longrightarrow \mathrm{Ca_3Si_2O_7\cdot 3H_2O} \end{aligned} \]
+  <p>(Ca 3, Si 2, O \(6 + 4 = 10\), H 6 on both sides.) The reaction converts a weak, soluble crystal (portlandite) into the strong binder (C-S-H), and its product fills capillary pores, so mature fly-ash concrete is often less permeable than plain concrete of the same strength. The stoichiometry says how much portlandite a pozzolan can use: per kilogram of reactive SiO<sub>2</sub>, \(3(74.09)/(2 \times 60.08) = 1.85\) kg of CH. A kilogram of alite supplies only 0.487 kg of CH (section 2.4), so a high fly-ash replacement can run out of portlandite, and only the glassy, not the crystalline, part of the ash reacts at all.</p>
+  <h4>Why SCMs cut CO<sub>2</sub>, and why they slow early strength</h4>
+  <p>Slag and fly ash are by-products of processes that run anyway and need no calcination: their factors in <code>factors.json</code> are 0.143 and 0.027 kg CO<sub>2</sub>e per kg, against 0.82 for cement. Replacing a kilogram of cement with slag saves about \(0.82 - 0.143 = 0.68\) kg CO<sub>2</sub>e, with fly ash about 0.79 kg. How the emissions of the steel mill and the power station are shared out (allocation) is a large uncertainty in these factors (Chapter 3).</p>
+  <p>The price is early strength. Dilution: at a fixed binder content there is less clinker, so less early C-S-H. Kinetics: slag and fly ash react only after the cement has produced alkalis and portlandite, their glasses dissolve slowly, and cold slows them more. Chemistry: the pozzolanic reaction takes weeks to months. Very fine SCM particles partly offset this by acting as nucleation sites for cement hydration (the "filler effect"). The net is the shape of the dashed curve in the strength-age figure of section 2.6: weaker at 3 and 7 days, equal or stronger at 90 and 365. An efficiency factor \(k\) that is constant in age can therefore only be right at one age; the project's network inputs use separate "slow" age curves for slag and fly ash for that reason (<code>slagAge</code>, <code>flyAge</code> in <code>nn.js</code>).</p>
+  <p>In the dataset the SCM shares are limited. <code>public/model/space.json</code> records the largest shares the labs tested: slag up to 61.2 percent of the binder, fly ash up to 55.1 percent, and slag plus fly ash up to 70.0 percent. The generator keeps every candidate inside these limits (<code>design.js</code>, lines 34-42), because a model has no evidence about blends beyond them.</p>
+
+  <h3 id="ch-02-11">2.11 Superplasticizers let a mix flow with less water</h3>
+  <p>A low water/binder ratio makes strong, impermeable concrete, but a paste at \(w/b = 0.30\) without help is a stiff crumble that cannot be placed. The reason is not lack of water but its distribution. Freshly mixed cement grains carry surface charges of both signs and attract one another into <em>flocs</em>, clusters that trap water in their interior where it does nothing for flow. A <em>water reducer</em> or <em>superplasticizer</em> is a polymer that adsorbs on the grains and keeps them apart:</p>
+  <ul>
+    <li><strong>Electrostatic repulsion.</strong> Sulfonated naphthalene-formaldehyde (SNF) and sulfonated melamine-formaldehyde (SMF) condensates, and the older lignosulfonates, are anionic polymers that adsorb and give every grain a negative surface charge; like charges repel.</li>
+    <li><strong>Steric hindrance.</strong> Polycarboxylate ethers (PCE), the dominant modern type, are comb polymers: an anionic backbone that adsorbs on the grain, and long uncharged polyethylene-oxide side chains that stick out into the solution. Two grains cannot approach closer than the side chains allow.</li>
+  </ul>
+  <p>Once the flocs are broken, the trapped water is released, and the same flow is reached with much less water: a normal water reducer by at least about 5 percent and a high-range one (a superplasticizer) by at least about 12 percent under the American standard ASTM C494, and in practice often by 20 to 30 percent <span class="unv">[unverified]</span>.</p>
+  <aside class="note"><p>The dataset's superplasticizer runs up to 32.2 kg per m<sup>3</sup> and 5.3 percent of the binder (<code>space.json</code>, <code>superplasticizer_per_binder_max</code> = 0.0529), high for dry polymer; this suggests, as an inference only, that the amounts are of liquid product (typically 20 to 40 percent solids <span class="unv">[unverified]</span>). The CO<sub>2</sub> factor of 2.98 kg per kg has the same dry-or-liquid ambiguity (Chapter 3).</p></aside>
+  <p>Superplasticizer creates a statistical trap. It does not strengthen the hardened concrete itself; it allows less water, which does. In designed mixes, much superplasticizer goes with low water and high strength, so a regression model can credit the admixture. That is harmless for prediction inside the data but misleading for design: more admixture at constant water makes a mix more fluid, not stronger. The project's generator changes superplasticizer per binder only within the tested range and keeps water set by the water/binder ratio (<code>design.js</code>, lines 44-46 and 51), and the model's input <code>water_binder_ratio</code> carries the physical cause explicitly.</p>
+
+  <h3 id="ch-02-12">2.12 Aggregates are most of the volume and set how much paste a mix needs</h3>
+  <p><em>Coarse aggregate</em> is gravel or crushed stone retained on a 4.75 mm sieve; <em>fine aggregate</em> is sand passing it. Aggregates are cheap, stiff, dimensionally stable and low in carbon (0.0459 and 0.0139 kg CO<sub>2</sub>e per kg in <code>factors.json</code>), so a good mix uses as much of them as possible. The amount is limited by geometry: the paste must fill the voids between the aggregate particles and coat each one, and the voids depend on the size distribution, the <em>grading</em>.</p>
+  <h4>Grading and packing</h4>
+  <p>A single size of sphere packs with about 36 to 40 percent voids. A well-graded mixture, in which smaller particles fill the gaps between larger ones, packs much more densely. A classic ideal is the Fuller-Thompson curve, which gives the percentage by mass passing a sieve of opening \(d\) for a maximum size \(D\):</p>
+  \[ P(d) = 100\left(\frac{d}{D}\right)^{q}, \qquad q \approx 0.45\ \text{to}\ 0.5 . \]
+  <p>For \(D = 25\) mm and \(q = 0.5\), half the mass passes a 6.25 mm sieve and 10 percent passes 0.25 mm. The <em>fineness modulus</em> (FM) summarises a sand's grading as the sum of the cumulative percentages retained on the standard sieves 4.75, 2.36, 1.18, 0.600, 0.300 and 0.150 mm, divided by 100.</p>
+  <div class="example"><p class="exh">Worked example: fineness modulus of an illustrative sand</p>
+    <p>Suppose the cumulative percentages retained are 3, 16, 34, 58, 84 and 97 on the six sieves (illustrative numbers). Then FM \(= (3 + 16 + 34 + 58 + 84 + 97)/100 = 2.92\). A coarser sand has a larger FM. Sands for concrete usually lie between about 2.3 and 3.1 <span class="unv">[unverified]</span>; the mix-design example in section 2.14 assumes 2.80.</p>
+  </div>
+  <p>The larger the maximum size and the better the grading, the less paste is needed, and since water demand is mainly the paste's, the less water is needed for a given workability. Mix designs assume <em>saturated surface-dry</em> (SSD) aggregates and correct the batch water for stockpile moisture; a wet sand silently adds water and lowers strength.</p>
+  <h4>What the dataset's aggregate columns can and cannot say</h4>
+  <p>Aggregate occupies roughly two thirds of each dataset mix (section 2.1). Because the absolute volumes must sum to about 1 m<sup>3</sup>, the aggregate amounts are largely determined by the paste amounts: more paste means less aggregate. That is why the generator rescales both aggregates whenever it changes the paste (section 2.14). What the dataset does not record is the aggregate's type, maximum size, grading, shape and moisture state; <code>src/lib/evidence.js</code> lists "aggregate type, size and grading" among the things "not in the model's data." Two mixes with identical kilograms can differ in strength for these reasons, which is part of the scatter the model cannot explain.</p>
+
+  <h3 id="ch-02-13">2.13 Strength is measured by crushing cylinders or cubes, and batches scatter</h3>
+  <h4>The test, at a high level</h4>
+  <p>In North America compressive strength is measured on cylinders under ASTM C39. Specimens are 150 mm in diameter by 300 mm tall, or 100 by 200 mm, cast in moulds, cured moist at about 23 °C until testing, given flat, parallel ends by capping or unbonded pads, and loaded axially at a stress rate of about 0.25 MPa per second until they fail <span class="unv">[unverified: rate and curing details]</span>. The strength is the maximum load divided by the cross-sectional area. Most European and many other codes use 150 mm cubes; a cube of the same concrete crushes at a higher stress than a cylinder, because the platens restrain a squat specimen more, and the European strength classes name both: a C30/37 concrete has a characteristic cylinder strength of 30 MPa and cube strength of 37 MPa.</p>
+  <div class="example"><p class="exh">Worked example: from load to strength</p>
+    <p>A 150 mm cylinder has area \(\pi(150)^2/4 = 17{,}671\) mm<sup>2</sup>. If it fails at 600 kN, its strength is \(600{,}000\ \text{N}/17{,}671\ \text{mm}^2 = 33.95\) MPa.</p>
+  </div>
+  <p>The UCI dataset does not say which specimen each source used ("specimen shape and size" is among the things not in the data, <code>src/lib/evidence.js</code>). The dataset's 1,030 results (1,005 after the 25 exact repeats are dropped, README) were collected from several studies, so some shape-to-shape and lab-to-lab differences are folded into the labels.</p>
+  <h4>Scatter between specimens and batches</h4>
+  <p>Specimens from one batch typically agree within a few percent; batches of the same nominal mix scatter more, through weighing, aggregate moisture, mixing, temperature and testing. The American guide ACI 214R grades the overall standard deviation of a well-run project from about 2.8 MPa ("excellent") to above 4.8 MPa ("poor") <span class="unv">[unverified]</span>. The project's data survey quotes about 5 percent coefficient of variation for cylinder strength, from unofficial copies of ASTM C39, and labels it "not checked" (<code>research/data_sources.md</code>).</p>
+  <p>This puts the model's error in context. On held-out mixes the trees' root mean squared error is 4.37 MPa (<code>public/model/metrics.json</code>). That is the order of the batch-to-batch scatter of one well-run project, and the dataset pools many. Even a perfect model of mean strength would not reach zero error against single results; how much of the 4.37 MPa is test scatter is open, since estimating it needs the repeated mixes, which sit in files this book does not open.</p>
+  <h4>Required average strength: why designers aim above the specified strength</h4>
+  <p>Because strength scatters, a mix must be proportioned for an average strength above the <em>specified</em> strength \(f'_c\). ACI 318 (through ACI 301) sets the required average strength \(f'_{cr}\), when a standard deviation \(s\) from past tests is known and \(f'_c \le 35\) MPa, as the larger of</p>
+  \[ f'_{cr} = f'_c + 1.34\,s \qquad\text{and}\qquad f'_{cr} = f'_c + 2.33\,s - 3.5\ \text{MPa} \]
+  <p><span class="unv">[unverified: exact form and the no-data margins below]</span>. Both come from a 1 percent risk under a normal distribution, with \(z_{0.99} = 2.326\). The first: the average of three consecutive tests has standard deviation \(s/\sqrt 3\), and it should fall below \(f'_c\) only 1 percent of the time, so \(f'_{cr} - 2.326\,s/\sqrt3 = f'_c\), and \(2.326/\sqrt3 = 1.343\). The second: a single test should fall more than 3.5 MPa (500 psi) below \(f'_c\) only 1 percent of the time, so \(f'_{cr} - 2.326\,s = f'_c - 3.5\). With no history, the margins are fixed: \(f'_c + 7.0\) below 21 MPa, \(f'_c + 8.3\) from 21 to 35 MPa, and \(1.10 f'_c + 5.0\) above.</p>
+  <p>Compare the page's cautious estimate. It is a 10th-percentile model, so it accepts a 10 percent risk per result rather than 1 percent. If errors were normal with standard deviation \(\sigma\), the 10th percentile would lie \(1.2816\,\sigma\) below the mean; with \(\sigma = 4.37\) MPa that is 5.6 MPa, close to the 5.46 MPa average gap between the expected and cautious estimates recorded in <code>metrics.json</code>. The page's target is "a lab will probably measure at least this," which suits choosing trial batches; it is not code acceptance, and the page does not claim it.</p>
+
+  <h3 id="ch-02-14">2.14 The ACI 211 absolute-volume method designs a mix that fills exactly one cubic metre</h3>
+  <p>The standard American method for proportioning normal concrete is ACI 211.1, the <em>absolute-volume method</em>. Water comes from workability and aggregate size, the water/cement ratio from strength (Abrams' law in table form) and durability, cement follows, coarse aggregate comes from the sand's fineness, and sand fills whatever volume is left. The table values are from general knowledge of ACI 211.1 and marked accordingly; the arithmetic is exact.</p>
+  <div class="example"><p class="exh">Worked example: a 30 MPa, non-air-entrained mix for a building element</p>
+    <p><strong>Step 1, required average strength.</strong> Specified \(f'_c = 30\) MPa, no test history: \(f'_{cr} = 30 + 8.3 = 38.3\) MPa (section 2.13) <span class="unv">[unverified]</span>.</p>
+    <p><strong>Step 2, workability and aggregate size.</strong> Slump 75 to 100 mm; maximum aggregate size 25 mm; no freezing exposure, so no entrained air.</p>
+    <p><strong>Step 3, water and air.</strong> ACI 211.1's table for non-air-entrained concrete gives about 193 kg of water per m<sup>3</sup> and 1.5 percent entrapped air for these choices <span class="unv">[unverified]</span>.</p>
+    <p><strong>Step 4, water/cement ratio.</strong> The strength table gives \(w/c = 0.47\) at 35 MPa and 0.42 at 40 MPa for non-air-entrained concrete <span class="unv">[unverified]</span>. Interpolating to 38.3 MPa: \(w/c = 0.47 - (3.3/5)(0.05) = 0.437\); round to 0.44.</p>
+    <p><strong>Step 5, cement.</strong> \(c = 193/0.44 = 438.6\) kg/m<sup>3</sup>.</p>
+    <p><strong>Step 6, coarse aggregate.</strong> For 25 mm maximum size and sand of fineness modulus 2.80, the table gives 0.67 m<sup>3</sup> of dry-rodded coarse aggregate per m<sup>3</sup> of concrete <span class="unv">[unverified]</span>. With a dry-rodded bulk density of 1,600 kg/m<sup>3</sup> (illustrative): \(0.67 \times 1600 = 1{,}072\) kg.</p>
+    <p><strong>Step 7, absolute volumes,</strong> using the densities of <code>factors.json</code> for cement (3,150) and aggregates (2,680 and 2,650 kg/m<sup>3</sup>):</p>
+    <div class="tw"><table>
+      <thead><tr><th>Ingredient</th><th class="n">Mass, kg</th><th class="n">Density, kg/m<sup>3</sup></th><th class="n">Absolute volume, m<sup>3</sup></th></tr></thead>
+      <tbody>
+        <tr><td>Water</td><td class="n">193.0</td><td class="n">1000</td><td class="n">0.1930</td></tr>
+        <tr><td>Cement</td><td class="n">438.6</td><td class="n">3150</td><td class="n">0.1392</td></tr>
+        <tr><td>Coarse aggregate</td><td class="n">1072.0</td><td class="n">2680</td><td class="n">0.4000</td></tr>
+        <tr><td>Entrapped air</td><td class="n">0</td><td class="n">-</td><td class="n">0.0150</td></tr>
+        <tr><td>Subtotal</td><td class="n"></td><td class="n"></td><td class="n">0.7472</td></tr>
+        <tr><td>Fine aggregate (by difference)</td><td class="n">669.8</td><td class="n">2650</td><td class="n">0.2528</td></tr>
+        <tr><td><strong>Total</strong></td><td class="n"><strong>2373.4</strong></td><td class="n"></td><td class="n"><strong>1.0000</strong></td></tr>
+      </tbody>
+    </table></div>
+    <p>The sand's volume is \(1 - 0.7472 = 0.2528\) m<sup>3</sup>, so its mass is \(0.2528 \times 2650 = 669.8\) kg. The volumes now sum to exactly 1 m<sup>3</sup> and the fresh density is 2,373 kg/m<sup>3</sup>.</p>
+    <p><strong>Step 8, trial batch.</strong> Batch weights are corrected for stockpile moisture, a trial batch is checked for slump, air and density, and only then are cylinders cast and the strength learned, 28 days later.</p>
+    <p><strong>Check against the dataset.</strong> Every amount and the ratio 0.44 lie inside the ranges of <code>space.json</code>, and the density 2,373 kg/m<sup>3</sup> inside the 2,227 to 2,463.5 of the earliest-age training rows (section 2.1). Chapter 3 computes this mix's embodied CO<sub>2</sub>: about 418 kg per m<sup>3</sup>, 86 percent of it from the cement.</p>
+  </div>
+  <h4>The same bookkeeping inside the generator</h4>
+  <p>The project's generator applies the absolute-volume idea in reverse. It takes a tested mix, changes its paste, and rescales the two aggregates by one common factor so the new mix has the same absolute volume as its parent:</p>
+  <pre><code class="lang-js">  const slag = Math.round(binder * slagFrac)
+  const fly = Math.round(binder * flyFrac)
+  const cement = Math.round(binder) - slag - fly
+  const water = Math.round(wb * binder)
+  const sp = Math.round(spPerBinder * binder * 10) / 10
+  const paste = [cement, slag, fly, water, sp, 0, 0]
+  const aggregateVolume = absoluteVolume(parent, factors, spec.ingredients) - absoluteVolume(paste, factors, spec.ingredients)
+  const k = aggregateVolume / absoluteVolume([0, 0, 0, 0, 0, ca0, fa0], factors, spec.ingredients)
+  const mix = [cement, slag, fly, water, sp, Math.round(ca0 * k), Math.round(fa0 * k)]</code></pre>
+  <p class="codesrc">src/lib/design.js, lines 48-56</p>
+  <p>The first five lines build the new paste from the perturbed binder amount, shares, water/binder ratio and dose. <code>aggregateVolume</code> is the parent's total absolute volume minus the new paste's: the room left for aggregate. <code>k</code> is that room divided by the parent's aggregate volume, and both aggregates are multiplied by <code>k</code>, so the coarse-to-fine ratio of the parent is kept. Compared with ACI 211, two things are missing because the data do not record them: an air term (the parent's unrecorded air is carried along implicitly, since only volume differences are used) and any workability check ("Nothing here models workability, setting time, durability, shrinkage or cost", README).</p>
+
+  <h3 id="ch-02-15">2.15 The dataset's nine inputs map onto the science, and the sweep test checks two of the laws</h3>
+  <p>The tree models take nine inputs per lab result: the seven amounts, the age, and one derived feature, the water/binder ratio. The browser computes them in exactly the order Python used:</p>
+  <pre><code class="lang-js">export function featurize(mix, age, spec) {
+  const v = { age }
+  spec.ingredients.forEach((name, i) =&gt; (v[name] = mix[i]))
+  v.water_binder_ratio = v.water / (v.cement + v.slag + v.flyash)
+  return spec.features.map((name) =&gt; v[name])
+}</code></pre>
+  <p class="codesrc">src/lib/featurize.js, lines 4-9</p>
+  <p>The order comes from the model's feature list (<code>spec.features</code>), and <code>npm run parity</code> checks that the browser reproduces Python's predictions within 0.01 MPa (README). The derived ratio is the only piece of physics hand-coded into the trees' inputs; everything else they must learn from the data. The table collects what this chapter has said about each input.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Input</th><th>Physical role</th><th>Expected effect on strength</th><th>What the data do not say</th></tr></thead>
+    <tbody>
+      <tr><td>Cement, kg/m<sup>3</sup></td><td>Hydraulic binder; source of C-S-H and portlandite</td><td>Up, mainly through the water/binder ratio</td><td>Cement type, strength class, fineness, phase composition</td></tr>
+      <tr><td>Blast-furnace slag, kg/m<sup>3</sup></td><td>Latent hydraulic binder</td><td>Down early, up late, at equal binder</td><td>Fineness, glass content, chemistry</td></tr>
+      <tr><td>Fly ash, kg/m<sup>3</sup></td><td>Pozzolan</td><td>Down early, up late</td><td>Class, fineness, carbon content</td></tr>
+      <tr><td>Water, kg/m<sup>3</sup></td><td>Reactant and space-filler</td><td>Down at fixed binder (Abrams, Powers)</td><td>Water absorbed by aggregate; actual free water</td></tr>
+      <tr><td>Superplasticizer, kg/m<sup>3</sup></td><td>Dispersant; enables low water</td><td>Indirect, through water; confounded with strength</td><td>Chemistry; liquid or solid basis</td></tr>
+      <tr><td>Coarse aggregate, kg/m<sup>3</sup></td><td>Skeleton; fixes paste demand</td><td>Small, through paste volume and ITZ</td><td>Type, size, grading, shape, moisture</td></tr>
+      <tr><td>Fine aggregate, kg/m<sup>3</sup></td><td>Fills skeleton voids</td><td>Small</td><td>Grading, fineness modulus</td></tr>
+      <tr><td>Age, days</td><td>Degree of hydration</td><td>Up, roughly with \(\ln t\), levelling off</td><td>Curing temperature and humidity</td></tr>
+      <tr><td>Water/binder</td><td>Derived: the Abrams and Powers variable</td><td>Down, roughly exponentially</td><td>Efficiency of each binder (a \(k\)-value)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Air content (which matters for freezing, Chapter 3) and the test specimen are missing for every row. The page also says what the model cannot take: "silica fume, fibres, recycled aggregate, air-entraining or other admixtures besides superplasticizer" (<code>CANNOT_TAKE</code> in <code>src/lib/otherSplits.js</code>, shown in <code>src/App.jsx</code>).</p>
+  <h4>The sweep test: does a model obey the two laws it should?</h4>
+  <p>A model can be accurate on average and wrong in direction. The neural-network panel (<code>src/components/NeuralNet.jsx</code>) therefore runs a <em>sweep test</em>: change one thing at a time and see which way the prediction moves.</p>
+  <p>Two helpers in <code>src/lib/sweep.js</code> build the sweeps (lines 4-19). <code>AGES</code> is the list 1, 3, 7, 14, 28, 56, 90, 180 and 365 days. <code>waterSteps</code> keeps the binder fixed and moves water in 21 steps between <code>Math.max(space.ranges.water[0], space.limits.water_binder_ratio[0] * binder)</code> and the matching upper bound, so every step is inside both the tested water amounts and the tested water/binder ratios; it returns <code>null</code> if that leaves less than 20 kg of room.</p>
+  <p>By sections 2.7 and 2.8, strength should fall along the water sweep. The age sweep evaluates the same mix at the nine ages of <code>AGES</code>; by section 2.6, strength should rise. The water sweep does not rescale the aggregates, so the swept mixes do not each fill exactly 1 m<sup>3</sup>; for a test of direction that is harmless.</p>
+  <p>The command-line version, <code>npm run sweep</code> (<code>scripts/sweep.mjs</code>), judges each mix by its endpoints: water is "right" if the prediction at the highest water is below that at the lowest, and age is "right" if the prediction at 365 days is above that at 1 day (lines 34-35: <code>if (w.last &lt; w.first) t.waterRight++</code> and <code>if (a.last &gt; a.first) t.ageRight++</code>). On 26 tested mixes the README reports: the network right on water for 23 and on age for 26, the trees right on both for all 26, and on 6 mixes a network strength below zero at one day. With the textbook laws as inputs: water 20, age 26.</p>
+  <p>An endpoint test is lenient. The model-understanding document probed the exported trees step by step (<code>docs/MODEL_UNDERSTANDING.md</code>, section 4, exploratory): raising water/binder by 0.05 at fixed binder, at 3, 7, 28 and 90 days, made the predicted strength <em>rise</em> in 12.3 percent of 724 pairs, by up to 6.73 MPa (median change −2.64 MPa); predicted strength fell with age somewhere in 8 of 181 mixes, by up to 1.13 MPa; and the cautious model sat above the expected model at 4.6 percent of sweep points (the page takes the minimum of the two). None of the trees' predictions was negative. The two results are consistent: trees are piecewise constant, so over a whole sweep they follow the trend, while a small step can cross a split learned from a few nearby rows and go the wrong way.</p>
+  <aside class="key"><p>Both models learned the direction of Abrams' law and of hydration from data alone, mostly. Neither "knows" them: the network can predict impossible negative strengths, and the trees can reverse the water effect over a small step. Chapter 19 lists these physics checks for every family, and Chapter 20 discusses building laws into models rather than hoping they are learned.</p></aside>
+
+  <div class="exercises"><h3 id="ch-02-ex">Exercises</h3><ol>
+    <li>Show that the reaction \(2\,\mathrm{C_2S} + 4\,\mathrm{H} \rightarrow \mathrm{C_3S_2H_3} + \mathrm{CH}\) is balanced in oxide units and compute how many kilograms of water 1 kg of C<sub>2</sub>S binds in this idealisation. <details><summary>Answer</summary><p>Left: C 4, S 2, H 4. Right: C \(3 + 1 = 4\), S 2, H \(3 + 1 = 4\). Water bound: \(4 \times 18.02/(2 \times 172.24) = 72.06/344.48 = 0.209\) kg per kg of C<sub>2</sub>S.</p></details></li>
+    <li>From Powers' model, find the capillary porosity of a paste with \(w/c = 0.45\) at \(\alpha = 0.6\) and at \(\alpha = 0.9\). At which degree of hydration would it fall to zero? <details><summary>Answer</summary><p>\(p = (0.45 - 0.36\alpha)/(0.319 + 0.45)\): at \(\alpha = 0.6\), \((0.45 - 0.216)/0.769 = 0.304\); at \(\alpha = 0.9\), \((0.45 - 0.324)/0.769 = 0.164\). It reaches zero at \(\alpha = 0.45/0.36 = 1.25\), which is impossible, so a paste at 0.45 always keeps some capillary porosity.</p></details></li>
+    <li>With Abrams' constants \(A = 150\) MPa and \(B = 12\), what water/binder ratio gives 35 MPa? How much does an error of ±0.02 in the ratio change the strength? <details><summary>Answer</summary><p>\(w/c = \ln(A/f)/\ln B = \ln(150/35)/\ln 12 = 1.455/2.485 = 0.586\). A change of 0.02 multiplies strength by \(12^{\mp 0.02} = e^{\mp 0.0497}\), about ±5 percent, or ±1.7 MPa. A weighing error of 4 kg of water in a mix with 340 kg of binder is already 0.012.</p></details></li>
+    <li>Derive the margin \(1.34\,s\) in the required average strength. Why does the 10th-percentile cautious estimate of the page correspond to a smaller margin? <details><summary>Answer</summary><p>The mean of three tests has standard deviation \(s/\sqrt3\); requiring a 1 percent chance that it falls below \(f'_c\) gives \(f'_{cr} = f'_c + 2.326\,s/\sqrt3 = f'_c + 1.343\,s\). The cautious estimate accepts a 10 percent chance for a single result: for normal errors \(1.28\sigma\) below the mean. A 1 percent single-test margin would be \(2.33\sigma\). The page is built for choosing trial batches, not for code acceptance.</p></details></li>
+    <li>The sweep script counts water as "right" when the last prediction is below the first. Construct a sequence of 21 predictions that passes this test while going the wrong way on 15 of its 20 steps. What stricter test does the model-understanding document use? <details><summary>Answer</summary><p>For example: a drop of 10 MPa in the first five steps, then fifteen small rises of 0.1 MPa each: the endpoints differ by −8.5 MPa, a pass, while 15 of 20 steps go up. The model-understanding probe compares each pair (water/binder raised by 0.05 at fixed binder) and counts the share of pairs in which strength rises: 12.3 percent of 724 pairs for the site's trees.</p></details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-02-src">Sources for this chapter</h3><ul>
+    <li>Repository files: <code>README.md</code> (sections "How sure is it, and did it learn the physics?", "Giving it the textbook laws", "How the models were trained", "Known failure modes"); <code>public/model/space.json</code>; <code>public/model/factors.json</code>; <code>public/model/metrics.json</code>; <code>src/lib/featurize.js</code>; <code>src/lib/sweep.js</code>; <code>scripts/sweep.mjs</code>; <code>src/lib/design.js</code>; <code>src/lib/nn.js</code>; <code>src/lib/evidence.js</code>; <code>src/lib/otherSplits.js</code>; <code>research/oxides_a.json</code>; <code>research/oxides_b.json</code>; <code>research/physics_inputs.json</code>; <code>research/data_sources.md</code>; <code>docs/MODEL_UNDERSTANDING.md</code> (section 4); <code>docs/DECISIONS.md</code> (DEC-006, DEC-008, LES-006); <code>docs/textbook/source/50_part5.html</code> (the first edition's concrete chapter).</li>
+    <li>Taylor, H. F. W. (1997). <em>Cement Chemistry</em>, 2nd edition. Thomas Telford. <a href="https://doi.org/10.1680/cc.25929">doi:10.1680/cc.25929</a>. (Clinker phases, Bogue calculation, hydration reactions.)</li>
+    <li>Powers, T. C. (1958). Structure and physical properties of hardened Portland cement paste. <em>Journal of the American Ceramic Society</em> 41(1), 1-6. <a href="https://doi.org/10.1111/j.1151-2916.1958.tb13494.x">doi:10.1111/j.1151-2916.1958.tb13494.x</a>. (Gel-space ratio, gel and capillary pores.)</li>
+    <li>Scrivener, K. L. and Nonat, A. (2011). Hydration of cementitious materials, present and future. <em>Cement and Concrete Research</em> 41(7), 651-665. <a href="https://doi.org/10.1016/j.cemconres.2011.03.026">doi:10.1016/j.cemconres.2011.03.026</a>.</li>
+    <li>Abrams, D. A. (1918). <em>Design of Concrete Mixtures</em>. Bulletin 1, Structural Materials Research Laboratory, Lewis Institute, Chicago. (Original statement of the water/cement law; constants quoted here from secondary knowledge, marked unverified.)</li>
+    <li>Flower, D. J. M. and Sanjayan, J. G. (2007). Green house gas emissions due to concrete manufacture. <em>International Journal of Life Cycle Assessment</em> 12, 282-288. <a href="https://doi.org/10.1007/s11367-007-0327-3">doi:10.1007/s11367-007-0327-3</a>.</li>
+    <li>Yeh, I-C. (1998). Modeling of strength of high-performance concrete using artificial neural networks. <em>Cement and Concrete Research</em> 28(12), 1797-1808. <a href="https://doi.org/10.1016/S0008-8846(98)00165-3">doi:10.1016/S0008-8846(98)00165-3</a>. (Origin of the UCI dataset.)</li>
+    <li>Standards and code documents referred to at a high level, not opened for this book: ASTM C39 (compressive strength of cylindrical specimens), ASTM C494 (chemical admixtures), ASTM C618 (fly ash and natural pozzolans), ACI 211.1 (proportioning normal concrete), ACI 214R (evaluation of strength results), ACI 318-19 and ACI 301 (required average strength), fib Model Code 2010 and CEB-FIP Model Code 1990 (strength development function). Values quoted from them are marked unverified in the text.</li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Paste</dt><dd>The mixture of cement, supplementary binders and water that coats the aggregates and hardens by hydration.</dd>
+    <dt>Clinker</dt><dd>The nodular product of the cement kiln, made of four main calcium silicate, aluminate and ferrite phases.</dd>
+    <dt>Calcination</dt><dd>The thermal decomposition of calcium carbonate into lime and carbon dioxide, the chemical source of most cement CO2.</dd>
+    <dt>Cement notation</dt><dd>The shorthand in which C, S, A, F, H and S-bar stand for CaO, SiO2, Al2O3, Fe2O3, H2O and SO3.</dd>
+    <dt>Alite (C3S)</dt><dd>Tricalcium silicate, the main clinker phase, which provides most of the strength up to 28 days.</dd>
+    <dt>Belite (C2S)</dt><dd>Dicalcium silicate, a slower-reacting clinker phase responsible for later strength gain.</dd>
+    <dt>Bogue calculation</dt><dd>A mass-balance estimate of clinker phase contents from an oxide analysis, assuming pure phases formed at equilibrium.</dd>
+    <dt>Hydration</dt><dd>The set of exothermic reactions between cement and water that produce the solid binder.</dd>
+    <dt>C-S-H</dt><dd>Calcium silicate hydrate, the poorly crystalline gel that is the main binding phase of hardened paste.</dd>
+    <dt>Portlandite (CH)</dt><dd>Crystalline calcium hydroxide produced by silicate hydration; it buffers the pore solution and is consumed by pozzolans.</dd>
+    <dt>Ettringite</dt><dd>A water-rich calcium sulfoaluminate hydrate formed from aluminate and gypsum; its late formation can crack concrete.</dd>
+    <dt>Degree of hydration</dt><dd>The fraction of the cement that has reacted at a given age.</dd>
+    <dt>Maturity</dt><dd>A temperature-weighted measure of curing time used to estimate strength under varying temperature.</dd>
+    <dt>Abrams' law</dt><dd>The empirical rule that strength falls exponentially with the water/cement ratio, f = A / B^(w/c).</dd>
+    <dt>Gel-space ratio</dt><dd>Powers' ratio of hydration-product volume to the space available to it, which controls paste strength.</dd>
+    <dt>Capillary porosity</dt><dd>The volume fraction of paste occupied by pores left from the mixing water, controlling strength and permeability.</dd>
+    <dt>Supplementary cementitious material</dt><dd>A powder such as slag or fly ash that replaces part of the cement and takes part in hardening.</dd>
+    <dt>Latent hydraulic</dt><dd>Able to form hydrates with water, but so slowly that an activator such as portlandite or alkali is needed.</dd>
+    <dt>Pozzolan</dt><dd>A siliceous material that forms C-S-H by reacting with portlandite and water.</dd>
+    <dt>Superplasticizer</dt><dd>A high-range water-reducing polymer that disperses cement grains so a mix flows with less water.</dd>
+    <dt>Fineness modulus</dt><dd>The sum of cumulative percentages retained on the standard sieves divided by 100, summarising a sand's grading.</dd>
+    <dt>Absolute-volume method</dt><dd>Mix design that adds the solid volumes of all ingredients plus air to exactly one cubic metre.</dd>
+    <dt>Required average strength</dt><dd>The mean strength a mix is designed for, set above the specified strength to allow for scatter.</dd>
+    <dt>Sweep test</dt><dd>A check that varies one input of a model at a time and counts whether the prediction moves in the physically expected direction.</dd>
+  </dl>
+</section>

@@ -1,0 +1,527 @@
+<section class="chapter" id="ch-12" data-part="Part IV Models">
+  <header class="chhead">
+    <p class="chnum">Chapter 12</p>
+    <h2>Searching for settings: random search and evolution</h2>
+    <p class="chlede">Every model in this book has settings that training does not learn: layer sizes, learning rates, weight decay, the number of passes over the data. This chapter treats the choice of those settings as an optimisation problem whose objective can only be measured with noise, derives why the best of many noisy scores is optimistic by construction, and follows the project's three searches (the crystal networks, the concrete lab and the surface-tension family) to what they actually changed: one recipe adopted, several ties, and one clear reversal between the search score and the held-out test.</p>
+  </header>
+
+  <h3 id="ch-12-1">12.1 Choosing settings is optimisation of a function you can only measure with noise</h3>
+  <p>A neural network has two kinds of numbers. The <em>parameters</em> (weights and biases) are fitted by gradient descent on the training rows (Chapter 8). The <em>hyperparameters</em>, or settings, decide how that fitting happens: how many layers and units, the learning rate, the weight decay, the loss function, the number of epochs, the batch size, which input columns are used. Gradient descent cannot fit them, because most are discrete (a layer has 64 or 128 units, never 97.3), and because changing one changes the whole training run rather than one term of a differentiable loss.</p>
+  <p>Write \(\theta\) for one complete setting, drawn from a <em>search space</em> \(\Theta\). What we would like to minimise is the error the trained model makes on new data, averaged over everything random in training:</p>
+  \[ R(\theta) = \mathbb{E}_{s,\,D}\big[\,\mathrm{MAE}\big(f_{\theta,s,D};\ \text{new rows}\big)\big], \]
+  <p>where \(s\) is the random seed (which sets the initial weights and the order of the mini-batches), \(D\) is the training set, \(f_{\theta,s,D}\) is the network trained with setting \(\theta\), seed \(s\) and data \(D\), and MAE is the mean absolute error (Chapter 6). We never observe \(R(\theta)\). We observe an estimate from a finite validation set and a few seeds:</p>
+  \[ \hat R(\theta) = R(\theta) + \varepsilon(\theta), \]
+  <p>and the error term \(\varepsilon(\theta)\) has several parts. One part is shared by every setting: if all settings are scored on the same validation rows, a validation set that happens to be hard raises every score alike, and a shared shift does not change which setting looks best. The other parts are idiosyncratic. <em>Seed noise</em> is the scatter between trainings of the same setting with different seeds. <em>Setting-by-row noise</em> is the fact that two settings make different mistakes on the particular rows in the validation set, so which one looks better depends partly on which rows happened to be there. Only the idiosyncratic part can reorder settings, and it is the part this chapter is about.</p>
+  <p>The project gives a direct measurement of seed noise. In the pre-registered trial of DEC-043 (section 12.6), the same surface-tension setting was trained with five seeds, each scored on the same 236 held-out rows. The single networks scored 5.83, 5.39, 5.52, 5.85 and 6.09 mN/m (millinewtons per metre, the unit of surface tension), file <code>gpu/trial_evolved_tension_2026-12-10.json</code>. Their mean is 5.74 and their sample standard deviation is</p>
+  \[ s = \sqrt{\tfrac{1}{4}\textstyle\sum_{k=1}^{5}(x_k-\bar x)^2} = \sqrt{\tfrac{0.3135}{4}} \approx 0.28\ \text{mN/m}. \]
+  <p>A single training of one fixed setting therefore moves by about 0.28 mN/m from seed to seed, on a family whose whole range of model quality, from "predict the training mean" to the best tuned trees, is under 1 mN/m (5.55 against 4.84 in the 2026-12-09 nightly, <code>gpu/README.md</code>). That is the problem in one sentence: the instrument used to rank settings has a scatter comparable to the differences it is asked to resolve.</p>
+
+  <h4>The three search spaces of the project</h4>
+  <p>The repository searches three spaces, and their sizes explain why nobody tries every point.</p>
+  <div class="tw"><table><thead><tr><th>Search</th><th>Traits and values</th><th>Points in the space</th><th>Points evaluated</th></tr></thead><tbody>
+    <tr><td>Nightly table sweep (<code>gpu/pipeline/plan.py</code>, <code>tabular_grid</code>)</td><td>4 layer shapes, 3 epoch counts, 3 learning rates, 4 weight decays, 2 losses</td><td class="n">288</td><td class="n">288 (all, a grid)</td></tr>
+    <tr><td>Crystal-network search (<code>gpu/pipeline/evolve.py</code>, <code>SPACE</code>)</td><td>5 atom-feature widths, 4 convolution counts, 4 hidden widths, 4 learning rates, 4 weight decays, 3 batch sizes</td><td class="n">3,840</td><td class="n">18 per property (cycle 2)</td></tr>
+    <tr><td>Surface-tension search (<code>gpu/evolve_tabular.py</code>, <code>SPACE</code>)</td><td>8 layer shapes, 5 learning rates, 6 decays, 2 losses, 4 epoch counts, 3 batches, 3 input clips, 3 feature sets</td><td class="n">51,840</td><td class="n">76 unique</td></tr>
+  </tbody></table></div>
+  <p>The products are simple: \(8\times5\times6\times2\times4\times3\times3\times3 = 51{,}840\) and \(5\times4\times4\times4\times4\times3 = 3{,}840\). The surface-tension search looked at 0.15% of its space. Each evaluation is not cheap either: that search ran from 06:22 to 07:31 UTC on 2026-12-10 on four CPU workers for its 76 unique individuals, each scored by grouped 5-fold cross-validation with 2 seeds per fold, which is about \(69 \times 4 / 76 \approx 3.6\) worker-minutes per individual (times from <code>gpu/evolve_tabular_result_2026-12-10.json</code>, fields <code>started</code> and <code>search.frozen</code>). A crystal-network individual was planned at about 5 GPU minutes (<code>search_job</code> in <code>gpu/pipeline/evolve.py</code>). Exhaustive search is out of the question; the real question is how to spend a few dozen evaluations, and how much to trust the best of them.</p>
+  <aside class="key"><p>A setting search optimises a function \(R(\theta)\) that it can only sample as \(\hat R(\theta) = R(\theta) + \varepsilon(\theta)\). Everything in this chapter follows from taking the \(\varepsilon\) seriously: which method samples the space well, and how much the best sample overstates its own quality.</p></aside>
+
+  <h3 id="ch-12-2">12.2 Random search beats a grid when only a few settings matter</h3>
+  <p>The obvious way to search is a grid: pick a few values per setting and train every combination. Bergstra and Bengio (2012) showed why this is usually a poor use of a fixed budget, and their argument is geometric.</p>
+  <h4>Low effective dimension</h4>
+  <p>Suppose the search space has \(d\) settings but the error really depends on only a few of them; for most networks the learning rate and the weight decay matter much more than, say, the batch size. Bergstra and Bengio called this <em>low effective dimensionality</em> and measured it on real networks. A grid with \(n\) values per setting costs \(n^d\) trainings but tries only \(n\) distinct values of each setting. If only one setting matters, the other \(n^{d-1}\) trainings at each of those \(n\) values are repeats as far as the error is concerned: they differ only in settings that do not matter. A random search with the same budget \(N = n^d\) draws every setting independently for every trial, so it tries \(N\) distinct values of the setting that matters (for a continuous range).</p>
+  <figure class="fig"><svg viewBox="0 0 620 330" role="img" aria-label="Two square panels of nine trial points each. In the left panel the points form a three by three grid, so their projections onto the important horizontal axis take only three positions, all of which miss a narrow peak of the error curve drawn above the panel. In the right panel the nine points are random, their projections take nine positions, and one of them falls on the peak.">
+    <path d="M40.0,62.0 L45.5,62.0 L51.0,62.0 L56.5,62.0 L62.0,62.0 L67.5,62.0 L73.0,62.0 L78.5,62.0 L84.0,62.0 L89.5,62.0 L95.0,62.0 L100.5,62.0 L106.0,62.0 L111.5,62.0 L117.0,62.0 L122.5,61.9 L128.0,61.7 L133.5,61.2 L139.0,59.9 L144.5,57.3 L150.0,52.8 L155.5,46.1 L161.0,37.7 L166.5,29.5 L172.0,23.6 L177.5,22.1 L183.0,25.5 L188.5,32.6 L194.0,41.2 L199.5,49.0 L205.0,54.9 L210.5,58.6 L216.0,60.5 L221.5,61.5 L227.0,61.8 L232.5,61.9 L238.0,62.0 L243.5,62.0 L249.0,62.0 L254.5,62.0 L260.0,62.0" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M360.0,62.0 L365.5,62.0 L371.0,62.0 L376.5,62.0 L382.0,62.0 L387.5,62.0 L393.0,62.0 L398.5,62.0 L404.0,62.0 L409.5,62.0 L415.0,62.0 L420.5,62.0 L426.0,62.0 L431.5,62.0 L437.0,62.0 L442.5,61.9 L448.0,61.7 L453.5,61.2 L459.0,59.9 L464.5,57.3 L470.0,52.8 L475.5,46.1 L481.0,37.7 L486.5,29.5 L492.0,23.6 L497.5,22.1 L503.0,25.5 L508.5,32.6 L514.0,41.2 L519.5,49.0 L525.0,54.9 L530.5,58.6 L536.0,60.5 L541.5,61.5 L547.0,61.8 L552.5,61.9 L558.0,62.0 L563.5,62.0 L569.0,62.0 L574.5,62.0 L580.0,62.0" fill="none" stroke="currentColor" stroke-width="2"/>
+    <rect x="40" y="70" width="220" height="220" fill="none" stroke="currentColor"/>
+    <rect x="360" y="70" width="220" height="220" fill="none" stroke="currentColor"/>
+    <g class="mut" stroke="currentColor" stroke-dasharray="3 3" fill="none">
+      <line x1="76.7" y1="106.7" x2="76.7" y2="62"/><line x1="150" y1="106.7" x2="150" y2="62"/><line x1="223.3" y1="106.7" x2="223.3" y2="62"/>
+      <line x1="377.6" y1="191" x2="377.6" y2="62"/><line x1="406.2" y1="109.6" x2="406.2" y2="62"/><line x1="432.6" y1="252.6" x2="432.6" y2="62"/>
+      <line x1="456.8" y1="158" x2="456.8" y2="62"/><line x1="481" y1="224" x2="481" y2="62"/>
+      <line x1="518.4" y1="272.4" x2="518.4" y2="62"/><line x1="549.2" y1="136" x2="549.2" y2="62"/><line x1="569" y1="206.4" x2="569" y2="62"/>
+    </g>
+    <line class="acc" x1="498.6" y1="96.4" x2="498.6" y2="22" stroke="currentColor" stroke-dasharray="3 3"/>
+    <g fill="currentColor">
+      <circle cx="76.7" cy="106.7" r="5"/><circle cx="150" cy="106.7" r="5"/><circle cx="223.3" cy="106.7" r="5"/>
+      <circle cx="76.7" cy="180" r="5"/><circle cx="150" cy="180" r="5"/><circle cx="223.3" cy="180" r="5"/>
+      <circle cx="76.7" cy="253.3" r="5"/><circle cx="150" cy="253.3" r="5"/><circle cx="223.3" cy="253.3" r="5"/>
+      <circle cx="377.6" cy="191" r="5"/><circle cx="406.2" cy="109.6" r="5"/><circle cx="432.6" cy="252.6" r="5"/>
+      <circle cx="456.8" cy="158" r="5"/><circle cx="481" cy="224" r="5"/>
+      <circle cx="518.4" cy="272.4" r="5"/><circle cx="549.2" cy="136" r="5"/><circle cx="569" cy="206.4" r="5"/>
+    </g>
+    <circle class="acc" cx="498.6" cy="96.4" r="6"/>
+    <text x="150" y="312" font-size="13" text-anchor="middle">Grid: 3 values of the setting that matters</text>
+    <text x="470" y="312" font-size="13" text-anchor="middle">Random: 9 values of the setting that matters</text>
+    <text x="28" y="180" font-size="13" text-anchor="middle" transform="rotate(-90 28 180)" class="mut">a setting that does not matter</text>
+    <text x="270" y="40" font-size="13" class="mut">gain</text>
+  </svg><figcaption>Nine trainings spent two ways (after Bergstra and Bengio 2012). The curve above each square is how the error improves along the one setting that matters (horizontal); the vertical setting does not matter. A 3 by 3 grid projects onto only 3 positions and misses the narrow good region; 9 random points project onto 9 positions, and one lands in it. Drawn by hand, not from project data.</figcaption></figure>
+  <h4>The probability of landing in a good region</h4>
+  <p>The argument can be made quantitative. Let the good region be the fraction \(q\) of the range of the one setting that matters, for example the best 5% of learning rates (\(q = 0.05\)). Each random trial lands there with probability \(q\), independently, so the probability that at least one of \(N\) trials does is</p>
+  \[ P(\text{hit}) = 1-(1-q)^N \approx 1 - e^{-qN}. \]
+  <p>For \(q = 0.05\) and \(N = 60\), \(P = 1 - 0.95^{60} = 0.954\): sixty random trials find the best 5% of a single important setting 95% of the time, whatever the number of unimportant settings. That is why 60 is a common default budget for random search. A grid with \(n\) values per axis hits a region of width \(q\) only if one of its \(n\) grid lines falls inside it. With evenly spaced lines the gap between lines is about \(1/n\), so the chance is about \(nq\) when \(nq \lt 1\); for \(n = 3\) and \(q = 0.05\) that is 0.15, and it does not improve as more unimportant settings are added to the grid, even though the cost grows as \(n^d\).</p>
+  <h4>The project's own grid, and why it is still a grid</h4>
+  <p>The nightly table sweep is a grid. The code that builds it is short:</p>
+<pre><code class="lang-python">def tabular_grid(family, profile):
+    base = {**BASE, **FAMILY_DEFAULTS[family]}
+    if profile == 'smoke':
+        return [{'hidden': [16, 8], 'epochs': 10, 'lr': 0.004, 'decay': 1e-3, 'loss': 'huber'},
+                {'hidden': [32, 16], 'epochs': 10, 'lr': 0.002, 'decay': 1e-2, 'loss': 'squared'}]
+    e = base['epochs']
+    epochs = sorted({max(10, e // 2), e, e * 2})
+    grid = []
+    for hidden in ([32, 16], [64, 32], [128, 64], [256, 128]):
+        for ep in epochs:
+            for lr in (0.001, 0.002, 0.004):
+                for decay in (1e-4, 1e-3, 1e-2, 3e-2):
+                    for loss in ('squared', 'huber'):
+                        grid.append({'hidden': hidden, 'epochs': ep, 'lr': lr, 'decay': decay, 'loss': loss})
+    return grid</code></pre>
+  <p class="codesrc">gpu/pipeline/plan.py, lines 36-50</p>
+  <p>Line by line: the family's default settings (<code>BASE</code> overridden by <code>FAMILY_DEFAULTS</code>) give a base epoch count \(e\); the grid uses \(e/2\), \(e\) and \(2e\) (never fewer than 10); then five nested loops multiply \(4\times3\times3\times4\times2 = 288\) settings. Along the learning-rate axis this grid tries three values (0.001, 0.002, 0.004), along the decay axis four. By the Bergstra and Bengio argument, 288 random settings would have tried 288 learning rates. Why keep a grid?</p>
+  <ul>
+    <li><strong>It is trained as one batched bank.</strong> <code>gpu/bank.py</code> trains many independent small networks together with batched matrix multiplications (<code>torch.baddbmm</code>), so 288 settings by 5 seeds cost one measured "standard sweep" per family (2 to 96 minutes, <code>TAB_EST_MIN</code> in <code>gpu/pipeline/plan.py</code>). The batch shapes are identical across nights, which is what lets DEC-044 pool seeds trained on different nights bit for bit (Chapter 9, Chapter 13).</li>
+    <li><strong>It is not used as "pick the best".</strong> The nightly never reports the grid's best score as the network's error. It uses cross-fitted selection (section 12.5 and Chapter 6): for each fold, the setting is chosen on the other folds only and scored on the fold it did not see. That removes the optimism discussed in section 12.4 at the cost of a little variance.</li>
+    <li><strong>It is deterministic and readable.</strong> A grid point is a sentence ("128-64, lr 0.002, decay 1e-2, huber, 200 epochs"), and two nights with the same data and code train exactly the same 288 networks, which is part of what makes the task key of Chapter 13 meaningful.</li>
+  </ul>
+  <p>So the grid is a defensible engineering choice for a <em>nightly retrain</em>, where reproducibility and a fixed cost matter more than finding the last decimal. For a <em>search</em>, whose only purpose is to find better settings, the project uses random sampling and evolution, both drawing from per-trait value lists.</p>
+  <aside class="note"><p>The random arm of <code>gpu/evolve_tabular.py</code> samples each trait uniformly from a short list (for example five learning rates). It is random search over a fine grid, not over continuous ranges, so it keeps only part of the projection advantage: no search there can ever try a learning rate of 0.003. The lab's searches (<code>lab/genome.mjs</code>, <code>lab/genome2.mjs</code>) sample continuous log-uniform ranges instead.</p></aside>
+
+  <h3 id="ch-12-3">12.3 Evolution keeps the best settings and copies them with small changes</h3>
+  <p>Random search ignores everything it has learned: trial 60 is drawn exactly like trial 1. An <em>evolutionary search</em> uses the history. Its vocabulary comes from biology, but each word has a plain meaning:</p>
+  <ul>
+    <li>an <em>individual</em> is one setting, trained and scored;</li>
+    <li>its <em>genome</em> (or genes, or traits) is the setting written as a record of values;</li>
+    <li>its <em>fitness</em> is its score (here an error, so lower is better);</li>
+    <li>a <em>population</em> or <em>archive</em> is the set of individuals kept;</li>
+    <li><em>selection</em> decides which individuals become <em>parents</em>;</li>
+    <li><em>mutation</em> makes a <em>child</em> by changing some of a parent's genes;</li>
+    <li><em>crossover</em> makes a child by mixing the genes of two parents;</li>
+    <li>a <em>generation</em> is one round of children.</li>
+  </ul>
+  <p>There is no crossover anywhere in the repository: every search here makes children by mutation of one parent. With so few individuals (tens, not thousands) a crossover operator would have little to work with, and the lab's design note follows Real et al. (2019), whose regularised evolution also uses mutation only. The variety lies in how parents are selected.</p>
+  <h4>Encoding and mutation in the GPU searches</h4>
+  <p>Both GPU searches encode a genome as a dictionary whose values are taken from ordered lists, and both use one mutation function, written once for the crystal search and imported by the surface-tension search:</p>
+<pre><code class="lang-python">def rng_for(target, gen, salt=''):
+    return np.random.default_rng(int(hashlib.sha256(f'evolve:{target}:{gen}:{salt}'.encode()).hexdigest()[:12], 16))
+
+
+def random_genes(rng, space=SPACE):
+    return {k: v[int(rng.integers(len(v)))] for k, v in space.items()}
+
+
+def mutate(genes, rng, n_change=2, jump=0.2, space=SPACE):
+    child = dict(genes)
+    for k in rng.choice(list(space), size=n_change, replace=False):
+        vals, i = space[k], space[k].index(child[k])
+        if rng.random() &lt; jump:
+            opts = [j for j in range(len(vals)) if j != i]
+        else:
+            opts = [j for j in (i - 1, i + 1) if 0 &lt;= j &lt; len(vals)]
+        child[k] = vals[int(rng.choice(opts))]
+    return child</code></pre>
+  <p class="codesrc">gpu/pipeline/evolve.py, lines 46-63</p>
+  <ul>
+    <li><code>rng_for</code> builds the random generator for one property and one generation from a SHA-256 hash of a fixed text. The same archive therefore always produces the same children, so an interrupted search resumes into exactly the same population; nothing depends on the time or the machine.</li>
+    <li><code>random_genes</code> draws each trait uniformly from its list.</li>
+    <li><code>mutate</code> copies the parent, then picks <code>n_change = 2</code> distinct traits without replacement. For each, with probability <code>jump = 0.2</code> it moves to any other value of the list; otherwise it moves to a neighbouring value (one step up or down, whichever exist).</li>
+  </ul>
+  <p>Because the lists are ordered (learning rates 5e-4 to 8e-3, layer shapes from small to large), "neighbour" means a small step in a meaningful direction. The transition probabilities follow directly. For a trait with \(k\) values at an interior position \(i\), a chosen trait moves to each neighbour with probability</p>
+  \[ P(i\to i\pm1) = 0.8\cdot\tfrac12 + 0.2\cdot\tfrac{1}{k-1}, \]
+  <p>and to each non-neighbour with probability \(0.2/(k-1)\). At an end of the list the only neighbour gets \(0.8 + 0.2/(k-1)\). For the five learning rates of the surface-tension space (\(k = 5\)), an interior value steps to each neighbour with probability \(0.45\) and jumps to each of the other two values with \(0.05\). The jump keeps the search from being trapped next to a poor parent; the neighbour step lets it refine a good one.</p>
+  <h4>The surface-tension generation loop</h4>
+  <p>The loop in <code>gpu/evolve_tabular.py</code> runs both arms, evolution and its random control, side by side:</p>
+<pre><code class="lang-python">        for gen in range(1, plan['generations'] + 1):
+            ranked = sorted(lineage['evolution'], key=lambda r: (score(r), r['id']))
+            parents = ranked[:2]
+            seen = {gkey(r['genes']) for r in lineage['evolution']}
+            re_, kids, tries = rng('evolution', gen), [], 0
+            while len(kids) &lt; plan['children'] and tries &lt; 400:
+                tries += 1
+                par = parents[len(kids) % len(parents)]
+                g = mutate(par['genes'], re_, space=mut_space)
+                if gkey(g) in seen or gkey(g) in {gkey(k[0]) for k in kids}:
+                    continue
+                kids.append((g, par['id']))
+            rr, rand, tries = rng('random', gen), [], 0
+            seen_r = {gkey(r['genes']) for r in lineage['random']}
+            while len(rand) &lt; plan['children'] and tries &lt; 1000:
+                tries += 1
+                g = random_genes(rr, space)
+                if gkey(g) in seen_r or gkey(g) in {gkey(x) for x in rand}:
+                    continue
+                rand.append(g)
+            t0 = time.time()
+            out = run_set([k[0] for k in kids] + rand)</code></pre>
+  <p class="codesrc">gpu/evolve_tabular.py, lines 278-299</p>
+  <ul>
+    <li><code>ranked</code> sorts every evolution individual so far by its score (cross-validated MAE, or infinity for a failed individual), ties broken by id, so the order is fully determined.</li>
+    <li><code>parents = ranked[:2]</code> is <em>truncation selection</em>: only the best two ever reproduce, and they alternate (<code>parents[len(kids) % 2]</code>), four children each per generation.</li>
+    <li><code>seen</code> and the <code>gkey</code> checks forbid a child that repeats any setting already trained; a duplicate is redrawn, with a cap on attempts.</li>
+    <li>The random arm draws 8 fresh settings per generation from the same space, also never repeating one of its own.</li>
+    <li><code>run_set</code> trains the union once per unique setting: an individual that both arms happen to meet is trained once and counted in both (lines 260-263).</li>
+  </ul>
+  <p>With <code>FULL = dict(population=12, generations=4, children=8, ...)</code> (line 71), generation 0 is the family's current settings plus 11 random ones, shared by both arms; then four generations of 8 children per arm. Each arm sees \(12 + 4\times 8 = 44\) individuals, and with the shared generation 0 the run trained 76 unique ones.</p>
+  <p>This is a greedy hill-climb around the best two points with occasional long jumps. It is a reasonable design for a budget of a few dozen evaluations, and it has the weakness that follows from section 12.4: "the best two so far" are chosen on noisy scores, so the parents themselves may be lucky rather than good.</p>
+  <h4>The lab's two evolutionary searches</h4>
+  <p>The concrete lab (<code>lab/</code>; Chapters 5, 6 and 18 cover its sealed vault, its pre-registration and its outcome) ran two searches of its own before any GPU work, in JavaScript in the browser's network code. Their designs show the alternatives to truncation selection.</p>
+  <p><strong>Phase 1</strong> (<code>lab/evolve.mjs</code>, <code>lab/genome.mjs</code>) keeps every individual ever trained and chooses each child's parent from the whole archive with a Boltzmann weight:</p>
+<pre><code class="lang-js">function plan(g, before) {
+  const rng = seeded(genSeed(g))
+  if (g === 0) return Array.from({ length: cfg.N }, () =&gt; ({ genome: randomGenome(rng), parent: null }))
+  const best = Math.max(...before.map((r) =&gt; r.reward))
+  const w = before.map((r) =&gt; Math.exp((r.reward - best) / cfg.T)), total = w.reduce((s, v) =&gt; s + v, 0)
+  return Array.from({ length: cfg.K }, () =&gt; {
+    let u = rng() * total, k = 0
+    while (k &lt; w.length - 1 &amp;&amp; (u -= w[k]) &gt; 0) k++
+    return { genome: mutate(before[k].genome, rng), parent: before[k] }
+  })
+}</code></pre>
+  <p class="codesrc">lab/evolve.mjs, lines 37-47</p>
+  <p>The weight of individual \(i\) with reward \(r_i\) (reward is minus the error plus a physics penalty, so higher is better) is \(w_i = \exp\big((r_i - r_{\max})/T\big)\), with temperature \(T = 0.5\) MPa. Subtracting \(r_{\max}\) only keeps the exponentials from overflowing; it cancels in the normalisation. The ratio of two weights is \(w_i/w_j = \exp\big((r_i-r_j)/T\big)\), so a parent 0.5 MPa better is \(e \approx 2.7\) times as likely to be chosen, and one 1.5 MPa better is \(e^3 \approx 20\) times as likely. The loop with <code>u</code> is inverse-transform sampling from the discrete distribution \(w/\sum w\). Small \(T\) approaches truncation selection; large \(T\) approaches uniform choice.</p>
+  <p>Phase 1 mutation acts on continuous genes multiplicatively:</p>
+<pre><code class="lang-js">export const MUTATE_P = { hidden: 0.25, lr: 0.4, decay: 0.3, epochs: 0.3, loss: 0.1, features: 0.1 }
+export function mutate(parent, rng) {
+  const g = { ...parent, hidden: [...parent.hidden] }
+  for (let i = 0; i &lt; g.hidden.length; i++) if (rng() &lt; MUTATE_P.hidden) g.hidden[i] = Math.round(clamp(g.hidden[i] * Math.exp(0.35 * normal(rng)), BOUNDS.hidden))
+  if (rng() &lt; MUTATE_P.lr) g.lr = round(clamp(g.lr * Math.exp(0.5 * normal(rng)), BOUNDS.lr))
+  if (rng() &lt; MUTATE_P.decay) g.decay = round(clamp(g.decay * Math.exp(0.5 * normal(rng)), BOUNDS.decay))
+  if (rng() &lt; MUTATE_P.epochs) g.epochs = Math.round(clamp(g.epochs + 60 * normal(rng), BOUNDS.epochs))
+  if (rng() &lt; MUTATE_P.loss) g.loss = g.loss === 'squared' ? 'huber' : 'squared'
+  if (rng() &lt; MUTATE_P.features) g.features = pick(rng, FEATURE_SETS.filter((f) =&gt; f !== g.features))
+  g.seed = newSeed(rng)
+  return g
+}</code></pre>
+  <p class="codesrc">lab/genome.mjs, lines 44-55</p>
+  <p>Multiplying the learning rate by \(\exp(0.5Z)\) with \(Z\) standard normal makes the step <em>log-normal</em>: the logarithm of the learning rate takes a normal step with standard deviation 0.5. A step is as likely to halve the rate as to double it, and about 68% of steps stay within a factor \(e^{\pm0.5}\), that is between ×0.61 and ×1.65. That is the natural geometry for a quantity whose useful values span two orders of magnitude (the bounds are 3e-4 to 3e-2). The seed is redrawn on every child, so no child repeats its parent's shuffling. A child with the same layer shapes and inputs starts from its parent's trained weights (<code>sameShape</code> in <code>lab/evolve.mjs</code>, line 60): <em>Lamarckian inheritance</em>, in which what the parent learned is passed on, not only its settings.</p>
+  <p><strong>Phase 2</strong> (<code>lab/evolve2.mjs</code>, <code>lab/genome2.mjs</code>, <code>lab/reward2.mjs</code>) was redesigned after a methods review and combines four published ideas. Its selection line is:</p>
+<pre><code class="lang-js">      const w = pool.map((r, i) =&gt; Math.exp(-i / tau) / Math.sqrt(1 + kids.get(r.id)))</code></pre>
+  <p class="codesrc">lab/evolve2.mjs, line 85</p>
+  <p>The pool is the archive's <em>eligible</em> individuals (those whose predictions break the physics rules on at most 5% of query pairs) sorted by fitness, so <code>i</code> is the rank minus one. The weight \(\exp(-(\text{rank}-1)/\tau)/\sqrt{1+c}\), with \(\tau = \max(3, 0.1N)\) for an archive of \(N\) individuals and \(c\) the number of children the individual already has, is <em>rank-based</em>: it depends on the order of the scores, not their size, so one freakishly good score cannot take over the search, and the factor \(1/\sqrt{1+c}\) spreads children across parents instead of piling them on one. Four of every 20 children come instead from the elites of a <em>MAP-Elites</em> grid (Mouret and Clune 2015): the best individual in each cell of (size bucket × pre-training kind × feature set), which keeps different kinds of solution alive. Each child gets exactly one mutation (Real et al. 2019), and with probability 0.5 a same-shaped child starts from its parent's weights and trains 30% of its epochs, as in population-based training (Jaderberg et al. 2017).</p>
+  <p>Two further phase-2 rules address noise directly. The fitness used for ranking is</p>
+  \[ \text{fitness} = \text{RMSE} + \text{SE} + \lambda\,(V_{\text{age}} + V_{\text{wb}}), \]
+  <p>where RMSE is the root-mean-square error on the REWARD rows (pooled over 2 seeds), SE is its bootstrap standard error over 200 fixed resamples of mix groups, \(V_{\text{age}}\) is the average amount by which predicted strength falls when the age doubles (it should never fall), \(V_{\text{wb}}\) is the average gain from adding water at a fixed binder (it should never help), and \(\lambda = 1\) (<code>lab/reward2.mjs</code>, lines 1-12). Adding SE makes the fitness an <em>upper confidence bound</em> on the error, a deliberate pessimism: an individual whose score is uncertain is ranked as if it were worse. Second, a new <em>champion</em> is declared only under the Ladder rule of Blum and Hardt (2015): a challenger must beat the champion by more than the paired bootstrap standard error of their difference (<code>pairedSe</code>, line 71). Small improvements that the evaluation cannot resolve are not counted as progress, and the run stops when no new champion appears for 5 generations.</p>
+  <aside class="note"><p>Each of these devices (rank selection, an upper confidence bound, the Ladder threshold, a separate MONITOR set that is used only to stop) is a response to the same fact: the scores being optimised are noisy, and an optimiser that trusts them completely ends up optimising the noise. Section 12.4 makes that precise.</p></aside>
+
+  <h3 id="ch-12-4">12.4 The best of N noisy scores is optimistic by construction</h3>
+  <p>Suppose a search evaluates \(N\) settings that are all, in truth, equally good: \(R(\theta_i) = \mu\) for every \(i\). Each measured score is \(\hat R_i = \mu + \sigma Z_i\) with \(Z_i\) independent standard normal and \(\sigma\) the idiosyncratic noise. The search reports the best score, \(\min_i \hat R_i = \mu - \sigma \max_i Z_i\). Its expected value is</p>
+  \[ \mathbb{E}\big[\min_i \hat R_i\big] = \mu - \sigma\, e_N, \qquad e_N = \mathbb{E}\big[\max(Z_1,\dots,Z_N)\big]. \]
+  <p>The winning score is lower than the truth by \(\sigma e_N\) on average, even though no setting is better than any other. Re-measuring the winner on fresh data and fresh seeds gives an unbiased \(\mu\), so the winner appears to get worse. Nothing has gone wrong in the retraining; the first number was the biased one. This is the <em>winner's curse</em>, or <em>optimism of the best of N</em>.</p>
+  <h4>Computing \(e_N\)</h4>
+  <p>The maximum \(M_N\) of \(N\) independent standard normals has distribution function \(P(M_N \le z) = \Phi(z)^N\), where \(\Phi\) is the standard normal distribution function, because the maximum is below \(z\) exactly when every \(Z_i\) is. Differentiating gives its density, \(N\varphi(z)\Phi(z)^{N-1}\), with \(\varphi\) the standard normal density. Hence</p>
+  \[ e_N = \int_{-\infty}^{\infty} z\, N\varphi(z)\,\Phi(z)^{N-1}\,dz. \]
+  <p>For \(N = 2\) there is a closed form. Write \(\max(Z_1,Z_2) = \tfrac12(Z_1+Z_2) + \tfrac12|Z_1-Z_2|\). The first term has mean 0. The difference \(Z_1-Z_2\) is normal with variance 2, and for a normal variable with standard deviation \(s\), \(\mathbb{E}|X| = s\sqrt{2/\pi}\), so \(\mathbb{E}|Z_1-Z_2| = \sqrt2\cdot\sqrt{2/\pi} = 2/\sqrt\pi\). Therefore \(e_2 = 1/\sqrt\pi \approx 0.564\): picking the better of two equally good settings already flatters it by more than half a noise standard deviation.</p>
+  <p>For large \(N\) a clean upper bound follows from Jensen's inequality. For any \(t \gt 0\),</p>
+  \[ \begin{aligned} e^{t\,\mathbb{E}[M_N]} &amp;\le \mathbb{E}\big[e^{tM_N}\big] \le \mathbb{E}\Big[\textstyle\sum_{i=1}^{N} e^{tZ_i}\Big] = N e^{t^2/2}, \\ \mathbb{E}[M_N] &amp;\le \frac{\ln N}{t} + \frac{t}{2}. \end{aligned} \]
+  <p>The first step is Jensen's inequality for the convex function \(e^{tx}\); the second bounds the exponential of the largest term by the sum of all of them; the equality uses the normal moment generating function \(\mathbb{E}[e^{tZ}] = e^{t^2/2}\). The right side of the last line is smallest at \(t = \sqrt{2\ln N}\), which gives \(e_N \le \sqrt{2\ln N}\). The bound is loose for small \(N\) but has the right growth: the optimism grows without limit, but only like the square root of the logarithm of the number of trials. The exact values, computed numerically from the integral (and checked against Blom's approximation \(e_N \approx \Phi^{-1}\big((N-0.375)/(N+0.25)\big)\)), are:</p>
+  <div class="tw"><table><thead><tr><th>\(N\)</th><th>Where it occurs in the project</th><th>\(e_N\) (exact)</th><th>\(\sqrt{2\ln N}\) (bound)</th></tr></thead><tbody>
+    <tr><td class="n">2</td><td>the better of two settings</td><td class="n">0.564</td><td class="n">1.177</td></tr>
+    <tr><td class="n">12</td><td>a generation 0 of the surface-tension search</td><td class="n">1.629</td><td class="n">2.229</td></tr>
+    <tr><td class="n">18</td><td>one crystal property's search in cycle 2</td><td class="n">1.820</td><td class="n">2.404</td></tr>
+    <tr><td class="n">44</td><td>one arm of the surface-tension search</td><td class="n">2.199</td><td class="n">2.751</td></tr>
+    <tr><td class="n">76</td><td>both arms of the surface-tension search, unique individuals</td><td class="n">2.408</td><td class="n">2.943</td></tr>
+    <tr><td class="n">288</td><td>the best point of a nightly grid, if it were simply picked</td><td class="n">2.865</td><td class="n">3.365</td></tr>
+  </tbody></table></div>
+  <p>A computation in the book's working folder produced the exact column; Blom's approximation agrees to within 0.025 at every row. The conclusion does not depend on normality in any delicate way: any noisy score, maximised over many candidates, is biased toward looking good.</p>
+  <h4>When the settings really differ</h4>
+  <p>Real settings are not all equal, and then the question becomes how often the search picks the wrong one. Take two settings whose true errors differ by \(\Delta \gt 0\), each scored once with independent noise of standard deviation \(\sigma\). The measured difference is normal with mean \(\Delta\) and standard deviation \(\sigma\sqrt2\), so the worse setting wins with probability</p>
+  \[ P(\text{wrong pick}) = \Phi\!\left(-\frac{\Delta}{\sigma\sqrt2}\right). \]
+  <p>With \(\Delta = 0.1\) and \(\sigma = 0.2\) (both in mN/m, numbers of the size the surface-tension search met), \(P = \Phi(-0.354) = 0.36\). The search is barely better than a coin flip at telling apart two settings 0.1 apart. Halving the noise to \(\sigma = 0.1\), which needs four times as many seeds if seed noise were the only source, brings it to \(\Phi(-0.707) = 0.24\): still one wrong pick in four.</p>
+  <p>Among many candidates of different quality, the winner is a mixture of truly good settings and lucky ones. On re-measurement its score moves back toward its true value; this <em>regression toward the mean</em> is the general form of the winner's curse. The expected shortfall is largest when the spread of true quality is small compared with \(\sigma\), which is exactly the situation of a search near a good region, where many settings are almost equally good.</p>
+  <div class="example"><p class="exh">Worked example: how optimistic could the surface-tension search curve be?</p>
+    <p>Step 1, the noise. The search scored each individual by the average of 2 seeds per fold. If seed noise were the whole idiosyncratic noise, and if it were as large on the search folds as on the 236 TEST rows of DEC-043 (0.28 mN/m for one seed, section 12.1), the noise of one score would be about \(\sigma \approx 0.28/\sqrt2 \approx 0.20\) mN/m. Both "ifs" are assumptions: the search folds hold 736 rows, not 236, and setting-by-row noise comes on top. So this is an order of magnitude, not a measurement.</p>
+    <p>Step 2, the optimism. For the 76 unique individuals, \(e_{76} = 2.41\), so if many of them were near-equally good, the best search score would sit about \(2.41 \times 0.20 \approx 0.48\) mN/m below its own true value.</p>
+    <p>Step 3, compare with the spread that was actually observed. The ten best search scores (file <code>gpu/evolve_tabular_result_2026-12-10.json</code>, <code>search.top10_search_cv</code>) run from 4.389 to 4.544 mN/m, a spread of 0.155. Evolution's whole improvement over the best individual of generation 0 was \(4.5278 - 4.5161 = 0.012\) mN/m.</p>
+    <p>Conclusion: the observed differences among the leaders are smaller than the expected optimism of picking one of them. On this evidence the search could not rank its top ten, and a 0.012 improvement means nothing. DEC-038 reached the same conclusion from the TEST lines: "On this family the search CV cannot rank settings about 0.1 mN/m apart."</p>
+  </div>
+  <h4>The project's record of optimism</h4>
+  <p>Every search in the repository has a number for the search score and a number from a later, independent measurement. Put side by side:</p>
+  <div class="tw"><table><thead><tr><th>Search</th><th>Score on the rows used for choosing</th><th>Independent re-measurement</th><th>Source</th></tr></thead><tbody>
+    <tr><td>Crystal, formation energy (cycle 2)</td><td>validation MAE 14.6% below the defaults</td><td>test MAE 11.5% below the defaults (0.04122 vs 0.04657 eV/atom), interval excludes 0</td><td><code>docs/results/20261122T014943Z_overnight_REPORT_20261126T0916.md</code></td></tr>
+    <tr><td>Crystal, shear modulus</td><td>validation 5.8% better</td><td>test 0.7% worse (0.1601 vs 0.159), interval includes 0</td><td>same</td></tr>
+    <tr><td>Crystal, band gap (OptB88vdW)</td><td>validation 3.8% better</td><td>test 3.1% better (0.1863 vs 0.1923), interval includes 0</td><td>same</td></tr>
+    <tr><td>Crystal, bulk modulus</td><td>validation 2.3% better</td><td>test 4.0% better (0.09099 vs 0.09483), interval includes 0</td><td>same</td></tr>
+    <tr><td>Lab phase 2 champion (concrete)</td><td>REWARD RMSE 7.12 MPa as archived</td><td>7.92 retrained from scratch over 10 seeds; 8.30 on MONITOR</td><td><code>lab/README.md</code>, LES-006</td></tr>
+    <tr><td>Lab champion vs best baseline on the sealed later ages</td><td>ahead of the log-age ridge on MONITOR (8.30 vs 8.63)</td><td>behind it on the sealed rows: RMSE 11.50 vs 9.07, difference +2.43 [1.08, 3.74]</td><td>LES-006</td></tr>
+    <tr><td>Surface tension, random-search winner</td><td>best search CV of all 76 (4.389 mN/m)</td><td>TEST MAE 5.430, clearly worse than the evolved winner (4.697)</td><td>DEC-038</td></tr>
+  </tbody></table></div>
+  <p>The percentages for the crystal rows are computed from the report's numbers: for example \((0.05204-0.04442)/0.05204 = 14.6\%\) on validation and \((0.04657-0.04122)/0.04657 = 11.5\%\) on test. The pattern is the predicted one, with honest exceptions. Validation gains mostly shrink on test, and in shear modulus the gain vanishes. Bulk modulus went the other way (2.3% on validation, 4.0% on test): the winner's curse is a statement about the average, and on a single property the fresh measurement has its own noise, which is why its interval crosses zero and the report says "no clear difference". The lab and surface-tension rows show the extreme form: the order of models reverses between the rows used for choosing and the rows that were not.</p>
+  <aside class="warn"><p>The search curve of any search in this project, the "best validation MAE so far" plotted by generation, always goes down; a minimum over a growing set cannot go up. It measures how hard the search looked, not how good the result is. The report generator says so in every evolution section: "the validation curve below is optimistic (it is the best of many candidates on the same rows)" (<code>gpu/pipeline/report.py</code>, <code>evolution_section</code>).</p></aside>
+
+  <h3 id="ch-12-5">12.5 The defence: validation-only fitness, frozen rounds, fresh seeds and equal epochs</h3>
+  <p>If the search score is biased, the cure is to measure the winner again on something the search never touched. DEC-015 (2026-11-22) wrote this down for the crystal search, and every later search copied it:</p>
+  <blockquote><p>"The automated search over crystal-network settings is rewarded only on validation error for held-out systems. Its winner is then retrained on fresh random seeds, for the same number of training passes as the model it is compared with ... and judged on test systems. Inside the search, test rows never choose anything; the finalist test is then the evidence a person uses to change gpu/recipes.json."</p></blockquote>
+  <p>Each clause removes one source of bias.</p>
+  <h4>Fitness on validation, never test</h4>
+  <p>The crystal search trains on the training crystals, scores each individual on the <em>validation</em> crystals (held-out chemical systems), and never looks at the test crystals until the finalists are fixed. The surface-tension search goes further, because that family has no fixed validation set: it carves out a TEST share by hashing each measurement reference (paper) into a number from 0 to 99:</p>
+<pre><code class="lang-python">def test_mask(groups, family):
+    return np.array([int(hashlib.sha256(f'{RULE_SALT}:{family}:{g}'.encode()).hexdigest(), 16) % 100 &lt; TEST_SHARE for g in groups])</code></pre>
+  <p class="codesrc">gpu/evolve_tabular.py, lines 119-120</p>
+  <p>With <code>RULE_SALT = 'evolve-tabular-v1'</code> and <code>TEST_SHARE = 25</code> (lines 57-58), a group is TEST when the hash of the text "evolve-tabular-v1:cleaning_tension:&lt;group&gt;" modulo 100 is below 25. A hash is used rather than a random draw so that the split is fixed by the rule text alone, can be recomputed by anyone, and cannot be re-rolled until a favourable split appears. Whole groups go to one side, so no paper has rows on both sides (Chapter 5 explains why grouping matters). On this family the rule put 236 of 972 rows, in 50 of 190 groups, on the TEST side, leaving 736 SEARCH rows in 140 groups (<code>split</code> in the result file). Fitness is grouped 5-fold cross-validation on the SEARCH rows only.</p>
+  <h4>Frozen rounds</h4>
+  <p>A search that can be resumed can also, by accident, be extended after its finalists were chosen. The crystal search found this the hard way, and now refuses:</p>
+<pre><code class="lang-python">    search_targets = [t for t in targets if not has_finals(t)]
+    if len(search_targets) &lt; len(targets):
+        # The finalists of a round are chosen once. A later session (resume, --retry-failed, a fresh time budget) must not add
+        # individuals afterwards: the report would then name a "best individual" that the finalist numbers do not belong to.
+        say('finalists already chosen for: ' + ', '.join(t for t in targets if has_finals(t)) + '; no further generations for them')</code></pre>
+  <p class="codesrc">gpu/pipeline/evolve.py, lines 221-225</p>
+  <p>The surface-tension search freezes twice. At start it writes <code>started.json</code> with the SHA-256 of its own source file and refuses to resume if the script changed (<code>gpu/evolve_tabular.py</code>, lines 231-239): a rule cannot be edited halfway through the run it governs. At the end of the search it writes <code>search_done.json</code> with both winners; a rerun that would produce different winners exits with "the search gave different winners from the frozen search_done.json; refusing to continue" (lines 311-321). Only then does <code>finalists()</code> run, whose docstring is the whole point: "Only now are TEST rows used: every finalist and the tree model were fixed by the search CV above."</p>
+  <h4>Fresh seeds</h4>
+  <p>Part of a winner's luck is its seeds. Retraining the winning setting with seeds it has never used, and averaging several of them, removes that part: the new seeds are independent of the selection, so their average is an unbiased estimate of the setting's behaviour. The crystal finalists use seeds 21, 22 (and 23) where the search used 11 (<code>SEARCH_SEED</code> and <code>FINAL_SEEDS</code> in <code>gpu/pipeline/evolve.py</code>); the surface-tension finalists use five seeds \(21 + 101i\) for \(i = 0..4\) (21, 122, 223, 324, 425) where the search used 11 and 112. Fresh seeds remove seed luck but not row luck: the finalist is still the setting that happened to suit the SEARCH rows. Only the TEST rows remove that.</p>
+  <h4>Equal epochs: LES-013</h4>
+  <p>The last clause, "for the same number of training passes", has its own lesson. In the second, wider formation-energy search (round r2 of cycle 3), the finalists were first set to train for 150 epochs, to be compared with the round-1 winner trained for 100. Longer training alone can lower the error, so "evolved clearly better" could have meant "trained longer". It was caught in review before the real run (LES-013, commit a7e70d0: "they were 150 against 100, so longer training alone could have read as 'evolved clearly better'"). The fix takes the finalists' epochs from the cycle they are compared with:</p>
+<pre><code class="lang-python">                       # the same number of epochs as the runs the finalists are compared with: otherwise longer training alone looks like a win
+                       'final_epochs': a.final_epochs or (3 if smoke_run else int((plan.get('cycle') or {}).get('final_epochs') or 100)), 'final_seeds': {PRETRAIN: [31, 32]},</code></pre>
+  <p class="codesrc">gpu/run_pipeline.py, lines 536-537</p>
+  <p>LES-013 is candid about what remains: "Nothing checks that the two really match: the --final-epochs option overrides the default, and the report's words 'the same as the runs they are compared with' are fixed text ... No dedicated test." The surface-tension search sidesteps the question differently: each finalist trains with its own setting's epochs ("no finalist gets more epochs than its own setting", docstring line 28), because epochs are one of the traits being searched.</p>
+  <h4>The comparison itself</h4>
+  <p>Finalists are compared on the TEST rows with the project's paired group bootstrap (Chapter 6 derives it). The surface-tension version is self-contained:</p>
+<pre><code class="lang-python">def boot_cmp(a, b, y, groups, n=2000, seed=42):
+    """MAE(a) - MAE(b) on the same rows, with a 95% interval from resampling whole groups (pipeline convention)."""
+    ug, inv = np.unique(groups, return_inverse=True)
+    G = len(ug)
+    sa, sb, cnt = (np.bincount(inv, w, G) for w in (np.abs(a - y), np.abs(b - y), np.ones(len(y))))
+    rng = np.random.default_rng(seed)
+    diffs = np.empty(n)
+    for r in range(n):
+        pick = rng.integers(0, G, G)
+        diffs[r] = (sa[pick].sum() - sb[pick].sum()) / cnt[pick].sum()
+    lo, hi = (float(x) for x in np.percentile(diffs, [2.5, 97.5]))
+    diff = float(np.abs(a - y).mean() - np.abs(b - y).mean())
+    verdict = 'first clearly better' if hi &lt; 0 else 'second clearly better' if lo &gt; 0 else 'not distinguishable'
+    return {'diff': diff, 'ci95': [lo, hi], 'verdict': verdict, 'n_rows': int(len(y)), 'n_groups': int(G)}</code></pre>
+  <p class="codesrc">gpu/evolve_tabular.py, lines 190-203</p>
+  <ul>
+    <li><code>np.unique(..., return_inverse=True)</code> numbers the groups 0..G-1 and maps each row to its group.</li>
+    <li>The three <code>bincount</code> calls sum, per group, the absolute errors of model a, of model b, and the row count.</li>
+    <li>Each resample draws G groups with replacement and recomputes the row-weighted MAE difference from the group sums, which is fast and treats a group as the unit of independence.</li>
+    <li>The verdict is "clearly better" only if the whole 95% percentile interval lies on one side of zero; otherwise "not distinguishable", the older spelling of the wording rule's "no clear difference" (<code>docs/AGENTS.md</code>).</li>
+  </ul>
+  <h4>The nightly's version: cross-fitting</h4>
+  <p>The nightly sweep faces the same optimism with a grid of 288 settings, and handles it without a separate TEST split by <em>cross-fitting</em> (DEC-012):</p>
+<pre><code class="lang-python">def crossfit(P, y, folds):
+    """P: [candidates, rows] out-of-fold predictions. For each fold, take the candidate with the lowest MAE on the OTHER folds
+    and keep its predictions on this fold. Returns (predictions [rows], chosen candidate per fold)."""
+    err = np.abs(P - y)
+    out, chosen = np.empty(len(y)), []
+    for f in range(int(folds.max()) + 1):
+        c = int(np.argmin(err[:, folds != f].mean(axis=1)))
+        out[folds == f] = P[c, folds == f]
+        chosen.append(c)
+    return out, chosen</code></pre>
+  <p class="codesrc">gpu/pipeline/analyze.py, lines 42-51</p>
+  <p>For fold \(f\), the winner is chosen on the other folds' errors and then scored only on fold \(f\), which did not take part in the choice. The row's prediction therefore never benefited from selection on that row. The cost is that different folds may choose different settings, so the reported number describes the procedure "pick the best of the grid on the other folds", not one fixed setting. Chapter 6 discusses this estimator; here it matters as the grid's answer to section 12.4.</p>
+  <pre class="mermaid">flowchart LR
+  A[Hash split by group] --&gt; B[SEARCH rows]
+  A --&gt; C[TEST rows, untouched]
+  B --&gt; D[Generation 0, shared]
+  D --&gt; E[Evolution arm]
+  D --&gt; F[Random arm]
+  E --&gt; G[Freeze winners]
+  F --&gt; G
+  G --&gt; H[Finalists on fresh seeds]
+  H --&gt; I[Score once on TEST]
+  C --&gt; I
+  I --&gt; J[Pre-registered rule lines]</pre>
+  <p>The surface-tension protocol as a flowchart, from <code>gpu/evolve_tabular.py</code>: the TEST rows enter only at the last step.</p>
+  <aside class="key"><p>Search on one set of rows, freeze, retrain the winner on fresh seeds with the same training length as its opponent, and score it once on rows the search never saw, with a rule written before. The search score is never the evidence; the finalist line is.</p></aside>
+
+  <h3 id="ch-12-6">12.6 Results: one adoption, several ties, and a reversal</h3>
+  <h4>Crystal networks (cycle 2, DEC-015)</h4>
+  <p>Cycle 2 searched each of four crystal properties with generation 0 equal to the default settings plus 5 random ones, then 3 generations of 4 children, each individual trained for 40 epochs on the held-out-systems split, 18 individuals per property (<code>gpu/README.md</code> section 6). The finalists were trained for 100 epochs on fresh seeds and compared with the defaults trained the same way. The report records:</p>
+  <div class="tw"><table><thead><tr><th>Property</th><th>Best validation MAE by generation</th><th>Default validation MAE</th><th>Finalist test MAE, evolved vs default (average of runs)</th><th>Evolved minus default, 95% interval</th></tr></thead><tbody>
+    <tr><td>Bulk modulus (log10 GPa)</td><td>0.09473 → 0.09473 → 0.09473 → 0.09473</td><td class="n">0.09699</td><td>0.09099 vs 0.09483</td><td>-0.00384 [-0.00849, +0.000641], no clear difference</td></tr>
+    <tr><td>Shear modulus (log10 GPa)</td><td>0.1644 → 0.1644 → 0.1633 → 0.1633</td><td class="n">0.1733</td><td>0.1601 vs 0.159</td><td>+0.00107 [-0.00283, 0.00509], no clear difference</td></tr>
+    <tr><td>Formation energy (eV/atom)</td><td>0.04935 → 0.0473 → 0.04442 → 0.04442</td><td class="n">0.05204</td><td>0.04122 vs 0.04657</td><td>-0.00535 [-0.00699, -0.00366], <strong>evolved clearly better</strong></td></tr>
+    <tr><td>Band gap, OptB88vdW (eV)</td><td>0.1766 → 0.1766 → 0.1766 → 0.1765</td><td class="n">0.1835</td><td>0.1863 vs 0.1923</td><td>-0.00601 [-0.013, 0.00134], no clear difference</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">docs/results/20261122T014943Z_overnight_REPORT_20261126T0916.md, search section</p>
+  <p>Only formation energy cleared the bar, and it was adopted by a reviewed commit: <code>gpu/recipes.json</code> now trains formation energy with 128 atom features, 5 convolutions, 192 hidden units, learning rate 0.004, weight decay 1e-5 and batch 64, with the evidence string "evolved settings beat the defaults on fresh seeds and test systems, -0.00535 [-0.00699, -0.00366] eV/atom". For band gap the recipe keeps the defaults with the note "the evolved settings were not clearly better". Note also what the generation columns show: in three of four properties the best validation score barely moved after generation 0, so most of the "gain" over the defaults came from the random members of generation 0, not from evolution.</p>
+  <p>Cycle 3 ran a wider second round for formation energy (round r2: up to 8 convolutions, 256 atom features, 384 hidden units; finalists at the same 100 epochs as the round-1 winner after LES-013). Its finalists beat the round-1 winner by -0.00122 eV/atom, interval [-0.00224, -0.000147], with runs taking 48.5 minutes against 36.1. The repository labels that line exploratory, and <code>gpu/recipes.json</code> still holds the round-1 genes: a gain of about 3% of the error for about a third more GPU time per seed was not adopted.</p>
+  <h4>The concrete lab (DEC-007, DEC-008, LES-006)</h4>
+  <p>The lab's phase-2 evolution stopped after generation 13 on the Ladder rule, having trained 280 individuals; its random control trained the same number (<code>lab/README.md</code>). Retrained from scratch over 10 seeds, the evolution champion scored 8.30 MPa RMSE on the MONITOR rows that played no part in choosing, against 7.74 for the random-search champion and 8.57 for a plain network with physics pre-training. The README's own summary: "Evolution added little beyond that", the "that" being physics pre-training, which took the plain network from 14.2 to 8.6 MPa. When the sealed later-age rows were opened once under the pre-registered rule, the champion lost to a ridge regression on log(age): 11.50 against 9.07 MPa, interval [1.08, 3.74] (LES-006). Chapter 18 tells that story as a decision; here it is the far end of the winner's curse, where the rows used for choosing (14 to 28 days) differ systematically from the rows that matter (56 to 365 days).</p>
+  <h4>Surface tension, the weakest family (DEC-038)</h4>
+  <p>By 2026-12-10 the surface-tension family (<code>cleaning_tension</code>: air-water surface tension at the critical micelle concentration, from the SURFPRO compilation) was the task where the models added least over predicting the training mean: trees 4.84, network 5.22, mean 5.55 mN/m in the nightly, and the only task where trees were clearly better than the network (<code>gpu/README.md</code>, "Evolution on the weakest family"). Its network settings had never been tuned. A search was pre-registered in commit bd591e3, with guesses written before the run (the "Guess" column below), and the rule was pushed as 761a0cb before any TEST number existed.</p>
+  <div class="tw"><table><thead><tr><th>Model</th><th>Search CV MAE (736 rows)</th><th>TEST MAE (236 rows, 50 groups)</th></tr></thead><tbody>
+    <tr><td>Evolved network: 256x128, lr 0.008, decay 0.001, huber, 100 epochs, batch 16, input clip 3, no fingerprint inputs</td><td class="n">4.516</td><td class="n">4.697</td></tr>
+    <tr><td>Random-search winner: 128x64, lr 0.004, decay 0.001, squared, 100 epochs, batch 32, clip 3, all inputs</td><td class="n">4.389</td><td class="n">5.430</td></tr>
+    <tr><td>Current settings: 128x64, lr 0.002, decay 0.01, huber, 200 epochs, batch 32, clip 5, all inputs</td><td class="n">4.702</td><td class="n">5.922</td></tr>
+    <tr><td>Trees (histogram gradient boosting, lr 0.05, 15 leaves)</td><td class="n">4.402</td><td class="n">4.800</td></tr>
+    <tr><td>Blend (0.5 evolved + 0.5 trees)</td><td>n/a</td><td class="n">4.624</td></tr>
+    <tr><td>Ridge (alpha 100)</td><td class="n">5.587</td><td class="n">5.770</td></tr>
+    <tr><td>Training mean</td><td class="n">5.720</td><td class="n">5.369</td></tr>
+  </tbody></table></div>
+  <div class="tw"><table><thead><tr><th>Rule line</th><th>Difference (mN/m)</th><th>95% interval</th><th>Verdict</th><th>Guess before the run</th></tr></thead><tbody>
+    <tr><td><strong>Primary:</strong> evolved − trees</td><td class="n">-0.103</td><td>-0.705 to +0.497</td><td>not distinguishable</td><td>10% for "clearly better"</td></tr>
+    <tr><td>evolved − current settings</td><td class="n">-1.224</td><td>-2.010 to -0.383</td><td>evolved clearly better</td><td>30%</td></tr>
+    <tr><td>evolved − random-search winner</td><td class="n">-0.733</td><td>-1.305 to -0.141</td><td>evolved clearly better</td><td>10%</td></tr>
+    <tr><td>blend − trees</td><td class="n">-0.176</td><td>-0.498 to +0.143</td><td>not distinguishable</td><td>15%</td></tr>
+    <tr><td>current − trees</td><td class="n">+1.122</td><td>+0.371 to +1.764</td><td>trees clearly better</td><td>not guessed</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">gpu/evolve_tabular_result_2026-12-10.json (fields models, test_mae, rule); gpu/README.md, "Evolution on the weakest family", Result</p>
+  <p>The primary line failed: the evolved network does not replace the trees, and nothing on the site or in <code>gpu/recipes.json</code> changed (DEC-038). Read the other lines with section 12.4 in mind.</p>
+  <figure class="fig"><svg viewBox="0 0 640 320" role="img" aria-label="Best search score so far against the number of individuals evaluated, for the evolution arm and the random arm of the surface-tension search. Both start at 4.70, drop to 4.53 at the third individual of the shared generation 0. Evolution then improves to 4.522 and 4.516. The random arm stays at 4.528 until its 32nd individual, then drops to 4.389.">
+    <line x1="60" y1="40" x2="60" y2="260" stroke="currentColor"/>
+    <line x1="60" y1="260" x2="600" y2="260" stroke="currentColor"/>
+    <g class="mut" stroke="currentColor" stroke-dasharray="2 4">
+      <line x1="60" y1="67.5" x2="600" y2="67.5"/><line x1="60" y1="122.5" x2="600" y2="122.5"/><line x1="60" y1="177.5" x2="600" y2="177.5"/><line x1="60" y1="232.5" x2="600" y2="232.5"/>
+      <line x1="204.4" y1="40" x2="204.4" y2="260"/><line x1="304.9" y1="40" x2="304.9" y2="260"/><line x1="405.3" y1="40" x2="405.3" y2="260"/><line x1="505.8" y1="40" x2="505.8" y2="260"/>
+    </g>
+    <g font-size="13">
+      <text x="54" y="72" text-anchor="end">4.70</text><text x="54" y="127" text-anchor="end">4.60</text><text x="54" y="182" text-anchor="end">4.50</text><text x="54" y="237" text-anchor="end">4.40</text>
+      <text x="132" y="278" text-anchor="middle">gen 0</text><text x="255" y="278" text-anchor="middle">gen 1</text><text x="355" y="278" text-anchor="middle">gen 2</text><text x="455" y="278" text-anchor="middle">gen 3</text><text x="553" y="278" text-anchor="middle">gen 4</text>
+      <text x="330" y="304" text-anchor="middle">individuals evaluated in each arm, 0 to 43</text>
+    </g>
+    <path d="M60,66.7 L85.1,66.7 L85.1,162.2 L273.5,162.2 L273.5,165.3 L348.8,165.3 L348.8,168.6 L600,168.6" fill="none" stroke="currentColor" stroke-width="2.5"/>
+    <path class="acc" d="M60,66.7 L85.1,66.7 L85.1,162.2 L449.3,162.2 L449.3,238.4 L600,238.4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="7 4"/>
+    <g font-size="13">
+      <text x="430" y="186">evolution: 4.516</text>
+      <text x="456" y="230" class="acc">random: 4.389</text>
+      <text x="92" y="155">best of generation 0: 4.528</text>
+      <text x="92" y="60">current settings: 4.702</text>
+    </g>
+  </svg><figcaption>Best search CV MAE so far (mN/m) in each arm of the surface-tension search, by individual, from <code>best_so_far_curve</code> in <code>gpu/evolve_tabular_result_2026-12-10.json</code>. Generation 0 (12 individuals) is shared. Evolution (solid) improved on generation 0 by 0.012; the random arm (dashed) found the best search score of the run in its fourth batch. Both curves can only fall.</figcaption></figure>
+  <ul>
+    <li><strong>Evolution did not out-search random search.</strong> On its own fitness the random arm found the better individual (4.389 against 4.516). The evolution winner, <code>i_6bb5c53cae</code> of generation 2, is a child of the generation-0 individual <code>i_e321e4186f</code> (search CV 4.5278) with exactly two traits changed: loss from squared to huber and features from all to no fingerprints, as <code>mutate</code> with <code>n_change=2</code> would make it.</li>
+    <li><strong>The search score did not predict TEST.</strong> The individual with the best search score was 0.73 mN/m worse than the evolution winner on TEST, with an interval that excludes zero. That is the winner's curse in its plainest form. The "evolved clearly better than random" line is a true statement about these two finalists on these 50 groups; it is not evidence that evolution searches better, which the search scores contradict.</li>
+    <li><strong>The secondary wins are against weak opponents.</strong> The current settings were clearly worse than the trees on TEST (+1.122), so beating them is a low bar; and no model was clearly better than the training mean on these 50 groups (post hoc, deciding nothing: evolved minus mean -0.671, interval -1.748 to +0.224; trees minus mean -0.569, -1.367 to +0.077).</li>
+    <li><strong>The intervals were wider than guessed.</strong> The smoke run suggested ±0.3 to ±0.4 mN/m; the real TEST intervals are about ±0.6, because 50 groups is not many. A difference smaller than about 0.6 mN/m cannot be resolved on this TEST whatever the search does.</li>
+    <li><strong>The fingerprint story is not supported.</strong> Both TEST-strong networks drop the 481 fingerprint inputs and both TEST-weak ones use all inputs, which invites a story. But across all 76 search individuals the three feature sets have similar median search scores (all inputs 4.73, no fingerprints 4.75, core descriptors 4.66), and three finalists cannot separate a feature effect from luck.</li>
+  </ul>
+  <figure class="fig"><svg viewBox="0 0 640 320" role="img" aria-label="For four models, an open circle marks the search cross-validation MAE and a filled circle the TEST MAE, joined by a line. Current settings 4.70 to 5.92; random winner 4.39 to 5.43; evolved 4.52 to 4.70; trees 4.40 to 4.80. The random winner has the lowest search score but the second-highest TEST score.">
+    <line x1="80" y1="40" x2="80" y2="262" stroke="currentColor"/>
+    <line x1="80" y1="262" x2="600" y2="262" stroke="currentColor"/>
+    <g class="mut" stroke="currentColor" stroke-dasharray="2 4">
+      <line x1="80" y1="40" x2="600" y2="40"/><line x1="80" y1="104.7" x2="600" y2="104.7"/><line x1="80" y1="169.4" x2="600" y2="169.4"/><line x1="80" y1="234.1" x2="600" y2="234.1"/>
+    </g>
+    <g font-size="13">
+      <text x="74" y="45" text-anchor="end">6.0</text><text x="74" y="109" text-anchor="end">5.5</text><text x="74" y="174" text-anchor="end">5.0</text><text x="74" y="239" text-anchor="end">4.5</text>
+    </g>
+    <g stroke="currentColor" stroke-width="2">
+      <line x1="150" y1="208.0" x2="150" y2="50.1"/><line x1="270" y1="248.5" x2="270" y2="113.8"/><line x1="510" y1="246.8" x2="510" y2="195.3"/>
+    </g>
+    <line class="acc" x1="390" y1="232.0" x2="390" y2="208.6" stroke="currentColor" stroke-width="2"/>
+    <g stroke="currentColor" stroke-width="2" fill="none">
+      <circle cx="150" cy="208.0" r="6"/><circle cx="270" cy="248.5" r="6"/><circle cx="510" cy="246.8" r="6"/>
+    </g>
+    <circle class="acc" cx="390" cy="232.0" r="6" fill="none" stroke="currentColor" stroke-width="2"/>
+    <g fill="currentColor">
+      <circle cx="150" cy="50.1" r="6"/><circle cx="270" cy="113.8" r="6"/><circle cx="510" cy="195.3" r="6"/>
+    </g>
+    <circle class="acc" cx="390" cy="208.6" r="6"/>
+    <g font-size="13" text-anchor="middle">
+      <text x="150" y="284">current</text><text x="270" y="284">random winner</text><text x="390" y="284">evolved</text><text x="510" y="284">trees</text>
+      <text x="340" y="306">open circle: search CV MAE on 736 rows; filled: TEST MAE on 236 rows (mN/m)</text>
+    </g>
+  </svg><figcaption>Search score against TEST score for the four finalists of DEC-038. The TEST groups are different and on average harder rows, so all points move up; what matters is the order. By search CV the random winner leads; on TEST it is second worst, and the evolved network, whose search score was third, is best among the networks. Data from <code>gpu/evolve_tabular_result_2026-12-10.json</code>.</figcaption></figure>
+
+  <h4>Where the error comes from: the hard fold (DEC-039)</h4>
+  <p>The search CV had one fold that was the hardest for every one of the 76 individuals. A post-hoc script, <code>gpu/evolve_tabular_hard_fold.py</code>, looked into it using only the 736 SEARCH rows and their saved out-of-fold predictions, so the TEST rows were not used a second time. It decides nothing; it explains.</p>
+  <div class="tw"><table><thead><tr><th>Fold</th><th>Rows</th><th>Groups</th><th>Mean ± sd of the value (mN/m)</th><th>Evolved</th><th>Random winner</th><th>Current</th><th>Trees</th><th>Mean</th><th>Share of rows with a halogen</th></tr></thead><tbody>
+    <tr><td class="n">0</td><td class="n">148</td><td class="n">26</td><td>41.0 ± 8.67</td><td class="n">6.26</td><td class="n">6.85</td><td class="n">7.14</td><td class="n">6.80</td><td class="n">7.84</td><td class="n">0.91</td></tr>
+    <tr><td class="n">1</td><td class="n">147</td><td class="n">26</td><td>34.0 ± 5.67</td><td class="n">3.73</td><td class="n">3.49</td><td class="n">4.04</td><td class="n">3.61</td><td class="n">5.24</td><td class="n">0.47</td></tr>
+    <tr><td class="n">2</td><td class="n">147</td><td class="n">28</td><td>34.3 ± 5.67</td><td class="n">3.60</td><td class="n">3.35</td><td class="n">3.24</td><td class="n">3.50</td><td class="n">5.19</td><td class="n">0.60</td></tr>
+    <tr><td class="n">3</td><td class="n">147</td><td class="n">30</td><td>37.8 ± 6.49</td><td class="n">5.03</td><td class="n">4.52</td><td class="n">4.94</td><td class="n">4.43</td><td class="n">5.37</td><td class="n">0.82</td></tr>
+    <tr><td class="n">4</td><td class="n">147</td><td class="n">30</td><td>34.8 ± 5.65</td><td class="n">3.95</td><td class="n">3.72</td><td class="n">4.14</td><td class="n">3.67</td><td class="n">4.95</td><td class="n">0.53</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">gpu/evolve_tabular_hard_fold_2026-12-10.json (MAE per fold, mN/m)</p>
+  <p>The per-fold numbers reproduce the search score: the row-weighted mean of the evolved column is \((148\times6.26 + 147\times(3.73+3.60+5.03+3.95))/736 = 4.516\), the evolution winner's search CV. Fold 0 is the hard one, and the random winner, which beats the evolved network on folds 1 to 4, loses to it on fold 0 by 0.59. The two networks' search scores (4.389 and 4.516) are therefore not a single comparison but an average of five, in which the evolved network wins the hardest and loses the four easier ones.</p>
+  <p>Most of fold 0's difficulty is one paper. Group 119 is Pałkowski et al. (2013), 70 newly synthesised bis-imidazolium chloride gemini surfactants with tails from methyl to C16, all measured at 25 °C. It carries 61% of fold 0's error and 17% of all search error with under 10% of the rows, and it holds 26 of the family's 34 values above 50 mN/m. Within the series the surface tension falls steadily with chain length (correlation \(r = -0.89\) against carbon count), but with the paper held out the evolved network predicts 38.9 to 53.0 mN/m for values that run from 26.4 to 61.9, a correlation of only 0.18. On the paper's rows the evolved network does best of all models (MAE 8.05 against 9.89 for the random winner, 10.49 for the current settings and 9.46 for the trees); without the paper it is the worst of the three networks (4.15 against 3.81 for the random winner and 4.09 for the current settings). The README marks one reading as speculative: smoother extrapolation to an unseen chemotype may be why the evolved network led on TEST. The paper stays in the data with full weight (DEC-039): removing it would raise the score without making any prediction better.</p>
+  <p>One more number from the same file frames everything: 58% of the label variance lies <em>between</em> reference groups. Grouped cross-validation on this family mostly asks a model to predict a new paper's chemotype, and settings search cannot supply data about chemotypes the training set does not contain.</p>
+  <h4>The pre-registered trial on the nightly's folds (DEC-043)</h4>
+  <p>DEC-038 left the evolved settings as "a candidate for a recipe change, which would need its own pre-registered check on the nightly's grouped CV". That check, <code>gpu/trial_evolved_tension.py</code>, trained the evolved settings exactly as the nightly trains (<code>gpu.train_tabular</code> in cv mode, the family's five reference-group folds, seeds 11, 112, 213, 314, 415) and compared them with the nightly's own cross-fitted network from <code>public/pipeline/tab_cleaning_tension.json</code>. The rule, pushed in commit b7b1b3c before the run: adopt only if the whole interval of MAE(evolved) minus MAE(nightly network) on the 236 rows of the 50 DEC-038 TEST groups is below zero, and the same difference on all 972 rows is at most zero.</p>
+  <div class="tw"><table><thead><tr><th>Line</th><th>Rows</th><th>MAE (mN/m)</th><th>Difference, 95% interval</th><th>Verdict</th></tr></thead><tbody>
+    <tr><td><strong>Primary:</strong> evolved vs nightly network</td><td>50 TEST groups, 236 rows</td><td>5.477 vs 5.901</td><td>-0.424 (-1.023 to +0.277)</td><td>not clear: <strong>no change</strong></td></tr>
+    <tr><td>Guard: evolved vs nightly network</td><td>all 972 rows</td><td>4.838 vs 5.220</td><td>-0.382 (-0.959 to +0.104)</td><td>not clear</td></tr>
+    <tr><td>Evolved vs trees</td><td>TEST groups</td><td>5.477 vs 5.178</td><td>+0.299 (-0.304 to +1.018)</td><td>not clear</td></tr>
+    <tr><td>Blend with evolved vs nightly blend</td><td>TEST groups</td><td>5.105 vs 5.440</td><td>-0.335 (-0.740 to +0.065)</td><td>not clear</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">gpu/trial_evolved_tension_2026-12-10.json; gpu/README.md, "Evolved settings on the nightly's folds"</p>
+  <p>The guesses written beforehand put a pass at about 40% and the TEST difference at about -0.5; it was -0.42, and the interval crossed zero, so nothing changed (DEC-043). The guess that the all-row line would look clearly better, because most of those rows chose the settings, was wrong too. The decisive observation is post hoc and decides nothing: evolved minus trees on the same 50 TEST groups was -0.10 in DEC-038, when the models were trained on the 736 SEARCH rows, and +0.30 here, when they were trained on the nightly's folds. The only thing that changed was which rows trained the models. The ranking of these models moves with the fold split, which is another way of saying the evaluation cannot resolve them.</p>
+  <aside class="note"><p>A small inconsistency in the sources: the gpu README's trial section and DEC-043 say "726 of the 972 rows" chose the settings, while the DEC-038 split in <code>gpu/evolve_tabular_result_2026-12-10.json</code> has 736 SEARCH rows, and \(972 - 236 = 736\). The result file is the primary record; 726 was a typing slip. On 2026-12-12 the README was corrected to 736 and LES-026 records the correction; DEC-043 stays as written, because the decision log is append-only.</p></aside>
+
+  <h3 id="ch-12-7">12.7 When the evaluation cannot rank settings 0.1 apart, more search buys optimism, not accuracy</h3>
+  <p>The surface-tension story generalises into a rule of thumb about when a setting search can pay.</p>
+  <h4>The resolution of an evaluation</h4>
+  <p>Call the <em>resolution</em> of an evaluation the smallest true difference between two settings that it can detect reliably. For a paired comparison with standard error \(\mathrm{SE}_\Delta\) of the measured difference, a 95% interval excludes zero when the difference exceeds about \(1.96\,\mathrm{SE}_\Delta\), so the resolution is of order \(2\,\mathrm{SE}_\Delta\). On the 50 TEST groups the intervals were about ±0.6 mN/m, so \(\mathrm{SE}_\Delta \approx 0.3\) and the resolution is about 0.6 mN/m. The search's top ten differed by 0.155 in total.</p>
+  <p>What would shrink \(\mathrm{SE}_\Delta\)? Two components add:</p>
+  \[ \mathrm{SE}_\Delta^2 \approx \frac{\sigma_{\text{seed}}^2}{k}\cdot 2 + \frac{\sigma_{\text{group}}^2}{G}, \]
+  <p>where \(k\) is the number of seeds averaged per setting, \(\sigma_{\text{seed}}\) is the seed scatter of one training, \(G\) the number of independent groups scored, and \(\sigma_{\text{group}}\) the scatter between groups of the per-group difference in error (the factor 2 counts both settings). More seeds shrink the first term only. The second term, the one that kept the TEST intervals at ±0.6, shrinks only as \(1/\sqrt{G}\): halving it needs four times as many independent groups, here about 200 new papers' worth of surface-tension data. This is the arithmetic behind the project's conclusion in DEC-043: "more settings search is unlikely to help this family. The lever is data: more independent sources".</p>
+  <h4>Search budget against optimism</h4>
+  <p>Section 12.4 gives the other side. Searching \(N\) settings buys an expected optimism of about \(\sigma e_N\), which grows like \(\sqrt{2\ln N}\), while the true improvement found by a search saturates once it reaches the region where settings are near-equal. Past that point every extra evaluation adds optimism and nothing else. A useful check before any search: estimate \(\sigma\) from a few seeds of one setting, multiply by \(e_N\) for the planned budget, and compare with the improvement worth having. For the surface-tension family, \(0.20 \times 2.41 \approx 0.5\) mN/m of expected optimism against a target improvement of a few tenths: the search could not have produced a trustworthy winner however it was run.</p>
+  <h4>What the project does about it</h4>
+  <ul>
+    <li><strong>Treat search output as a candidate, never a result.</strong> Recipes change only by a reviewed commit with its own evidence (DEC-018). DEC-038 called the evolved settings "the best-supported network settings for this family so far and a candidate", and DEC-043 kept them a candidate "until there is data the search has not seen".</li>
+    <li><strong>Keep the status quo on a tie.</strong> A rule of the form "adopt only if the whole interval is below zero" defaults to no change when the evaluation cannot decide. That is a deliberate asymmetry: a change has costs (code, retraining, a new thing to explain) that a tie does not repay.</li>
+    <li><strong>Prefer procedures to winners.</strong> The nightly's cross-fitting reports the error of "pick the best on the other folds", which already includes the selection's cost. <code>crossfit_topk</code> (<code>gpu/pipeline/analyze.py</code>, lines 54-61) averages the top three instead of one, which trades a little bias for less variance of the selected model.</li>
+    <li><strong>Spend compute where it lowers the second term.</strong> DEC-046 turned off nightly seed growth for the table families: its expected gain, about 0.3% for the three blend families by DEC-044's own estimate, was inside the noise, while the GPU time was real. The same reasoning is why the project's next step for these families is new data and a lab pilot (Chapter 17), not more search.</li>
+  </ul>
+  <h4>Open questions</h4>
+  <ul>
+    <li>No search here uses crossover, multi-fidelity methods (successive halving or Hyperband, which train many settings briefly and continue only the promising ones), or a model of the error surface (Bayesian optimisation). With noise this large relative to the differences, it is not clear any of them would help; that is untested.</li>
+    <li>The search spaces themselves were chosen by people, and that choice is a hidden degree of freedom: a better list of values could matter more than a better search over a given list.</li>
+    <li>For formation energy, where the search did pay, the evolved settings have not been re-searched since the nightly began growing ensembles of 10 runs; whether the advantage survives at 10 seeds is not recorded in the repository.</li>
+    <li>The crystal finalist tests re-used the same test crystals across several comparisons in cycles 2 and 3. Each line was pre-specified, but the set of lines grew over time; Chapter 6 discusses multiplicity, and the report itself warns that "with a 95% interval, a few 'clear' results are expected by chance".</li>
+  </ul>
+
+  <div class="exercises"><h3 id="ch-12-ex">Exercises</h3><ol>
+    <li>Show from the identity \(\max(a,b) = \tfrac12(a+b) + \tfrac12|a-b|\) that the expected maximum of two independent standard normals is \(1/\sqrt\pi\). Then use it: two equally good settings are each scored once with noise \(\sigma = 0.2\) mN/m. By how much, on average, does the better-looking score understate the true error?
+      <details><summary>Answer</summary><p>\(\mathbb{E}[\tfrac12(Z_1+Z_2)] = 0\) and \(Z_1 - Z_2 \sim N(0, 2)\), so \(\mathbb{E}|Z_1-Z_2| = \sqrt2\sqrt{2/\pi} = 2/\sqrt\pi\) and \(e_2 = 1/\sqrt\pi \approx 0.564\). The minimum of the two scores is \(\mu - \sigma\max Z\), so it understates the truth by \(0.564 \times 0.2 \approx 0.11\) mN/m on average.</p></details></li>
+    <li>The nightly grid has 288 settings. How many distinct learning rates does it try? If instead 288 settings were drawn with the learning rate log-uniform on a continuous range, what is the probability that at least one falls in the best 2% of that range?
+      <details><summary>Answer</summary><p>Three (0.001, 0.002, 0.004; <code>gpu/pipeline/plan.py</code>, line 46). For random draws, \(1 - 0.98^{288} = 1 - e^{288\ln0.98} \approx 1 - e^{-5.82} \approx 0.997\).</p></details></li>
+    <li>In <code>gpu/evolve_tabular.py</code> the decay list has 6 values (0, 1e-4, 1e-3, 1e-2, 3e-2, 1e-1). Given that decay is one of the two traits <code>mutate</code> picks, what is the probability that a parent at 1e-3 (index 2) moves to 1e-2? to 0? What changes for a parent at 0 (index 0)?
+      <details><summary>Answer</summary><p>With \(k = 6\): a neighbour (1e-2 is index 3) gets \(0.8\times\tfrac12 + 0.2/5 = 0.44\); a non-neighbour such as 0 gets \(0.2/5 = 0.04\). From index 0 the only neighbour is 1e-4, which gets \(0.8 + 0.04 = 0.84\); each other value gets 0.04.</p></details></li>
+    <li>Two settings truly differ by \(\Delta = 0.1\) mN/m. Each search score has independent noise \(\sigma\). Find the probability of picking the worse one for \(\sigma = 0.2\) and \(\sigma = 0.1\). How many seeds per score would bring \(\sigma\) from 0.2 to 0.1 if seed noise were the only noise, and why would that not be enough here?
+      <details><summary>Answer</summary><p>\(\Phi(-0.1/(0.2\sqrt2)) = \Phi(-0.354) \approx 0.36\); \(\Phi(-0.707) \approx 0.24\). Four times as many seeds halve the seed part. It would not be enough because setting-by-row noise does not shrink with seeds; on this family the between-group variance (58% of label variance) dominates, and only more independent groups reduce it.</p></details></li>
+    <li>Using the per-fold table of section 12.6, verify that the random winner's out-of-fold MAE over the 736 SEARCH rows is 4.389 mN/m. Then compute what its MAE would be if fold 0 were scored with the evolved network's 6.26 instead of its own 6.85.
+      <details><summary>Answer</summary><p>\((148\times6.85 + 147\times(3.49+3.35+4.52+3.72))/736 = (1013.8 + 2216.8)/736 \approx 4.389\). With 6.26 for fold 0: \((926.5 + 2216.8)/736 \approx 4.271\). The random winner's lead over the evolved network on the search score comes entirely from folds 1 to 4; on the hard fold it loses by 0.59.</p></details></li>
+    <li>Why are the crystal finalists retrained on seeds 21, 22 (and 23) instead of re-using the search run on seed 11? Which part of the winner's curse does that remove, and which part does it not?
+      <details><summary>Answer</summary><p>The search run on seed 11 was selected partly for its seed luck; new seeds are independent of the selection, so their average is unbiased for the setting's mean behaviour on given data. It does not remove the luck of the setting fitting the validation crystals well; only scoring on test crystals that played no part in the selection removes that.</p></details></li>
+    <li>LES-013 says nothing checks that finalists and their comparison runs trained for the same number of epochs. Propose a test for <code>gpu/pipeline/tests/</code> that would catch a mismatch, using only plan data (no training).
+      <details><summary>Answer</summary><p>One option: build a cycle-3 plan in a temporary folder whose cycle-2 config records <code>final_epochs</code> 100, call the planning code that creates the round-r2 finalist jobs, and assert that the <code>--epochs</code> argument of every <code>evof_</code> finalist job equals the epochs recorded in the <code>run_config.json</code> (or the plan entry) of the jobs matched by <code>compare_to</code>. A second assertion should fail when <code>--final-epochs 150</code> is passed, unless the comparison runs also used 150.</p></details></li>
+    <li>The lab's phase-2 fitness is RMSE + SE + λV, while the reported reward is −(RMSE + λV). Explain why ranking by the first is a reasonable defence against the winner's curse, and give a situation in which it would rank a truly better individual below a worse one.
+      <details><summary>Answer</summary><p>Adding the standard error ranks individuals by an upper confidence bound of their error, so a score that looks good only because it is uncertain is penalised; lucky, high-variance individuals are less likely to become parents. It misranks when a truly better individual has a larger SE (for example its errors are concentrated in a few groups) and the difference in SE exceeds the true difference in RMSE.</p></details></li>
+    <li>DEC-043's evolved-minus-trees difference on the same 50 TEST groups was -0.10 when trained on the SEARCH rows and +0.30 when trained on the nightly's folds. Neither interval excluded zero. What does the change of sign tell you, and what would you need to rank these two models?
+      <details><summary>Answer</summary><p>That the ranking depends on which rows trained the models as much as on the models: the difference is within the evaluation's resolution (about ±0.6 mN/m). To rank them you would need a smaller standard error of the difference, which mostly means more independent groups (new sources), not more seeds or more search.</p></details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-12-src">Sources for this chapter</h3><ul>
+    <li>Repository code: <code>gpu/evolve_tabular.py</code>, <code>gpu/evolve_tabular_hard_fold.py</code>, <code>gpu/trial_evolved_tension.py</code>, <code>gpu/pipeline/evolve.py</code>, <code>gpu/pipeline/plan.py</code>, <code>gpu/pipeline/analyze.py</code>, <code>gpu/pipeline/report.py</code>, <code>gpu/run_pipeline.py</code>, <code>lab/evolve.mjs</code>, <code>lab/genome.mjs</code>, <code>lab/reward.mjs</code>, <code>lab/evolve2.mjs</code>, <code>lab/genome2.mjs</code>, <code>lab/reward2.mjs</code>, <code>lab/evo2_core.mjs</code>.</li>
+    <li>Repository results: <code>gpu/evolve_tabular_result_2026-12-10.json</code>, <code>gpu/evolve_tabular_hard_fold_2026-12-10.json</code>, <code>gpu/trial_evolved_tension_2026-12-10.json</code>, <code>docs/results/20261122T014943Z_overnight_REPORT_20261126T0916.md</code>, <code>gpu/recipes.json</code>.</li>
+    <li>Repository documents: <code>gpu/README.md</code> (sections 6, 7, 8 and "Evolution on the weakest family", "Where the hard fold's error comes from", "Evolved settings on the nightly's folds"), <code>lab/README.md</code>, <code>docs/DECISIONS.md</code> (DEC-007, DEC-008, DEC-012, DEC-015, DEC-018, DEC-038, DEC-039, DEC-043, DEC-044, DEC-046, LES-006, LES-010, LES-013), <code>docs/AGENTS.md</code> (wording rule).</li>
+    <li>J. Bergstra and Y. Bengio, "Random search for hyper-parameter optimization", <em>Journal of Machine Learning Research</em> 13 (2012) 281-305. <a href="https://www.jmlr.org/papers/v13/bergstra12a.html">jmlr.org/papers/v13/bergstra12a.html</a></li>
+    <li>E. Real, A. Aggarwal, Y. Huang and Q. V. Le, "Regularized evolution for image classifier architecture search", AAAI 2019. <a href="https://arxiv.org/abs/1802.01548">arXiv:1802.01548</a></li>
+    <li>M. Jaderberg et al., "Population based training of neural networks", 2017. <a href="https://arxiv.org/abs/1711.09846">arXiv:1711.09846</a></li>
+    <li>J.-B. Mouret and J. Clune, "Illuminating search spaces by mapping elites", 2015. <a href="https://arxiv.org/abs/1504.04909">arXiv:1504.04909</a></li>
+    <li>A. Blum and M. Hardt, "The Ladder: a reliable leaderboard for machine learning competitions", ICML 2015. <a href="https://arxiv.org/abs/1502.04585">arXiv:1502.04585</a></li>
+    <li>G. C. Cawley and N. L. C. Talbot, "On over-fitting in model selection and subsequent selection bias in performance evaluation", <em>Journal of Machine Learning Research</em> 11 (2010) 2079-2107, on the optimism of selection on the same data. <a href="https://www.jmlr.org/papers/v11/cawley10a.html">jmlr.org/papers/v11/cawley10a.html</a></li>
+    <li>G. Blom, <em>Statistical Estimates and Transformed Beta-Variables</em>, Wiley, 1958 (the approximation for expected normal order statistics).</li>
+    <li>The surfactant series of DEC-039: Pałkowski et al. (2013), <em>Chem. Biol. Drug Des.</em> 83, 278, as cited in <code>gpu/README.md</code>, <a href="https://doi.org/10.1111/cbdd.12236">doi:10.1111/cbdd.12236</a>; only its surface-tension and CMC values are used (DEC-039).</li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Hyperparameter</dt><dd>A setting that decides how a model is trained (layer sizes, learning rate, weight decay, epochs) and is not fitted by training itself.</dd>
+    <dt>Search space</dt><dd>The set of all settings a search may try, here the product of per-trait value lists.</dd>
+    <dt>Seed noise</dt><dd>The scatter between trainings of the same setting that differ only in their random seed.</dd>
+    <dt>Grid search</dt><dd>Training every combination of a few values per setting.</dd>
+    <dt>Random search</dt><dd>Drawing each setting of each trial independently at random from its range or list.</dd>
+    <dt>Low effective dimensionality</dt><dd>The observation that a model's error depends strongly on only a few of its settings, which makes random search more efficient than a grid.</dd>
+    <dt>Evolutionary search</dt><dd>A search that keeps scored individuals and makes new ones by mutating (or recombining) the better ones.</dd>
+    <dt>Truncation selection</dt><dd>Selecting only the best few individuals as parents, as the GPU searches do with the best two.</dd>
+    <dt>Boltzmann selection</dt><dd>Choosing parents with probability proportional to exp(reward/T), so a temperature T sets how strongly better individuals are favoured.</dd>
+    <dt>Rank-based selection</dt><dd>Choosing parents by a weight that depends on their rank, not the size of their score.</dd>
+    <dt>MAP-Elites</dt><dd>Keeping the best individual of each cell of a grid of solution kinds, so different kinds of solution survive.</dd>
+    <dt>Lamarckian inheritance</dt><dd>Starting a child network from its parent's trained weights instead of from random weights.</dd>
+    <dt>Crossover</dt><dd>Making a child by combining genes of two parents; not used anywhere in this repository.</dd>
+    <dt>Winner's curse</dt><dd>The bias by which the best of many noisy scores overstates the true quality of the chosen candidate.</dd>
+    <dt>Expected maximum of N normals</dt><dd>The mean of the largest of N independent standard normal draws, about 0.56 for N = 2 and 2.4 for N = 76, bounded by the square root of 2 ln N.</dd>
+    <dt>Regression toward the mean</dt><dd>The tendency of a candidate selected for an extreme score to score closer to average when measured again.</dd>
+    <dt>Finalist</dt><dd>A search winner retrained on fresh seeds and scored once on rows the search never used.</dd>
+    <dt>Frozen round</dt><dd>A search whose candidates and winners are fixed in a write-once file before any test score is computed.</dd>
+    <dt>Ladder rule</dt><dd>Declaring a new best model only if it beats the current one by more than the standard error of their difference.</dd>
+    <dt>Upper confidence bound</dt><dd>An error estimate plus its standard error, used to rank uncertain candidates pessimistically.</dd>
+    <dt>Cross-fitting</dt><dd>Choosing a setting for each fold on the other folds only, so no row is scored by a choice it influenced.</dd>
+    <dt>Resolution of an evaluation</dt><dd>The smallest true difference between two models that the evaluation can detect, about twice the standard error of the measured difference.</dd>
+  </dl>
+</section>

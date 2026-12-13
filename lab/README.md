@@ -92,7 +92,7 @@ has TRAIN rows.
 | `preregister.mjs` | Names the models that will be scored on FUTURE, with their hashes and the vault hash, and writes `preregistration.json` once. `--dry-run` prints instead, and `--out` writes elsewhere. |
 | `scoring.mjs` | Re-hashes each pre-registered model file and scores it on a set of rows, overall, by seen and unseen mixes, by mix group and by age band. `open_vault.mjs` uses it. |
 | `rehearse_scoring.mjs` | Runs `scoring.mjs` on SELECT for any pre-registration and checks the MAE equals the registered SELECT MAE. It tests the opening's code path without the vault. |
-| `open_vault.mjs` | The single opening described above. It was run once, on 2026-11-21 (commit c906094). |
+| `open_vault.mjs` | The single opening described above. It was run once, on 2026-11-21 (commit c906094). Its first-line comment, "The real opening has never been run.", was written before the opening and is now out of date. The file is kept byte-for-byte as pre-registered, because `preregistration.json` holds its SHA-256 (0c8d2098...) and the opener checks it, so the comment is corrected here and not in the file. |
 | `smoke.mjs` | `npm run lab:smoke`: splits, baselines, a 14-network evolution in a fresh temporary archive, the isolation check, and a determinism check against `archive_smoke/`. |
 
 ### The baselines exactly

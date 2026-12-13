@@ -1,0 +1,680 @@
+<section class="chapter" id="ch-13" data-part="Part V Software">
+  <header class="chhead">
+    <p class="chnum">Chapter 13</p>
+    <h2>The nightly GPU pipeline</h2>
+    <p class="chlede">Every night at 01:17 a laptop GPU wakes up, decides which of fourteen models need retraining, trains them while watching its own temperature, writes a report that grades every model against tuned trees, exports the numbers the website shows, and commits them. This chapter takes that program apart: the plan, the orchestrator, the task key that defines "unchanged", the registry, seed growth, the report, the site export, the publishing step and the Windows scheduling, together with the failures that shaped each piece and the tests that now guard it.</p>
+  </header>
+
+  <h3 id="ch-13-1">13.1 A night is a plan, a set of child processes and a report, all in one folder</h3>
+  <p>The pipeline is one entry point, <code>gpu/run_pipeline.py</code>, and a package of eight modules in <code>gpu/pipeline/</code>, plus the site exporter <code>gpu/export_site.py</code>:</p>
+  <div class="tw"><table><thead><tr><th>Module</th><th>Lines</th><th>Job</th></tr></thead><tbody>
+    <tr><td><code>gpu/run_pipeline.py</code></td><td class="n">676</td><td>command line, start-up safety (console guard, watchdog, keep-awake, run lock), building or resuming the plan, calling everything else in order</td></tr>
+    <tr><td><code>gpu/pipeline/plan.py</code></td><td class="n">358</td><td>what a profile runs: the list of jobs, their queues, arguments and time guesses</td></tr>
+    <tr><td><code>gpu/pipeline/orchestrator.py</code></td><td class="n">542</td><td>runs the jobs as child processes in a GPU queue and a CPU queue, with retries, resume, stop files, a time budget and thermal checks</td></tr>
+    <tr><td><code>gpu/pipeline/nightly.py</code></td><td class="n">563</td><td>task keys, the registry, seed growth and carrying runs between nights</td></tr>
+    <tr><td><code>gpu/pipeline/analyze.py</code></td><td class="n">712</td><td>turns raw run folders into cross-fitted comparisons with group bootstrap verdicts and conformal intervals</td></tr>
+    <tr><td><code>gpu/pipeline/report.py</code></td><td class="n">745</td><td>writes <code>REPORT.md</code>, <code>summary.json</code> and a shareable <code>share.zip</code> without local paths</td></tr>
+    <tr><td><code>gpu/pipeline/evolve.py</code></td><td class="n">305</td><td>the generations of crystal networks used by the cycle profiles (Chapter 12)</td></tr>
+    <tr><td><code>gpu/pipeline/publish.py</code></td><td class="n">165</td><td>after a real nightly: export the site files, copy the report into <code>docs/results/</code>, commit exactly those</td></tr>
+    <tr><td><code>gpu/pipeline/ab.py</code></td><td class="n">114</td><td>one-off A/B tests on whether the nightly should train on new rows</td></tr>
+    <tr><td><code>gpu/export_site.py</code></td><td class="n">441</td><td>writes <code>public/pipeline/*.json</code> from the registry, including small tree models the browser runs</td></tr>
+  </tbody></table></div>
+  <p>Every run gets its own folder, <code>gpu/runs/pipeline/&lt;UTC time&gt;_&lt;tag&gt;/</code>, for example <code>20261211T061729Z_nightly</code> (06:17:29 UTC is 01:17:29 at the laptop's local time, five hours behind). The folder holds the whole story of the run: <code>plan.json</code> (what was meant to run), <code>state.json</code> (what happened to each job, attempt by attempt), <code>STATUS.txt</code> and <code>HEARTBEAT</code> (refreshed every 30 seconds while it runs), <code>telemetry.csv</code> (GPU temperature, power, memory and utilisation every 10 seconds), <code>logs/&lt;job&gt;.log</code>, <code>jobs/&lt;job&gt;/...</code> with every result, and at the end <code>REPORT.md</code>, <code>summary.json</code> and <code>share.zip</code>. Git ignores <code>gpu/runs/</code>; what reaches the repository is the report copy and the site export (section 13.11).</p>
+  <p>The program's contract is written at the top of its file:</p>
+<pre><code class="lang-python">Exit codes: 0 everything finished; 1 finished but some jobs failed; 2 stopped early (STOP, Ctrl+C or the time budget; resume to continue);
+3 the pipeline program itself crashed (rerun with --resume); 4 not started (a check failed).
+
+To stop: create a file named STOP in the pipeline folder (finish the running job, start no more) or STOP_NOW, or press Ctrl+C.
+Keep the laptop plugged in with its lid open (a closed lid sleeps the laptop whatever this program asks).</code></pre>
+  <p class="codesrc">gpu/run_pipeline.py, lines 14-18</p>
+  <p>Three design rules run through all of it. Nothing is ever deleted: an old report is renamed, an old plan is copied aside, a lock is released by overwriting it. Every write that matters is atomic (section 13.4). And the pipeline reads data only through the sealed-data guard in <code>gpu/data.py</code> (Chapter 5); at the end of every run it compares the sizes and modification times of <code>lab/vault/</code> with a snapshot taken at the start, using <code>stat()</code> only, so a report can state that the sealed folder was not touched.</p>
+  <p>One night, from the scheduled start to the commit, looks like this:</p>
+  <pre class="mermaid">flowchart TD
+  A["01:17 Task Scheduler starts the task"] --&gt; B["run_overnight.ps1 -Nightly"]
+  B --&gt; C{"RUNNING.lock held by a live process?"}
+  C -- yes --&gt; X["exit 4: nothing pulled, nothing trained"]
+  C -- no --&gt; D["git pull: fast-forward, else rebase"]
+  D --&gt; E["run_pipeline: console guard and start-up watchdog"]
+  E --&gt; F["keep Windows awake, take the run lock"]
+  F --&gt; G["build_nightly_plan: task keys against the registry"]
+  G --&gt; H["carry last nights runs in"]
+  H --&gt; I["Orchestrator: GPU queue and CPU queue"]
+  I --&gt; J["sealed folder unchanged?"]
+  J --&gt; K["update_registry"]
+  K --&gt; L["REPORT.md, summary.json, share.zip"]
+  L --&gt; M["publish: export public/pipeline"]
+  M --&gt; N{"nothing planned and no site file changed?"}
+  N -- yes --&gt; O["no commit"]
+  N -- no --&gt; P["commit site files and report only, rebase onto remote"]
+  P --&gt; Q["push only if registered with -PushResults"]</pre>
+  <p>One night of the nightly profile, from <code>gpu/schedule_nightly.ps1</code>, <code>gpu/run_overnight.ps1</code>, <code>gpu/run_pipeline.py</code> and <code>gpu/pipeline/publish.py</code>. The sections below follow the boxes.</p>
+
+  <h3 id="ch-13-2">13.2 Profiles turn one program into many kinds of run</h3>
+  <p>The same program runs a three-minute rehearsal, a ten-hour first training of everything, a cycle that adds experiments to an earlier folder, or the nightly retrain. The choice is the <code>--profile</code> argument (<code>gpu/run_pipeline.py</code>, lines 356-357), which accepts twelve values: <code>smoke</code>, <code>standard</code>, <code>holdout</code>, <code>holdout-smoke</code>, <code>cycle2</code>, <code>cycle2-smoke</code>, <code>cycle3</code>, <code>cycle3-smoke</code>, <code>tiefix</code>, <code>tiefix-smoke</code>, <code>nightly</code> and <code>nightly-smoke</code>. Every real profile has a smoke twin that runs the same machinery on tiny settings, so the code path is tested before the long run.</p>
+  <div class="tw"><table><thead><tr><th>Profile</th><th>What it runs</th><th>Default time budget</th><th>Folder</th></tr></thead><tbody>
+    <tr><td><code>smoke</code></td><td>the whole chain in minutes: tiny grids, 800 crystals, a few epochs; "proves the machinery works", its numbers mean nothing</td><td>none</td><td>new, pointer <code>LAST_REHEARSAL.txt</code></td></tr>
+    <tr><td><code>standard</code></td><td>a 288-setting network sweep with 5 seeds for each table family plus tuned tree and linear baselines; crystal-graph networks for four JARVIS-DFT properties with tree baselines</td><td>10 h</td><td>new, pointer <code>LAST_PIPELINE.txt</code></td></tr>
+    <tr><td><code>cycle2</code></td><td>adds held-out-chemical-systems runs, stronger structure-feature trees and the generations of crystal networks (Chapter 12)</td><td>12 h</td><td>extends the newest real folder</td></tr>
+    <tr><td><code>cycle3</code></td><td>adds held-out elements, fine-tuning from formation energy, a wider formation-energy search, and the table families the folder never trained</td><td>12 h</td><td>extends</td></tr>
+    <tr><td><code>tiefix</code></td><td>retrains the held-out-systems networks and trees under the fixed neighbour rule (DEC-020) and compares them with the originals</td><td>10 h (the default for anything that is not a cycle or a nightly)</td><td>extends</td></tr>
+    <tr><td><code>nightly</code></td><td>only the tasks whose key changed, plus crystal seed growth (sections 13.5-13.7)</td><td>8 h</td><td>new, pointer <code>LAST_NIGHTLY.txt</code></td></tr>
+  </tbody></table></div>
+  <p class="codesrc">gpu/pipeline/plan.py, lines 1-10; gpu/run_pipeline.py, lines 403-421; gpu/README.md sections 5-8</p>
+  <p>The budget line is one expression: <code>budget = a.budget_hours if a.budget_hours is not None else (None if smoke_run else (12.0 if cycle else 8.0 if nightly else 10.0))</code> (line 421), where <code>cycle</code> is true only for the <code>cycle2</code> and <code>cycle3</code> profiles (line 403), so <code>standard</code>, <code>holdout</code> and <code>tiefix</code> all get 10 hours. A budget does not kill a running job; it stops <em>starting</em> new ones (section 13.4). The nightly's 8 hours leave room inside the 10-hour limit of the scheduled task.</p>
+  <p>The standard profile orders its jobs so that a run cut short still leaves a useful report: "crystal bulk and shear modulus (3 seeds each), then every tabular family, then formation energy and band gap" (<code>plan.py</code>, lines 7-8). CPU baseline jobs run beside the GPU queue. The first full run of this profile on the laptop's RTX 5070 Laptop GPU finished 26 jobs in 2.8 hours (<code>gpu/README.md</code> section 5).</p>
+  <p>Extending profiles refuse to mix kinds: "A rehearsal can never extend a real folder or the reverse: their job names are the same, so the program refuses" (<code>gpu/README.md</code> section 6). Before extending, the old <code>plan.json</code> is copied to <code>plan.before_extend_&lt;time&gt;.json</code> (line 510); the extension only appends jobs whose ids are new. A separate flag, <code>--ab</code>, runs a one-off A/B test whose folder has its own pointer (<code>LAST_ONEOFF.txt</code>) and "never counts as the main run" (section 13.9).</p>
+
+  <h3 id="ch-13-3">13.3 A plan is a list of jobs, each a command line with its expected outputs</h3>
+  <p>A plan is a JSON document whose heart is a list of jobs. Each job is a dictionary that says everything the orchestrator needs to know. The crystal jobs of the nightly show every field:</p>
+<pre><code class="lang-python">def crystal_jobs(t, recipe, *, device, smoke, small_ram, cpu_threads, seeds=None, trees=True):
+    from gpu.pipeline.evolve import genes_args
+    from gpu.pipeline.plan import BIG_TARGETS, STRUCT_EST_MIN, TREES_EST_MIN, _struct_job
+    lim = ['--limit', '800'] if smoke else (['--limit', '40000'] if (t in BIG_TARGETS and small_ram) else [])
+    genes = recipe.get('genes', 'default')
+    extra = ([] if genes == 'default' else genes_args(genes)) + ['--neighbor-ties', NEIGHBOR_TIES]
+    seeds = seeds if seeds is not None else [11, 12] if smoke else recipe['seeds']
+    epochs = 3 if smoke else recipe.get('epochs', 100)
+    big = genes != 'default' and (genes.get('conv', 3) &gt; 3 or genes.get('atom_features', 64) &gt; 64)
+    jobs = [_struct_job(f'struct_{t}_sys_s{sd}', t, 'system', sd, device=device, epochs=epochs, lim=lim, smoke=smoke, extra=extra,
+                        est=int(STRUCT_EST_MIN[t] * (1.8 if big else 1.0))) for sd in seeds]
+    if not trees:
+        return jobs
+    jobs.append({'id': f'trees_{t}_sys', 'queue': 'cpu', 'group': 'baseline', 'target': t, 'split': 'system',
+                 'argv': ['-m', 'gpu.structure.baseline_trees', '--target', t, '--threads', str(cpu_threads), '--split', 'system',
+                          '--feature-sets', 'composition,comp+cell,rich', '--neighbor-ties', NEIGHBOR_TIES, '--output', '{JOB_DIR}/trees.json', *lim],
+                 'expect': ['trees.json', 'trees_predictions.npz'], 'env': {'OMP_NUM_THREADS': str(cpu_threads)}, 'timeout_s': 5 * 3600,
+                 'est_minutes': 1 if smoke else TREES_EST_MIN[t] + 5})
+    return jobs</code></pre>
+  <p class="codesrc">gpu/pipeline/nightly.py, lines 122-140</p>
+  <ul>
+    <li><code>id</code> names the job and its folder: <code>struct_formation_energy_peratom_sys_s21</code> is the formation-energy network on the held-out-systems split with seed 21.</li>
+    <li><code>queue</code> is <code>gpu</code> for networks and <code>cpu</code> for tree baselines; the two queues run side by side.</li>
+    <li><code>group</code> and <code>target</code> are labels the analysis uses to find the jobs of one task.</li>
+    <li><code>argv</code> is a Python command line, run as <code>python -m ...</code>. Placeholders such as <code>{JOB_DIR}</code>, <code>{PIPE_DIR}</code> and <code>{RUN_OF:&lt;job&gt;}</code> are filled in by the orchestrator at launch (<code>_argv</code>, <code>orchestrator.py</code> lines 235-244), so <code>plan.json</code> contains no absolute paths.</li>
+    <li><code>expect</code> lists glob patterns of files that must exist <em>and be readable</em> for the job to count as done.</li>
+    <li><code>resumable</code> and <code>resume_glob</code> (set in <code>_struct_job</code>, <code>plan.py</code> lines 199-209) tell the orchestrator how to find an unfinished run folder to continue from its checkpoint.</li>
+    <li><code>timeout_s</code> is a hard limit (8 hours for the two big targets, 4 for the others, 5 for trees).</li>
+    <li><code>est_minutes</code> is a guess for display only; the plan's guesses come from measured minutes on the RTX 5070 Laptop (<code>STRUCT_EST_MIN</code>, <code>TAB_EST_MIN</code>). Settings with more than 3 convolutions or more than 64 atom features are guessed at 1.8 times the default; for formation energy that is \(20 \times 1.8 = 36\) minutes, which matches the 36 minutes per seed the README reports for its evolved settings.</li>
+    <li><code>after</code>, when present, lists jobs that must be done first (a fine-tuning run waits for the network it starts from).</li>
+  </ul>
+  <p>The memory-dependent <code>--limit 40000</code> exists because the two big targets have about 94,000 crystals "and the graphs need several GB of memory" (<code>plan.py</code>, line 30); on a computer reporting under 24 GB the plan caps them. <code>python -m gpu.run_pipeline --profile standard --dry-run</code> prints the plan without running it, using <code>describe()</code> (<code>plan.py</code>, lines 179-189), with each queue's job list and the sum of its guesses.</p>
+
+  <h3 id="ch-13-4">13.4 The orchestrator runs each job as a child process and survives what laptops do</h3>
+  <p><code>gpu/pipeline/orchestrator.py</code> is a small job runner. It knows nothing about networks; it starts commands, watches them and records what happened.</p>
+  <h4>Queues and workers</h4>
+  <p>Pending jobs are split into a GPU queue and a CPU queue (<code>_pools</code>, lines 474-486). The GPU queue gets <code>gpu_slots</code> worker threads (1 by default; 2 for the cycle and tiefix profiles on a computer that reports at least 28 GB of memory, because, as the option's help text says, "the card was ~20% busy with one job"; <code>gpu/run_pipeline.py</code>, lines 376 and 405-412), the CPU queue gets <code>cpu_workers</code> (default 1, each job with 2 threads so the GPU jobs keep a core). Each worker repeatedly takes the first job whose dependencies are done:</p>
+<pre><code class="lang-python">                for i, jid in enumerate(list(dq)):
+                    deps = self.jobs[jid].get('after', [])
+                    stats = [self.state['jobs'].get(d, {}).get('status') for d in deps]
+                    if all(x == DONE for x in stats):
+                        del dq[i]
+                        return jid
+                    bad = [d for d, x in zip(deps, stats) if x not in (DONE, PENDING, RUNNING)]
+                    if bad:
+                        del dq[i]
+                        self.state['jobs'][jid]['status'] = 'skipped_dependency'
+                        self.event(jid, f'not started: it needs {", ".join(bad)}, which did not finish')
+                        self.save()
+                        break  # the queue changed: scan again at once</code></pre>
+  <p class="codesrc">gpu/pipeline/orchestrator.py, lines 434-446</p>
+  <p>A job whose dependency failed is not left waiting forever; it is marked <code>skipped_dependency</code> with an event saying why. A bug inside the runner for one job is caught by the worker and recorded as that job's failure, because "a bug in the runner must not kill the night" (line 465).</p>
+  <h4>The life of one job</h4>
+  <pre class="mermaid">flowchart LR
+  P[pending] --&gt; R[running]
+  R --&gt;|outputs readable| D[done]
+  R --&gt;|exit code, retries left| R
+  R --&gt;|second failure| F[failed]
+  R --&gt;|longer than timeout_s| T[timeout]
+  R --&gt;|STOP_NOW or Ctrl+C| I[interrupted]
+  R --&gt;|GPU at 92 C for 30 s| C[cool down, retry]
+  C --&gt; R
+  P --&gt;|STOP or budget used| S[skipped]
+  P --&gt;|dependency failed| SD[skipped_dependency]</pre>
+  <p>Job states in <code>gpu/pipeline/orchestrator.py</code>. On resume, running, interrupted and skipped jobs return to pending (lines 193-200); failed and timed-out ones return only with <code>--retry-failed</code>; a done job whose outputs went missing returns too.</p>
+  <p>The core loop for one job:</p>
+<pre><code class="lang-python">    def run_job(self, jid):
+        job, st = self.jobs[jid], self.state['jobs'][jid]
+        if st['status'] == DONE and self.outputs_ok(job):
+            return
+        failures, thermal, attempt, fresh_only = 0, 0, len(st['attempts']), False
+        while True:
+            if self.stop_requested():
+                st['status'] = 'skipped_stop'
+                self.save()
+                return
+            if self.over_budget():
+                st['status'] = 'skipped_budget'
+                self.event(jid, 'not started: the time budget is used up')
+                self.save()
+                return
+            if job['queue'] == 'gpu':
+                self.cool_down(jid)
+            resume = None if fresh_only else self._resume_dir(job)
+            extra = ['--resume', str(resume)] if resume else []
+            attempt += 1
+            st['status'] = RUNNING
+            ...
+            rc, note, secs = self._spawn(job, self._argv(job, extra), attempt)
+            ...
+            if note in ('ok', 'stopped', 'hot') and self.outputs_ok(job):  # a job stopped just after finishing is finished
+                st['status'] = DONE
+                ...
+            if note == 'hot':
+                thermal += 1
+                ...
+                if thermal &gt; 3:
+                    st['status'] = FAILED
+                    self.save()
+                    return
+                end = time.time() + 1200
+                while time.time() &lt; end and not self.stop_now():
+                    t = self.tel.temps(1) if self.tel else []
+                    if not t or t[0] &lt;= self.cool_c:
+                        break
+                    time.sleep(self.poll)
+                continue
+            failures += 1
+            ...
+            if resume:
+                fresh_only = True  # a resume that fails (for example, the saved config differs) is retried from scratch
+            if failures &gt;= self.max_attempts:
+                st['status'] = FAILED
+                self.save()
+                return</code></pre>
+  <p class="codesrc">gpu/pipeline/orchestrator.py, lines 357-421 (trimmed)</p>
+  <ul>
+    <li><strong>Stop and budget are checked before each attempt</strong>, never during one: <code>STOP</code> lets the running job finish and starts nothing new; the budget likewise only prevents starts.</li>
+    <li><strong>Resume first.</strong> If the job is resumable and an unfinished run folder exists (one with a <code>run_config.json</code> but no <code>result.json</code>), the attempt continues it with <code>--resume</code>, so a reboot costs minutes since the last checkpoint, not the whole job. If a resumed attempt fails, the next attempt starts fresh (<code>fresh_only</code>).</li>
+    <li><strong>"Done" means readable outputs.</strong> The return code is not trusted alone. <code>outputs_ok</code> requires every <code>expect</code> pattern to match a file that parses: a <code>.json</code> must load, a <code>.npz</code> must pass a zip integrity test, anything else must be non-empty, because "a job killed mid-write leaves a truncated .json or .npz" (<code>_file_ok</code>, lines 253-264). Conversely, a job that was stopped or cooled down just after writing complete outputs counts as done.</li>
+    <li><strong>Two attempts by default</strong> (<code>--max-attempts 2</code>): a flaky job is retried once, and one bad job cannot stop the others.</li>
+  </ul>
+  <h4>Watching the temperature</h4>
+  <p>A <code>Telemetry</code> thread runs <code>nvidia-smi</code> every 10 seconds and appends temperature, power, memory and utilisation to <code>telemetry.csv</code>. Two rules use it. Inside a job, <code>too_hot()</code> is true when the last three readings are all at or above <code>hot_c</code> (92 °C by default): requiring three consecutive readings, about 30 seconds, is a debounce that ignores a single spike. The job is then terminated (it resumes from its checkpoint), the runner waits up to 20 minutes for 75 °C, and retries; more than three thermal stops make it a failure. Between jobs, <code>cool_down</code> waits up to 15 minutes for a hot card (82 °C or more) to fall to 75 °C, but only if the card is idle:</p>
+<pre><code class="lang-python">        t = self.tel.temps(1) if self.tel else []
+        if not t or t[0] &lt; self.warm_c:
+            return
+        if self.gpu_jobs_running():
+            self.event(jid, f'GPU at {t[0]:.0f} C with another GPU job running: starting without a cool-down wait (the {self.hot_c:.0f} C guard still applies)')
+            return</code></pre>
+  <p class="codesrc">gpu/pipeline/orchestrator.py, lines 307-312</p>
+  <p>That second condition is LES-016: with two GPU slots, the other slot's job keeps the card hot, so the wait "protected nothing and could add up to 15 idle minutes before every job of a long run". Stale readings are ignored ("no fresh reading: do not wait blind", line 317). Ending a child process is also staged: <code>terminate()</code>, then <code>kill()</code> if it has not exited within 20 seconds (<code>_spawn</code>, lines 344-349).</p>
+  <h4>Writing files so that a crash cannot leave half of one</h4>
+  <p>Every state file is written with one helper:</p>
+<pre><code class="lang-python">def atomic_write(path, text):
+    path = Path(path)
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(text, encoding='utf-8')
+    for i in range(10):  # Windows: antivirus or an editor can hold the file for a moment
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(0.2 * (i + 1))
+    os.replace(tmp, path)</code></pre>
+  <p class="codesrc">gpu/pipeline/orchestrator.py, lines 44-54</p>
+  <p>The text goes into a temporary file first; <code>os.replace</code> then renames it over the target, which on the same file system is a single operation, so a reader sees either the whole old file or the whole new one. A power cut during the write loses at most the new version. The retry loop exists because on Windows another program briefly holding the file makes the rename fail with <code>PermissionError</code>; the waits grow from 0.2 to 2 seconds, about 11 seconds in total, before a last unguarded try.</p>
+  <h4>Keeping Windows awake and keeping one pipeline at a time</h4>
+  <p><code>KeepAwake</code> calls the Windows function <code>SetThreadExecutionState</code> with the flags <code>ES_CONTINUOUS | ES_SYSTEM_REQUIRED</code>, which asks the system not to sleep while the thread runs, and restores the previous state on exit, so that an inner use (the orchestrator) cannot switch off an outer one (the whole program). It cannot stop a closed lid from sleeping the laptop, which is why every instruction says to keep the lid open.</p>
+  <p>Two pipelines on one GPU would slow each other and could pull new code under a running night. <code>RunLock</code> prevents that with a lock file that carries a heartbeat:</p>
+<pre><code class="lang-python">class RunLock:
+    """gpu/runs/pipeline/RUNNING.lock while a pipeline runs: a second one (say, the nightly task while a cycle is still going) refuses to start.
+    The holder rewrites a "beat" time every 30 s. A lock counts as held only if its process is alive AND its beat is fresh, so a lock
+    left by a crash or reboot is taken over even if Windows has since given the same process id to something else.
+    On exit the lock is marked released (overwritten, not deleted)."""
+    BEAT_S, STALE_S = 30.0, 180.0
+    ...
+    def _held(self, old):
+        if not old.get('pid') or old.get('pid') == os.getpid() or not pid_alive(int(old['pid'])):
+            return False
+        return (time.time() - float(old.get('beat', 0))) &lt; self.STALE_S
+    ...
+    def __enter__(self):
+        import threading
+        old = self._read()
+        if not self._held(old) and old.get('pid') and old.get('pid') != os.getpid() and pid_alive(int(old['pid'])):
+            # alive but silent: a laptop that just woke up may not have beaten yet. Give it one beat before taking over.
+            time.sleep(self.BEAT_S + 15)
+            old = self._read()
+        if self._held(old):
+            raise LockBusy(...)</code></pre>
+  <p class="codesrc">gpu/run_pipeline.py, lines 292-328 (trimmed)</p>
+  <p>Why both a process check and a heartbeat? A process id alone is not enough, because after a reboot Windows may give the same number to an unrelated program; a heartbeat alone is not enough, because a laptop that has just woken from sleep may hold a live pipeline that has not yet written its next beat. The rule "held only if the process is alive <em>and</em> the beat is younger than 180 seconds", with one extra beat (45 seconds) of grace for a live but silent holder, handles both. Checking whether a process is alive is itself a Windows trap: <code>os.kill(pid, 0)</code>, the Unix idiom, terminates the process on Windows, so <code>pid_alive</code> asks the kernel through <code>OpenProcess</code> and <code>GetExitCodeProcess</code> and treats the code 259 (<code>STILL_ACTIVE</code>) as alive (lines 267-285). The test <code>test_run_lock_refuses_a_live_beating_holder_and_takes_over_a_dead_or_silent_one</code> in <code>gpu/tests/test_splits_finetune.py</code> guards the rule.</p>
+  <h4>Surviving the console: the start-up of <code>main()</code></h4>
+<pre><code class="lang-python">def main(argv=None):
+    from gpu.pipeline.orchestrator import KeepAwake
+    try:
+        if argv is None:
+            argv = sys.argv[1:]
+        root = argv[argv.index('--runs-root') + 1] if '--runs-root' in argv else str(RUNS / 'pipeline')
+        guard_console(root)
+        if '--dry-run' in argv:
+            return run(argv)
+        ...
+        arm_startup_watchdog(float(argv[argv.index('--startup-minutes') + 1]) if '--startup-minutes' in argv else 15.0, root)
+        with KeepAwake(), RunLock(root):
+            return run(argv)
+    except LockBusy as e:
+        print(f'NOT STARTED: {e}')
+        return 4
+    except KeyboardInterrupt:
+        return 2
+    except Exception:  # noqa: BLE001 - the launcher resumes after this
+        ...
+        return 3
+    finally:
+        disarm_startup_watchdog()   # also when start-up ends early (a refusal, a busy lock); a no-op once the run folder exists</code></pre>
+  <p class="codesrc">gpu/run_pipeline.py, lines 645-672 (trimmed)</p>
+  <p>Each line answers a failure from section 13.13. <code>guard_console</code> replaces <code>sys.stdout</code> and <code>sys.stderr</code> with a <code>ConsoleGuard</code> (lines 77-141): after the first write or flush that fails, everything the program prints goes to <code>console_after_host_exit.log</code>, under a line saying when the console was lost, and the run continues (LES-021). <code>arm_startup_watchdog</code> uses Python's <code>faulthandler.dump_traceback_later</code>, which runs from a C-level thread, so even a main thread stuck inside a driver call gets its stack written to <code>startup_hang.txt</code> and the program stopped after 15 minutes (LES-020). Each start-up step prints a time-stamped line with an immediate flush (<code>_stage</code>, lines 144-147), so a hang shows the last step reached. Then the keep-awake request and the lock, and only then the run. Every exception has an exit code the launcher understands.</p>
+  <aside class="note"><p>Until 2026-12-12 the watchdog's docstring said the 2026-11-27 and 11-28 starts "sat silent until the task's 10-hour limit ended it", and a comment in <code>main()</code> said the 2026-11-27 nightly "froze in start-up until the task's 10-hour limit killed it". Both comments now state the cause as unknown (LES-026). LES-020 says that inference "also did not fit: the second failure was checked about an hour after the start". The code comments preserved an explanation the decision log had withdrawn; the log is the later and more careful record. LES-020 also gives the project's rule for such cases: "a fix for a failure that cannot be reproduced is called a precaution, not a fix". The watchdog is a precaution.</p></aside>
+
+  <h3 id="ch-13-5">13.5 The task key defines "unchanged": data, the training part of the recipe, and a code version</h3>
+  <p>A night must not retrain fourteen models when nothing has changed, and must not skip one whose data has changed. The pipeline decides with a <em>task key</em>: a hash of everything that should change the trained model. Two hashes that match mean "same inputs, same procedure", so yesterday's result still stands.</p>
+<pre><code class="lang-python">def _h(*parts):
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:24]
+
+
+# DEC-028: the key covers only the recipe fields that change what is trained. Before it, the whole entry was hashed, so editing a
+# recommendation or its evidence text retrained the task from scratch and threw away a grown crystal ensemble. A table family keeps
+# 'recommended' in its key: its registry entry is only rewritten by a retrain, which is cheap (minutes) and has no seeds to lose.
+TRAINING_FIELDS = {'tabular': ('recommended',), 'crystal': ('split', 'seeds', 'epochs', 'genes')}
+KEY_VERSION = 'key-v2'
+
+
+def _training_part(section, entry):
+    return {k: entry[k] for k in TRAINING_FIELDS[section] if k in (entry or {})}
+
+
+def task_keys(recipes, families, targets, jarvis_sha, legacy=False):
+    ...
+    keys = {}
+    for f in families:
+        part = recipes['tabular'].get(f) if legacy else (KEY_VERSION, _training_part('tabular', recipes['tabular'].get(f)))
+        keys[f'tab:{f}'] = _h(load(f).data_sha256, part, CODE_VERSION['tabular'])
+    for t in targets:
+        part = recipes['crystal'].get(t) if legacy else (KEY_VERSION, _training_part('crystal', recipes['crystal'].get(t)))
+        keys[f'crystal:{t}'] = _h(jarvis_sha, part, CODE_VERSION['crystal'], *_exclude_sha(t))
+    return keys</code></pre>
+  <p class="codesrc">gpu/pipeline/nightly.py, lines 76-102 (trimmed)</p>
+  <p>Written as a formula, for a table family \(f\) and a crystal property \(t\):</p>
+  \[ \begin{aligned} \mathrm{key}(\text{tab}{:}f) &amp;= \mathrm{SHA256}_{24}\big[\,\mathrm{json}(\,h_{\text{data}}(f),\ (\text{key-v2},\ \text{recommended}_f),\ \text{tab-v1}\,)\big],\\ \mathrm{key}(\text{crystal}{:}t) &amp;= \mathrm{SHA256}_{24}\big[\,\mathrm{json}(\,h_{\text{JARVIS}},\ (\text{key-v2},\ \text{split}_t,\text{seeds}_t,\text{epochs}_t,\text{genes}_t),\ \text{crystal-v2},\ h_{\text{exclude}}(t)\,)\big], \end{aligned} \]
+  <p>where \(\mathrm{SHA256}_{24}\) is the first 24 hexadecimal characters of the SHA-256 digest, \(h_{\text{data}}(f)\) the SHA-256 of the family's prepared data arrays, \(h_{\text{JARVIS}}\) that of the JARVIS-DFT file, and \(h_{\text{exclude}}(t)\) the SHA-256 of a property's hold-out list, present only for the TBmBJ band gap (DEC-022, DEC-026). <code>json.dumps(..., sort_keys=True)</code> makes the serialisation canonical: the same dictionary always gives the same text, whatever order its keys were inserted in.</p>
+  <h4>What each part guards</h4>
+  <ul>
+    <li><strong>The data hash.</strong> New rows arriving by <code>git pull</code> change \(h_{\text{data}}\), so that family alone retrains. This only works if the hash is computed from the rows actually trained on. LES-014 found that the chemistry family's prepared file was a git-ignored cache built once and reused even when its sources changed, so new chemistry data "would have been ignored: the task's key is computed from the cached rows". <code>load_chemistry</code> in <code>gpu/data.py</code> now keeps a stamp of the source hashes and rebuilds when it differs; LES-014 adds that a cache made before the fix has no stamp and is accepted as current.</li>
+    <li><strong>The training part of the recipe.</strong> Before DEC-028 the whole recipe entry was hashed, so editing an evidence sentence retrained a task from scratch and threw away its grown ensemble. Now a crystal key covers only <code>split</code>, <code>seeds</code>, <code>epochs</code> and <code>genes</code>. A table family's key keeps <code>recommended</code>, because its registry entry is rewritten only by a retrain, which is cheap. Changing a crystal property's recommended model re-registers it from its existing runs, with no training if its ensemble is full.</li>
+    <li><strong>The code version.</strong> <code>CODE_VERSION = {'tabular': 'tab-v1', 'crystal': 'crystal-v2'}</code> (line 52). The crystal value was bumped on 2026-11-26 when neighbour lists began to be cut by the invariant rule (DEC-020), "which changes every crystal network and the structure-feature trees, so each crystal task is retrained once under the new rule".</li>
+    <li><strong>The key version.</strong> <code>KEY_VERSION = 'key-v2'</code> marks the DEC-028 formula. Old registry entries are recognised through <code>legacy=True</code>, which recomputes the pre-DEC-028 key, and are migrated to the new key at the end of the next night without retraining.</li>
+  </ul>
+  <h4>What "unchanged" does not cover</h4>
+  <p>The key is a promise kept partly by people. It does not include the versions of PyTorch, NumPy or the GPU driver, nor the training code itself: if someone changes how a network is trained without bumping <code>CODE_VERSION</code>, the nightly will not notice. The module's docstring (line 8) states the discipline: "bump it when training code changes in a way that changes results". LES-025 shows the other direction: when <code>Prep</code>'s automatic log transform was changed to a signed log, \(\operatorname{sign}(x)\log(1+|x|)\), which equals the old \(\log(1+x)\) for every \(x \ge 0\), every stored training value and every chemistry score stayed bit-identical, so <code>CODE_VERSION['tabular']</code> was deliberately not bumped and nothing retrained (LES-025 in <code>docs/DECISIONS.md</code>).</p>
+  <div class="example"><p class="exh">Worked example: is 24 hexadecimal characters enough?</p>
+    <p>24 hex characters are \(24 \times 4 = 96\) bits. By the birthday bound, the probability that any two of \(n\) distinct inputs share a truncated hash is at most \(n^2 / 2^{97}\). Fourteen tasks a night for a thousand nights is \(n = 14{,}000\) keys, giving \(1.96\times10^{8} / 1.58\times10^{29} \approx 1.2\times10^{-21}\). Truncation costs nothing here; the shorter key keeps the registry and the report readable.</p>
+  </div>
+  <h4>The registry and the rule for writing it</h4>
+  <p>The registry, <code>gpu/runs/pipeline/registry.json</code> on the laptop, maps each task to its key, the folder that trained it, the date, the recommended model, its test MAE, the strongest trees' MAE, the 90% interval and the seeds. A task is planned when <code>reg.get(k, {}).get('key') not in (keys[k], legacy[k])</code> (<code>build_nightly_plan</code>, line 328), or with <code>--force</code>. After the jobs, <code>update_registry</code> writes an entry only under strict conditions:</p>
+<pre><code class="lang-python">    def all_done(pred, allow_none=False):
+        # A task counts as trained only when EVERY one of its jobs finished: a night cut short (budget, STOP, a failed seed) must be
+        # retried the next night, not remembered as done with fewer runs than the recipe asks for. A re-registration (DEC-028) has
+        # no jobs at all: its runs were all carried in.
+        ids = [j['id'] for j in plan['jobs'] if pred(j)]
+        return (bool(ids) or allow_none) and all(state.get(i, {}).get('status') == 'done' for i in ids)
+
+    def newer_registered(k):
+        # a resumed OLDER night must not replace what a newer night registered under the same key (it would shrink a grown ensemble)
+        e = reg['tasks'].get(k) or {}
+        return e.get('key') == nightly['keys'][k] and Path(e.get('folder', '')).name &gt; Path(pipe).name</code></pre>
+  <p class="codesrc">gpu/pipeline/nightly.py, lines 460-470</p>
+  <p><code>all_done</code> is LES-015: the registry once recorded a task as trained whenever its analysis came out "ok", even if a seed or baseline had not finished, so a half-finished task "would not be retried the next night". <code>newer_registered</code> compares folder names, which start with a UTC time stamp and therefore sort in time order, so resuming an old night cannot overwrite a newer entry. Two more checks refuse to register a grown crystal task whose carried and new seeds do not add up, or whose analysis pooled a different number of runs than the seeds found (lines 496-499). The registry itself is written to a temporary file and renamed (lines 520-523). It lives only on the laptop and holds the absolute path of each folder; nothing in it is committed except what the site export takes from it (section 13.10).</p>
+
+  <h3 id="ch-13-6">13.6 Carrying runs between nights keeps every folder self-contained</h3>
+  <p>When a crystal property is grown (section 13.7), tonight's analysis needs last night's runs. The pipeline could read them where they are, but then a folder's report would depend on other folders that might later move or be cleaned. Instead it carries them in, before any job starts:</p>
+<pre><code class="lang-python">CARRY_FILES = {'result.json', 'predictions.npz', 'run_config.json', 'split.json', 'best_model.pt', 'trees.json', 'trees_predictions.npz',
+               'baselines.json', 'baselines_predictions.npz'}</code></pre>
+  <p class="codesrc">gpu/pipeline/nightly.py, lines 60-61</p>
+<pre><code class="lang-python">            files = [f for f in sorted(src.rglob('*')) if f.is_file() and f.name in CARRY_FILES and 'ckpt' not in f.relative_to(src).parts] \
+                if src.is_dir() else []
+            if not files:
+                log(f'carry: {job} is missing in {src_folder.name}; {c["target"]} is not grown tonight')
+                incomplete.add(c['target'])
+                continue
+            try:
+                n_tmp += 1
+                tmp = jobs_dir / f'.carry{os.getpid()}_{n_tmp}'
+                ...
+                tmp.mkdir(parents=True)
+                for f in files:
+                    out = tmp / f.relative_to(src)
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    try:
+                        os.link(f, out)
+                    except OSError:
+                        shutil.copy2(f, out)
+                (tmp / 'carried.json').write_text(json.dumps({'from_folder': src_folder.name, 'job': job, 'files': len(files)}, indent=1))
+                for attempt in range(6):
+                    try:
+                        tmp.replace(dst)
+                        break
+                    except OSError:
+                        if attempt == 5:
+                            raise
+                        time.sleep(1)</code></pre>
+  <p class="codesrc">gpu/pipeline/nightly.py, lines 212-240 (trimmed)</p>
+  <ul>
+    <li>Only the files the analysis reads are carried, plus the trained model <code>best_model.pt</code>; training checkpoints (<code>ckpt</code>) stay behind.</li>
+    <li><code>os.link</code> makes a <em>hard link</em>: a second directory entry for the same data on disk. It costs no space and no copying time; if the file system refuses (another drive, or a file system without hard links), <code>shutil.copy2</code> copies instead. Hard links are safe here only because nothing in the pipeline ever modifies a result file in place: a write through one name would change both.</li>
+    <li>Each job is assembled in a hidden temporary folder (<code>jobs/.carry&lt;pid&gt;_&lt;n&gt;</code>, which no analysis pattern matches and which keeps Windows paths short) and renamed into place in one step, with retries for a file another program briefly holds. A half-carried job can therefore never be mistaken for a complete one.</li>
+    <li><code>carried.json</code> records the source folder by name, so a reader can trace every pooled run.</li>
+    <li>A job folder that already exists is skipped, which makes the step idempotent: a resumed night does not copy twice. A carry that fails only means the property "is not grown tonight"; it never stops the night.</li>
+  </ul>
+  <p>The plan stores the source folder by name, not by path, when it sits beside tonight's folder, "so plan.json then holds no local path" (line 346): the same concern for privacy that runs through the export and publishing steps.</p>
+
+  <h3 id="ch-13-7">13.7 Seed growth: the crystal ensembles grew to ten; the table families never grew</h3>
+  <h4>Why more seeds help, and by how much</h4>
+  <p>A crystal property's "network" is the average of several networks trained with different seeds (Chapter 10). Model each network's prediction for a crystal as \(y + \beta + \epsilon_k\), where \(y\) is the true value, \(\beta\) an error shared by all networks of the same setting, and \(\epsilon_k\) an independent seed-specific error with variance \(v\). The average of \(n\) networks has error \(\beta + \bar\epsilon\), whose mean square is</p>
+  \[ \mathbb{E}\big[(\beta + \bar\epsilon)^2\big] = \beta^2 + \frac{v}{n}. \]
+  <p>The error falls like \(a + b/n\): quickly at first, then with diminishing returns, toward a floor \(a\) that no number of seeds can remove. DEC-044 uses the same form as a working guess for the mean absolute error.</p>
+  <div class="example"><p class="exh">Worked example: predicting the ten-seed formation-energy error from two points</p>
+    <p>DEC-023 records that on the 2026-11-27 nightly, on held-out systems, one formation-energy network scored 0.0441 eV/atom on average and the average of two scored 0.0403. Fit \(a + b/n\) through those two points: \(a + b = 0.0441\) and \(a + b/2 = 0.0403\) give \(b = 0.0076\) and \(a = 0.0365\).</p>
+    <p>Extrapolate to ten seeds: \(a + b/10 = 0.0365 + 0.00076 = 0.0373\) eV/atom.</p>
+    <p>The 2026-12-11 report lists the formation-energy network, now an average of 10 runs (<code>n_runs</code> 10 in <code>public/pipeline/index.json</code>), at a test MAE of 0.03718 eV/atom. The agreement is closer than such a crude model deserves: two points determine the fit exactly, MAE is not exactly of this form, and the test crystals are the same ones in every night, so this is a consistency check, not a confirmation.</p>
+  </div>
+  <h4>Crystal growth (DEC-023)</h4>
+  <p>DEC-023 (2026-11-27) answered a request that every night should make the models more accurate: "with new data, retrain on it; without new data, retrain with more seeds." Retraining old seeds would repeat identical numbers, so a crystal property whose key did not change gets <code>GROW_SEEDS = 2</code> new seeds a night until it holds <code>MAX_SEEDS = 10</code>:</p>
+<pre><code class="lang-python">    folder = Path(entry['folder']) if entry.get('folder') else None
+    if folder is None or not folder.is_dir():
+        return None, f'crystal:{t} was not grown: its last folder ({folder.name if folder else "none"}) is not on this computer'
+    have = completed_seeds(folder, t)
+    if not have:
+        return None, f'crystal:{t} was not grown: no finished network run in {folder.name}'
+    if not (folder / 'jobs' / f'trees_{t}_sys' / 'trees_predictions.npz').exists():
+        return None, f'crystal:{t} was not grown: its tree baseline is missing in {folder.name}'
+    if len(have) &gt;= cap and not refresh:
+        return None, None   # full: nothing to say every night
+    for sd in have:
+        cfg = _run_config(folder, t, sd)
+        if cfg is None:
+            return None, f'crystal:{t} was not grown: seed {sd} in {folder.name} has no readable run_config.json'
+        diff = {k: (cfg.get(k), v) for k, v in (expect or {}).items() if (int(cfg.get(k) or 0) if k == 'limit' else cfg.get(k)) != v}
+        if diff:
+            return None, f'crystal:{t} was not grown: seed {sd} in {folder.name} was trained with other settings than tonight\'s {diff}'
+    new = list(range(max(have) + 1, max(have) + 1 + max(0, min(step, cap - len(have)))))
+    return (have, new, folder), None</code></pre>
+  <p class="codesrc">gpu/pipeline/nightly.py, lines 169-187</p>
+  <p>Every refusal returns a sentence for the report. The important one is the settings check: each carried seed's recorded <code>run_config.json</code> must match the settings tonight's new runs will use (<code>expected_config</code>), because "seeds trained on different settings or crystals must never be pooled". New seed numbers continue after the highest existing one, never overshooting the cap. The cost was put at about 2.7 GPU hours per unchanged night on the RTX 5070 Laptop. The alternative, a full retrain with doubled seeds every night, was rejected at 10 to 13 GPU hours, beyond the task's 10-hour limit.</p>
+  <p>By 2026-12-11 every crystal property held 10 runs (<code>n_runs</code> in <code>public/pipeline/index.json</code>), so the cap had been reached and <code>grow_plan</code> returns <code>(None, None)</code>: "full: nothing to say every night". That is why the 2026-12-11 report says "Retrained tonight: nothing".</p>
+  <h4>Table growth: designed, tested, and turned off (DEC-044, DEC-046)</h4>
+  <p>DEC-044 extended growth to the nine table families on 2026-12-10: five more seeds of the same 288-setting sweep (516, 617, 718, 819, 920, continuing the trainer's sequence \(11 + 101i\)), up to ten, at most about 180 estimated GPU minutes a night, families whose recommended model uses the network first. Five rather than two because the sweep trains every seed of a setting together in one batched bank, so "two new seeds would likely cost nearly as much GPU time as five" (<code>gpu/pipeline/nightly.py</code>, lines 62-65). The same decision estimated the gain with the \(a + b/n\) model. Going from 1 to 5 seeds recovers \(b(1 - 1/5) = 0.8b\); going from 5 to 10 recovers \(b(1/5 - 1/10) = 0.1b\), one eighth as much. For polymers the last export showed the network improving from 22.97 K with one seed to 21.96 K with five, a gain of 1.01 K, so five more seeds were expected to gain about \(1.01/8 \approx 0.13\) K, and about half that for the blend.</p>
+  <p>The same day, before any growth had run, DEC-046 set <code>TAB_GROW_SEEDS = 0</code>. Its reasoning: DEC-044's own estimate was about 0.13 K on the polymers network, about half that on its blend ("about 0.3%") and about 0 for insulators, "a guess inside the seed-to-seed noise, for about 4.5 GPU hours over the next two nights", and an outside review that "put nightly work on unchanged data in the waste column and asked for an outside test (a lab pilot) before more model work". The code was not removed ("it is tested, costs nothing while off, and the project does not delete work"); its tests in <code>gpu/pipeline/tests/test_nightly_tab_grow.py</code> still run with growth switched on by a fixture, and one of them, <code>test_the_shipped_nightly_grows_no_table_family</code>, checks that the shipped setting grows nothing. DEC-046 adds that "turning growth back on is a new decision and must change" that test: the test is the lock on the decision.</p>
+  <p>The episode is worth reading as a pattern. The same day produced a careful design (DEC-044, with its gain estimated before any run), a review that weighed that gain against its cost, and a reversal before anything depended on it ("nothing had been grown yet, so no run, registry entry or site file depends on it"). The software kept both decisions executable: one constant switches the behaviour, and a test pins the current choice.</p>
+  <aside class="key"><p>"Unchanged" has a precise meaning: the same data hash, the same training fields of the recipe, the same code version. Under an unchanged key the nightly may add seeds of the same experiment, but it never pools runs trained differently, and it records a task only when every job of it finished.</p></aside>
+
+  <h3 id="ch-13-8">13.8 Recipes change only by a reviewed commit</h3>
+  <p>What the nightly trains for each task is not decided by the nightly. It reads <code>gpu/recipes.json</code> (version 6 at the time of writing), a hand-edited file whose entries carry their own evidence:</p>
+  <div class="tw"><table><thead><tr><th>Task</th><th>Recommended</th><th>Training fields</th><th>Evidence (shortened)</th></tr></thead><tbody>
+    <tr><td>alloys, electrolytes, concrete, cleaning_pcmc, cleaning_tension, corrosion</td><td>trees</td><td>(table families: the recommendation is the training field)</td><td>for surface tension: "no GPU network result yet, so trees until a report says otherwise"</td></tr>
+    <tr><td>polymers, insulators, chemistry</td><td>blend</td><td></td><td>the no-fit blend of networks and trees</td></tr>
+    <tr><td>crystal: bulk modulus</td><td>blend</td><td>system split, seeds 11-13, 100 epochs, default genes</td><td>"the 3-run network average ties structure-feature trees; their blend beats both"</td></tr>
+    <tr><td>crystal: shear modulus</td><td>blend</td><td>same</td><td>the DEC-028 rule applied to validation crystals: blend clearly better than the trees, -0.00657 [-0.00875, -0.00439] log10 GPa</td></tr>
+    <tr><td>crystal: formation energy</td><td>network</td><td>seeds 21, 22; genes 128 atom features, 5 convolutions, 192 hidden, lr 0.004, decay 1e-5, batch 64</td><td>"evolved settings beat the defaults on fresh seeds and test systems, -0.00535 [-0.00699, -0.00366] eV/atom" (Chapter 12)</td></tr>
+    <tr><td>crystal: band gap (OptB88vdW)</td><td>network</td><td>seeds 11, 12, default genes</td><td>"the evolved settings were not clearly better"</td></tr>
+    <tr><td>crystal: band gap (TBmBJ)</td><td>blend</td><td>seeds 11-13</td><td>"PROVISIONAL ... no result yet, so the no-fit blend stands in", with the rule for replacing it written beforehand (DEC-022)</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">gpu/recipes.json</p>
+  <p>The rule "recipes change only by a reviewed commit" (DEC-018, restated in <code>gpu/README.md</code> section 8 and the nightly docstring) has two reasons. First, the nightly scores the same test rows every night; if it also chose the model on them, the test would become a selection signal and its numbers would stop meaning anything (Chapter 6). Second, as DEC-028 puts it when rejecting a nightly re-application of a rule, "a choice repeated on the same crystals drifts toward whatever looks best by chance". DEC-018 is candid about the limit of the rule: "the nightly run itself never picks a model", but the recommendations first written into the file "were chosen by a person from the reports' test and cross-fitted comparisons, as each 'evidence' line shows". The rule removes automatic selection on the test rows; it does not make the earliest choices clean. Where a recommendation should follow a result, the rule for it is written down before the result exists, as for shear modulus in DEC-028 ("on the first nightly report that shows them, the recommended model becomes the blend ... if that model is clearly better than the trees on validation ...; the change is made by a reviewed commit and not re-decided nightly"). Growth settings are kept out of the recipe file on purpose: a recipe field is part of the key, "so writing the growth settings there would retrain every property from scratch" (nightly.py, lines 56-57).</p>
+
+  <h3 id="ch-13-9">13.9 Analysis and the report: every number comes with its verdict and its caveat</h3>
+  <p>After the jobs, <code>gpu/pipeline/analyze.py</code> turns raw run folders into comparisons. Its docstring states the method in a paragraph: for the table families, each fold's network setting is chosen on the other folds only (cross-fitting, DEC-012, Chapter 12); tree and linear baselines get the same treatment; the difference between methods is a paired bootstrap over whole groups, 2,000 resamples with a fixed seed; and "a 'verdict' is only ever one of: network clearly better ..., trees clearly better ..., or no clear difference". The three-way verdict is one line of code:</p>
+<pre><code class="lang-python">def verdict(lo, hi):
+    return 'network clearly better' if hi &lt; 0 else 'trees clearly better' if lo &gt; 0 else 'no clear difference'</code></pre>
+  <p class="codesrc">gpu/pipeline/analyze.py, lines 32-33</p>
+  <p>Conformal 90% intervals (Chapter 11) are added for every task: cross-conformal from the out-of-fold residuals for table families, split conformal calibrated on the validation crystals for crystal properties, each with its measured coverage.</p>
+  <p><code>gpu/pipeline/report.py</code> writes the results as Markdown in a fixed order: for a nightly, first the registry table of the current model for every task, retrained tonight or not; then "At a glance" counts; two standing explanations ("Averages versus single networks", which warns that an average of several networks against one tree model favours the network just by averaging, and "How to read the verdicts"); the sections per family and property; evolution, fine-tuning and interval sections when present; a table of every job with status, minutes and attempts; a "Problems" section with the tail of each failed job's log and the exact command to resume; "What this does and does not show"; and "Suggested next steps". The report never overwrites an earlier one: <code>generate()</code> renames an existing <code>REPORT.md</code> to <code>REPORT.&lt;time&gt;.old.md</code> first.</p>
+  <h4>A real report: the night that did nothing</h4>
+  <p>The report of 2026-12-11 is the shortest in <code>docs/results/</code>, and for that reason the clearest view of the machinery:</p>
+<pre><code class="lang-bash"># Pipeline report: 20261211T061729Z_nightly
+
+Generated 2026-12-11 01:17:29. Folder: `gpu\runs\pipeline\20261211T061729Z_nightly`
+
+## Nightly: the current model for every task
+
+Retrained tonight: nothing (no data or recipe changed). Unchanged: tab:alloys, tab:polymers, tab:electrolytes, tab:insulators, tab:concrete, tab:chemistry, tab:cleaning_pcmc, tab:cleaning_tension, tab:corrosion, crystal:bulk_modulus_kv, crystal:shear_modulus_gv, crystal:formation_energy_peratom, crystal:optb88vdw_bandgap, crystal:mbj_bandgap.
+
+| Task | Recommended model | Test MAE | Strongest trees MAE | 90% interval half-width / coverage | Trained |
+| --- | --- | --- | --- | --- | --- |
+| crystal:bulk_modulus_kv | blend | 0.08189 | 0.09154 | 0.1383 / 0.8836 | 2026-12-02 05:20:37 (20261202T065614Z_nightly) |
+| crystal:formation_energy_peratom | network | 0.03718 | 0.1295 | 0.07266 / 0.8854 | 2026-12-02 05:20:37 (20261202T065614Z_nightly) |
+...
+| tab:cleaning_tension | trees | 4.844 | 4.844 | 10.23 / 0.9002 | 2026-11-27 07:49:16 (20261127T063145Z_nightly) |
+...
+## At a glance
+
+- Jobs: **0 finished**, 0 failed or timed out, 0 not run (stopped or out of time) of 0. GPU job time: 0.00 h.
+...
+- GPU: peak temperature 47 C, peak power 7.58 W, peak memory 12 MiB, average utilisation 0% (1 samples).
+- Sealed data: the sealed concrete folder (lab/vault/) is unchanged: same files, sizes and modification times; this pipeline never reads it.</code></pre>
+  <p class="codesrc">docs/results/20261211T061729Z_nightly_REPORT.md, lines 1-34 (trimmed)</p>
+  <p>Read it line by line. The plan found all fourteen keys equal to the registry's, so there were zero jobs; the "Trained" column shows each model's age and the folder that trained it, from 2026-11-27 for five table families to 2026-12-05 for the TBmBJ band gap. The telemetry thread took a single sample (47 °C, 7.58 W, an idle card) before the run ended. The sealed-data line is the vault comparison of section 13.1. Each table row's "Strongest trees MAE" equals its "Test MAE" when trees are recommended, and is the opponent otherwise: for formation energy, the network average (0.03718 eV/atom) against trees at 0.1295, a factor of about 3.5. The interval column is the conformal check of Chapter 11: every measured coverage lies between 0.86 and 0.91 for a nominal 0.90. The table families sit at 0.889 to 0.905; the five crystal properties all fall a little short (0.874 to 0.887); the lowest is concrete (0.8625), which is trained on 1-7 day results and scored on 14-28 day results (<code>gpu/pipeline/analyze.py</code>, lines 9-10), so its scored rows are plausibly not exchangeable with the rows that set its interval. The folder names in the "Trained" column are UTC times; <code>20261202T065614Z_nightly</code> began at 01:56 local time, the hand restart that LES-023 records after the failed start of that night (section 13.13).</p>
+  <h4>Sharing without leaking</h4>
+  <p>The report folder also produces <code>share.zip</code>, meant to be sent to whoever needs the results. <code>share_bundle()</code> copies the report, summary, plan, state, telemetry, logs and every result file through <code>_copy_without_local_paths()</code>, which replaces the repository folder with <code>&lt;repo&gt;</code> and the home folder with <code>~</code> in every spelling a file might hold them (backslashes, forward slashes, JSON-escaped backslashes, any letter case), longest first "because the repo sits inside home" (<code>report.py</code>, lines 660-721). <code>gpu/pipeline/tests/test_share.py</code> checks both properties.</p>
+
+  <h3 id="ch-13-10">13.10 The site export writes what the registry says, in compact files the browser can use</h3>
+  <p><code>gpu/export_site.py</code> reads the registry and writes the 18 files of <code>public/pipeline/</code>: <code>index.json</code>; one file per task (<code>tab_&lt;family&gt;.json</code> for nine families, <code>crystal_&lt;property&gt;.json</code> for five properties); <code>structures.json</code> with unit cells for the 3D view (Chapter 16); two small tree models that run in the browser, <code>corrosion_model.json</code> (the corrosion page's "what if" form) and <code>electrolyte_model.json</code> (the solid-electrolyte designer); and <code>surfactants.json</code>, every SURFPRO surfactant with its measured values and tree predictions (out-of-fold for measured rows). Its docstring sets the rules: every number is computed by <code>analyze.py</code> from the run folders the registry points at, "nothing is typed here"; the files carry no local paths; concrete is listed with its numbers but without rows; the sealed files are never read. Rows shown on the site are a capped, fixed sample ordered by the SHA-256 of each row's key (<code>_sample</code>, lines 81-84), so the same rows appear night after night rather than a block of ids; numbers are rounded to four significant figures.</p>
+  <h4>Tree models in a few kilobytes</h4>
+  <p>The corrosion and electrolyte pages run a gradient-boosted tree model in the browser. The exporter trains it with scikit-learn (<code>GradientBoostingRegressor</code>, 300 trees, depth 4 for corrosion and 3 for electrolytes, learning rate 0.05, subsample 0.8) and writes each tree as five parallel arrays:</p>
+<pre><code class="lang-python">def _trees_json(model):
+    out = []
+    for est in model.estimators_[:, 0]:
+        tr = est.tree_
+        out.append({'f': tr.feature.tolist(), 't': [_r(v, 7) for v in tr.threshold], 'l': tr.children_left.tolist(), 'r': tr.children_right.tolist(),
+                    'v': [_r(v[0][0] * model.learning_rate, 7) for v in tr.value]})
+    return out</code></pre>
+  <p class="codesrc">gpu/export_site.py, lines 258-264</p>
+  <p>Node \(k\) of a tree splits on feature <code>f[k]</code> at threshold <code>t[k]</code>; its children are <code>l[k]</code> and <code>r[k]</code>, and a leaf has <code>l[k] = -1</code>. Prediction walks from node 0, going left when the feature value is at most the threshold (scikit-learn's convention), until it reaches a leaf. The leaf values are multiplied by the learning rate at export, so the browser's prediction is just the initial value plus a sum:</p>
+  \[ \hat y(x) = \text{init} + \sum_{m=1}^{300} v_m\big(\text{leaf}_m(x)\big), \]
+  <p>where \(\text{leaf}_m(x)\) is the leaf tree \(m\) sends \(x\) to and \(v_m\) its pre-scaled value (Chapter 7 derives gradient boosting). The browser's side is eight lines:</p>
+<pre><code class="lang-js">export function predictTrees(model, x) {
+  let s = model.init
+  for (const t of model.trees) {
+    let n = 0
+    while (t.l[n] !== -1) n = x[t.f[n]] &lt;= t.t[n] ? t.l[n] : t.r[n]
+    s += t.v[n]
+  }
+  return s
+}</code></pre>
+  <p class="codesrc">src/lib/pipeline.js, lines 29-37</p>
+  <p>Start at the initial value; for each tree, start at node 0 and step left or right until a node with no left child; add that leaf's value. The comparison is <code>&lt;=</code>, the same as scikit-learn's, so a feature value exactly on a threshold goes the same way in both. Thresholds are rounded to 7 significant figures at export, which could in principle send a value lying between the rounded and unrounded threshold the other way; the check rows exist to catch that. The exported file includes 12 check rows with scikit-learn's own predictions, and <code>npm run pipeline-check</code> (<code>scripts/check_pipeline_models.mjs</code>) fails if the browser's walk differs from any of them by \(10^{-6}\) or more.</p>
+  <h4>Leaving a file alone when only its time would change</h4>
+<pre><code class="lang-python">def same_but_time(old, new):
+    """True when two exported objects differ at most in their top-level 'generated' time."""
+    return isinstance(old, dict) and isinstance(new, dict) and 'generated' in old and 'generated' in new \
+        and {**old, 'generated': None} == {**new, 'generated': None}
+
+
+def write(path, obj):
+    ...
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(obj, separators=(',', ':'), ensure_ascii=False)
+    if path.exists():
+        try:
+            if same_but_time(json.loads(path.read_text(encoding='utf-8')), json.loads(text)):
+                return False
+        except (OSError, ValueError):
+            pass   # unreadable or not JSON: write it
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(text, encoding='utf-8')
+    tmp.replace(path)
+    return True</code></pre>
+  <p class="codesrc">gpu/export_site.py, lines 340-361 (trimmed)</p>
+  <p><code>same_but_time</code> compares the two objects with their <code>generated</code> field blanked: Python's dictionary equality is deep, so any other difference anywhere in the file counts. If only the time differs, the file is left untouched and its <code>generated</code> keeps meaning "when this content was last exported". This is half of DEC-045 (section 13.11); the test <code>test_the_export_leaves_a_file_alone_when_only_its_time_would_change</code> in <code>gpu/pipeline/tests/test_publish.py</code> checks both outcomes.</p>
+
+  <h3 id="ch-13-11">13.11 Publishing: the night commits its own results, and only those</h3>
+  <p>Until 2026-12-01 a person exported and pushed the results by hand, and twice they waited on the laptop; "an earlier 'pushed' had pushed nothing because nothing was committed" (DEC-027). The fix is <code>gpu/pipeline/publish.py</code>, called at the end of every real nightly (not a rehearsal, and not with <code>--no-publish</code>; <code>run_pipeline.py</code> lines 635-641):</p>
+<pre><code class="lang-python">    site_changed = _changed(repo, [SITE])
+    if site_changed == [] and _planned(pipe) == []:
+        log(f'publish: nothing was planned tonight and no site file changed; nothing committed (the report stays in {pipe.name})')
+        return 'nothing new'
+    dest = repo / RESULTS / f'{pipe.name}_REPORT.md'
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(report, dest)
+    rel_report = dest.relative_to(repo).as_posix()
+    changed = _changed(repo, [SITE, rel_report])
+    ...
+    hits = find_private([repo / c for c in changed], private_markers(repo, env))
+    if hits:
+        log('publish: REFUSED, a local path or user name would have been committed: '
+            + '; '.join(sorted({Path(p).name for p, _ in hits})) + '. Nothing was committed; the files are left for a person to check.')
+        return 'refused'
+    code, out = _git(repo, 'add', '--', SITE, rel_report)
+    ...
+    # Paths after "--" make this an --only commit: anything else a person had staged stays staged and is not committed.
+    code, out = _git(repo, 'commit', '-m', msg, '--', SITE, rel_report)
+    ...
+    # Put the commit on top of whatever was pushed meanwhile, so tomorrow's pull is a fast-forward. A conflict leaves it as it was.
+    code, out = _git(repo, 'pull', '--rebase', '--quiet')
+    if code != 0:
+        _git(repo, 'rebase', '--abort')
+        log(f'publish: could not rebase onto the remote ({out[:200]}); the commit stays local, on the old base')
+        return 'committed'
+    if not push:
+        log('publish: not pushed (push it with: git push origin main)')
+        return 'committed'</code></pre>
+  <p class="codesrc">gpu/pipeline/publish.py, lines 103-143 (trimmed)</p>
+  <ul>
+    <li><strong>Export first</strong> (lines 88-99): the exporter runs on the registry; if it fails, nothing is committed and the night's results stay in its folder.</li>
+    <li><strong>Skip an empty night</strong> (lines 103-106, DEC-045): no commit when the plan listed nothing to retrain or grow <em>and</em> git sees no change under <code>public/pipeline/</code>. A night that planned a retrain still commits its report even if the retrain failed, "so a failure is seen".</li>
+    <li><strong>Refuse private text</strong> (lines 118-122): <code>private_markers</code> builds the home folder, the repository's absolute path and the user name in every spelling a file could hold them, and any hit refuses the whole commit.</li>
+    <li><strong>Commit only two paths.</strong> <code>git commit -- &lt;paths&gt;</code> is an "only" commit: it commits those paths as they are in the working tree and leaves anything else a person had staged untouched.</li>
+    <li><strong>Rebase onto the remote, push only when asked.</strong> A results commit made on a laptop whose branch fell behind is replayed on top of the remote, so the next morning's pull is a fast-forward; a conflict aborts the rebase and leaves the commit local. Pushing happens only when the task was registered with <code>-PushResults</code>; by default a person pushes in the morning.</li>
+  </ul>
+  <h4>DEC-045, and a night that committed for a good reason</h4>
+  <p>An outside review on 2026-12-10 found that every night from 2026-12-06 to 2026-12-10 had committed 19 files (commits 4732974, a7da6e3, 72b746b, 19719a8 and 8fd5050) in which the 18 site files differed from the previous commit only in their <code>generated</code> time, while the report said nothing was retrained. DEC-045 added both halves of the fix: the exporter leaves time-only changes alone, and publishing skips a night with nothing planned and nothing changed. The alternative "skip whenever no site file changed" was rejected because "a planned retrain that failed would then leave no trace on GitHub".</p>
+  <p>The first night after the fix, 2026-12-11, retrained nothing, yet it committed: commit c96e755, "Add the 20261211T061729Z_nightly results and its site export", changing the report and <code>public/pipeline/index.json</code>. A read-only comparison of that file before and after the commit, made for this chapter, shows why: besides the time, each of the nine table-family entries gained a new field, <code>n_seeds</code> (5 for every family), which the export code written with DEC-044 adds. That is a real content change, so the rule correctly let it through. The next scheduled night, 2026-12-12, has no results commit in the history; that is what DEC-045 predicts for a night with nothing new, but the repository alone cannot show whether that night ran at all, because a "nothing new" night leaves its report only on the laptop.</p>
+
+  <h3 id="ch-13-12">13.12 Windows scheduling: a task at 01:17 and a launcher that knows how to resume</h3>
+  <p>Two PowerShell scripts connect the pipeline to the laptop. They are described here, not run; nothing in the repository tests them automatically (LES-012 says so for the launcher).</p>
+  <h4><code>gpu/schedule_nightly.ps1</code>: registering the task</h4>
+  <p>This 41-line script registers a Windows Task Scheduler task named "NCSU-Hackathon nightly training" that runs <code>gpu\run_overnight.ps1 -Nightly</code> every day at 01:17 (<code>-Time</code> changes it, <code>-Remove</code> unregisters it, <code>-PushResults</code> adds pushing). The settings line carries most of the project's operating history:</p>
+<pre><code class="lang-bash">$settings = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 10) -Priority 4</code></pre>
+  <p class="codesrc">gpu/schedule_nightly.ps1, line 36</p>
+  <ul>
+    <li><code>-WakeToRun</code> lets the task wake a sleeping laptop, which LES-023 found unreliable from Modern Standby.</li>
+    <li><code>-StartWhenAvailable</code> runs a missed start as soon as the computer is available, which is how a night can start at 13:14 instead of 01:17 (LES-021).</li>
+    <li><code>-MultipleInstances IgnoreNew</code> never runs two copies; the pipeline's own run lock also refuses a second pipeline.</li>
+    <li><code>-ExecutionTimeLimit</code> of 10 hours stops a stuck task; the nightly's own budget is 8 hours.</li>
+    <li><code>-Priority 4</code> is normal priority. Task Scheduler's default, 7, "runs a task below normal, with low disk and memory priority too" (lines 34-35); on 2026-12-01 a late start while the laptop was in use took 86.3 minutes for a job that took 27.7 in a normal window. LES-022 is careful to say that the priority explanation is "inferred from the timings, not measured directly".</li>
+  </ul>
+  <p>The action runs PowerShell with <code>-WindowStyle Hidden</code>: "no console window appears, so there is none to close". Closing the window of a running task ends it with result 0xC000013A, the result of the failed starts of 2026-11-27 and 11-28, so hiding the window was added as a precaution (LES-020), not as a proven fix. The action appends all output to <code>gpu\runs\pipeline\nightly_console.log</code>. The comments also record what the script cannot fix: the task runs only on mains power and while the user is signed in, and "a closed lid can still stop it".</p>
+  <h4><code>gpu/run_overnight.ps1</code>: the launcher</h4>
+  <p>This 138-line launcher maps friendly switches (<code>-Rehearsal</code>, <code>-Cycle2</code>, <code>-Cycle3</code>, <code>-TieFix</code>, <code>-Nightly</code>, <code>-Resume</code>) onto <code>python -m gpu.run_pipeline</code> profiles, using the project's virtual environment when it exists. For <code>-Nightly</code> it does three things in a deliberate order:</p>
+  <ol>
+    <li><strong>Check the lock before pulling.</strong> If <code>RUNNING.lock</code> names a live process, it prints "Another pipeline is running ...; nightly skipped, nothing pulled, nothing trained" and exits with 4: pulling would change the code under the run that is going.</li>
+    <li><strong>Pull.</strong> <code>git pull --ff-only</code>; if that cannot fast-forward (usually, the script's comment says, because last night's results commit "was not pushed while new code was"), <code>git pull --rebase</code> replays it on top; if that fails too, <code>git rebase --abort</code>, and the night trains the code and data as they are.</li>
+    <li><strong>Run</strong> <code>--profile nightly --device cuda</code>.</li>
+  </ol>
+  <p>After any profile, if the pipeline program crashed (exit code 3), the launcher resumes the same folder up to 3 times, 20 seconds apart, but "only resume a folder this launcher started or resumed, never an older one": it checks that <code>LAST_SESSION.txt</code> was written after the launcher started. It then prints a plain message per exit code, including, for exit code 1 with a <code>startup_hang.txt</code> present, where to look. One detail shows how much Windows behaviour the scripts encode: the launcher sets <code>$ErrorActionPreference = 'Continue'</code> before running native commands because "Windows PowerShell 5.1 turns the first line a native command writes to stderr into a terminating error whenever output is redirected (as the scheduled task does)".</p>
+  <p>The pointer files are the launcher's memory: <code>LAST_PIPELINE.txt</code> for the main run, <code>LAST_NIGHTLY.txt</code>, <code>LAST_REHEARSAL.txt</code>, <code>LAST_ONEOFF.txt</code>, and <code>LAST_SESSION.txt</code> for "whatever ran last" (<code>run_pipeline.py</code>, lines 570-577). They used to be one file, which is LES-012 in section 13.13.</p>
+
+  <h3 id="ch-13-13">13.13 Failure stories: what broke, what was learned, and what now guards it</h3>
+  <p>Most of the robustness in this chapter was added after something went wrong. The decision log records each case with its evidence; the table collects them.</p>
+  <div class="tw"><table><thead><tr><th>Row</th><th>What happened</th><th>Cause</th><th>What changed</th><th>Test</th></tr></thead><tbody>
+    <tr><td>LES-012</td><td>Every nightly and rehearsal overwrote the one pointer file the launcher used to resume, so an interrupted main cycle would never be resumed while the launcher reported success. Found in review.</td><td>known</td><td>separate pointer files per kind of run</td><td>none for the launcher</td></tr>
+    <tr><td>LES-013</td><td>Round-2 finalists planned at 150 epochs against a 100-epoch opponent.</td><td>known</td><td>finalist epochs taken from the compared cycle (Chapter 12); LES-013 notes that nothing checks the two match, since <code>--final-epochs</code> overrides the default</td><td>none dedicated</td></tr>
+    <tr><td>LES-014</td><td>New chemistry data would have been ignored: the key came from a stale cache.</td><td>known</td><td>cache stamp of source hashes</td><td>none dedicated</td></tr>
+    <tr><td>LES-015</td><td>A task half-finished by a cut-short night was registered as trained.</td><td>known</td><td><code>all_done</code> in <code>update_registry</code></td><td><code>test_registry_remembers_a_task_only_when_all_its_jobs_finished</code></td></tr>
+    <tr><td>LES-016</td><td>Each new GPU job waited up to 15 minutes for a card the other slot kept hot.</td><td>known</td><td><code>cool_down</code> skips the wait while another GPU job runs</td><td><code>test_no_cool_down_wait_while_the_other_gpu_slot_is_training</code></td></tr>
+    <tr><td>LES-020</td><td>The 01:17 runs of 2026-11-27 and 11-28 ended with 0xC000013A after one console line, no run folder.</td><td><strong>unknown</strong>; the first explanation (sleep) was inferred without reading a log and withdrawn</td><td>precautions: time-stamped start-up steps, 15-minute start-up watchdog, hidden window; and a rule: "a cause goes into the README or a commit message only when a log shows it"</td><td><code>test_startup_watchdog.py</code></td></tr>
+    <tr><td>LES-021</td><td>On 2026-12-01 Task Scheduler reported the task ended (0x8007042B) while the pipeline was still training; the PowerShell that held its console had gone.</td><td>why PowerShell ended: unknown</td><td><code>ConsoleGuard</code>: lost console text goes to a file, the run continues</td><td><code>test_console_guard.py</code>, with a real closed pipe</td></tr>
+    <tr><td>LES-022</td><td>The predicted failure happened: printing a finished job's "done" line raised <code>OSError(22)</code>, the finished job was recorded as failed and the run stopped with 5 jobs pending. A job took 86.3 minutes under the task against 27.7 in a normal window.</td><td>the crash: the lost console of LES-021; the slowness: below-normal task priority, inferred from timings</td><td>resumed by hand after marking the finished job done in <code>state.json</code> (all 10 jobs then finished); task registered at priority 4</td><td>none for the priority</td></tr>
+    <tr><td>LES-023</td><td>On 2026-12-02 the laptop did not wake from Modern Standby at 01:17; the task started at 01:48:55 and died 45 seconds later with 0xC000013A, window hidden. A live restarted run was then misread as dead from a pointer file.</td><td><strong>unknown</strong></td><td>keep the laptop from sleeping on mains on training nights; check which folder a pointer names and whether the lock's beat is fresh before diagnosing</td><td>none</td></tr>
+    <tr><td>DEC-045</td><td>Five nights committed 19 files that differed only in a time stamp.</td><td>known</td><td><code>same_but_time</code> and the "nothing new" skip</td><td>three tests in <code>test_publish.py</code></td></tr>
+  </tbody></table></div>
+  <p class="codesrc">docs/DECISIONS.md; gpu/README.md section 8</p>
+  <p>Two patterns stand out. First, the fixes are layered rather than single: the console problem was met by a hidden window, then by a console guard, then by the priority change, each after a new observation. Second, the log is honest about the unknowns. LES-020 records that its first explanation "was inferred from the result code and a missing log; no Windows log was read", that the second failure came with the fix in place, and that the Windows System log for 00:50 to 03:00 held no sleep, wake, power-source or sign-out event. LES-023 then shows that 0xC000013A also occurs with the window hidden, so "the explanation LES-020 gave for 2026-11-27 and 11-28 may also be incomplete". The README follows the rule it learned: "the cause is not known".</p>
+  <aside class="warn"><p>Unattended software on a personal laptop runs inside an operating system that can sleep, reprioritise, lose a console or kill a process for reasons no log records. The pipeline cannot prevent these; it can make each one cost little (checkpoints, resume, atomic files, a lock with a heartbeat, a crash-resume loop) and make each one visible (exit codes, a status file, a report that lists every job). It cannot make the cause known.</p></aside>
+
+  <h3 id="ch-13-14">13.14 The tests: what each kind guards</h3>
+  <p>The pipeline is tested without a GPU and without real data: fake jobs that are tiny Python one-liners, fake run folders, throwaway git repositories, synthetic crystals. The tests live in two folders.</p>
+  <h4><code>gpu/pipeline/tests/</code>: the machinery</h4>
+  <div class="tw"><table><thead><tr><th>File</th><th>Tests</th><th>What it guards</th></tr></thead><tbody>
+    <tr><td><code>test_orchestrator.py</code></td><td class="n">19</td><td>the job runner with fake jobs: success, retry of a flaky job, missing or truncated output counts as failure, timeout not retried, resume skips finished jobs and continues interrupted ones from their folder, a failed resume falls back to a fresh run, STOP and STOP_NOW, the time budget, thermal stop and cool-down, CPU beside GPU, two GPU slots, dependencies, telemetry with a locked file, a job finished just before a stop, nesting of keep-awake</td></tr>
+    <tr><td><code>test_task_key.py</code></td><td class="n">7</td><td>DEC-028: a crystal key ignores the recommendation and its evidence; a table key ignores evidence but not the recommendation; legacy keys are exactly the old formula; an old registry retrains nothing and is migrated; a changed recommendation is re-registered without training</td></tr>
+    <tr><td><code>test_nightly_grow.py</code></td><td class="n">14</td><td>DEC-023 growth: two new seeds after the highest, never past the cap, refusal without trees or folder or with different settings, carry copies only what the analysis reads and is idempotent, an incomplete carry never leaves a matching folder; the TBmBJ benchmark hold-out (DEC-022, DEC-026)</td></tr>
+    <tr><td><code>test_nightly_tab_grow.py</code></td><td class="n">17 (25 cases)</td><td>DEC-044 growth with growth switched on, and that the shipped nightly grows nothing (DEC-046); one real CPU check that seeds trained by two runs pool to exactly the ensemble of one run</td></tr>
+    <tr><td><code>test_publish.py</code></td><td class="n">10</td><td>DEC-027 and DEC-045 in throwaway git repositories with a bare remote: only the site files and report are committed, a second run commits nothing, a local path is refused in every spelling, push lands on top of newer remote work, no report means no commit, an empty night commits nothing, a failed planned retrain still commits its report, time-only export changes are not written</td></tr>
+    <tr><td><code>test_console_guard.py</code></td><td class="n">4</td><td>LES-021: a failed write or flush moves the text to the file, including with a real pipe closed by its reader</td></tr>
+    <tr><td><code>test_startup_watchdog.py</code></td><td class="n">3</td><td>LES-020: a hanging start-up stops itself and names the stuck frame; a finished one leaves no file; the launcher reads the hang file</td></tr>
+    <tr><td><code>test_share.py</code></td><td class="n">2</td><td>no local path survives into <code>share.zip</code> or the report, in any spelling</td></tr>
+    <tr><td><code>test_tiefix.py</code></td><td class="n">14</td><td>the neighbour-rule comparison profile: same seeds, epochs and records with only the rule changed; original and fixed runs never read as one set; rule labels in the report</td></tr>
+    <tr><td><code>test_evolve.py</code></td><td class="n">4</td><td>the crystal search's bookkeeping: deterministic generation 0, children inside the space and never repeated, archive reads only validation error</td></tr>
+    <tr><td><code>test_analyze.py</code></td><td class="n">2</td><td>cross-fitting never uses the scored fold; the fairness check detects an averaging effect</td></tr>
+    <tr><td><code>test_ab.py</code></td><td class="n">4</td><td>the A/B verdict rule and that a one-off folder is never the main run</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">gpu/pipeline/tests/*.py (counts of <code>def test_</code> functions)</p>
+  <p>Run them with <code>python -m pytest gpu/pipeline/tests -q</code>. The table lists 100 test functions. Two functions in <code>test_nightly_tab_grow.py</code> are parametrised, one over 4 ways two runs can differ and one over 6 reasons growth must refuse, so pytest collects \(100 - 2 + 4 + 6 = 108\) cases. That matches the "pipeline tests: 108 passed" that DEC-046 records after its change. The tests were read for this chapter, not run.</p>
+  <h4><code>gpu/tests/</code>: the science code and an end-to-end smoke test</h4>
+  <p><code>gpu/tests/smoke.py</code> (<code>python -m gpu.tests.smoke</code>) is a CPU-only end-to-end check on tiny settings in a fresh temporary folder: the sealed-data guard refuses the vault and full concrete files; every family loader works; a bank of three networks equals three single fits in float64; grouped CV runs; an interrupted and resumed training "matches the uninterrupted run bit for bit" while a changed configuration is refused; a CGCNN trains on a small JARVIS subset or synthetic crystals; and the plan builds and the orchestrator's fake-job tests pass. The other files guard specific decisions: <code>test_guard.py</code> (the sealed-data guard, including Windows slash and case variants and symbolic links), the data-merge tests (<code>test_alloy_merge.py</code>, <code>test_polymer_merge.py</code>, <code>test_electrolyte_merge.py</code>, <code>test_corrosion_groups.py</code>, <code>test_electrolyte_censored.py</code>, <code>test_insulator_mp.py</code>: rows added by stated rules without moving any original row to another group or fold), <code>test_invariance.py</code> (a crystal's graph and prediction do not change with how the crystal is written down, DEC-020), <code>test_splits_finetune.py</code> (split integrity, fine-tuning leak check, conformal coverage, nightly change detection, the run lock), <code>test_export_site.py</code>, <code>test_prep_log1p.py</code> (LES-024, LES-025), <code>test_outside_training.py</code> and <code>test_split_interval.py</code> (DEC-040, DEC-041), <code>test_feature_sets.py</code> and <code>test_features.py</code>.</p>
+  <h4>What is not tested</h4>
+  <ul>
+    <li>The PowerShell scripts: LES-012 notes "No automated test covers the PowerShell launcher".</li>
+    <li>Equal epochs between finalists and their opponents (LES-013).</li>
+    <li>Windows behaviour itself: sleep, priority, console loss. The console guard is tested with a closed pipe on the test machine, not with Task Scheduler.</li>
+    <li>That <code>CODE_VERSION</code> is bumped when it should be: no test can know whether a code change changes results.</li>
+  </ul>
+
+  <div class="exercises"><h3 id="ch-13-ex">Exercises</h3><ol>
+    <li>A night starts with the registry entry for <code>tab:polymers</code> under the pre-DEC-028 key, and nobody has edited <code>gpu/recipes.json</code>. Does the nightly retrain polymers? What happens to the entry by morning?
+      <details><summary>Answer</summary><p>No. <code>current(k)</code> accepts a registry key equal to either the new key or the legacy key (nightly.py line 328), and the legacy key, the old whole-entry formula, still matches because the recipe is unchanged. The task is listed in <code>migrate</code>, and at the end of the night <code>update_registry</code> rewrites its key to the new formula and stamps <code>key_migrated</code>, without training (lines 514-518).</p></details></li>
+    <li>Someone fixes a bug in <code>gpu/train_tabular.py</code> that changes every network's predictions slightly, commits it, and forgets <code>CODE_VERSION</code>. What does the next nightly do, and how would you notice?
+      <details><summary>Answer</summary><p>Nothing: data hashes, training fields and the code version are unchanged, so every table key matches and no family retrains. The site keeps showing numbers from the old code until the data or recipe of a family changes. You would notice only by comparing a forced retrain (<code>--force</code>) with the registry, or by reviewing the commit. The fix is to bump <code>CODE_VERSION['tabular']</code> in the same commit.</p></details></li>
+    <li>The orchestrator's <code>too_hot()</code> requires the last three readings, taken 10 seconds apart, to be at or above 92 °C. Why three, and what is the longest a GPU job can run above 92 °C before being stopped, ignoring the 2-second poll?
+      <details><summary>Answer</summary><p>Three consecutive readings debounce a single spike, so a brief peak does not stop a long job. The card can be above 92 °C for up to about three sampling intervals, roughly 30 seconds, before the third consecutive reading triggers the stop (plus up to 20 seconds for the child to exit after <code>terminate()</code>).</p></details></li>
+    <li>Why does <code>RunLock</code> need both a live process id and a fresh heartbeat? Describe one failure each check alone would allow.
+      <details><summary>Answer</summary><p>Process id alone: after a crash and reboot, Windows can give the same id to an unrelated process, and a new pipeline would refuse to start forever. Heartbeat alone: a laptop that just woke from sleep holds a live pipeline whose last beat is old, so a second pipeline would take over and both would use the GPU. Requiring both, with one beat of grace for a live but silent holder, handles both cases.</p></details></li>
+    <li>Use the \(a + b/n\) model with DEC-044's polymer numbers (22.97 K with one seed, 21.96 K with five) to predict the network average's MAE with ten seeds. Then explain why DEC-046 still turned table growth off.
+      <details><summary>Answer</summary><p>\(a + b = 22.97\), \(a + b/5 = 21.96\) give \(0.8b = 1.01\), \(b = 1.2625\), \(a = 21.71\); with ten seeds \(a + b/10 = 21.83\) K, a gain of about 0.13 K. DEC-046 judged the expected gain, about half of that on the polymers blend (about 0.3%) and about 0 for insulators, a guess inside the seed-to-seed noise, not worth about 4.5 GPU hours over two nights, after a review that asked for an outside test before more model work.</p></details></li>
+    <li>A nightly plans a retrain of <code>tab:corrosion</code>, the job fails twice, and the site files do not change. Does <code>publish()</code> commit anything? Which test checks this, and why was this behaviour chosen over "skip whenever no site file changed"?
+      <details><summary>Answer</summary><p>Yes: the plan listed a task, so the "nothing new" skip does not apply, and the report is copied into <code>docs/results/</code> and committed alone. <code>test_a_planned_retrain_that_failed_still_commits_its_report</code> checks it. DEC-045 rejected the simpler rule because "a planned retrain that failed would then leave no trace on GitHub".</p></details></li>
+    <li>Carried files are hard links to last night's files. What would go wrong if some analysis step later rewrote <code>predictions.npz</code> in place inside tonight's folder? What property of the pipeline makes hard links safe?
+      <details><summary>Answer</summary><p>Both names point at the same data on disk, so last night's folder would change too, silently altering a registered result. Hard links are safe because the pipeline never modifies a result in place: results are written once by the job that made them, state files are replaced atomically by rename (which creates a new file rather than writing through the link), and nothing is deleted.</p></details></li>
+    <li>The 2026-12-11 night trained nothing but made a commit. Using the publish logic, explain why that was correct, and say what the commit would have contained if the export had not gained the <code>n_seeds</code> field.
+      <details><summary>Answer</summary><p>The plan listed nothing, but git saw a change in <code>public/pipeline/index.json</code>: nine table entries gained <code>n_seeds</code>, a real content change that <code>same_but_time</code> does not hide, so the skip condition (nothing planned <em>and</em> no site change) was false and the report was committed with the changed file. Without the new field, the exporter would have left every file alone, git would have seen no site change, and <code>publish()</code> would have returned "nothing new" with no commit.</p></details></li>
+    <li>Design a test for LES-013 that fits the style of <code>gpu/pipeline/tests/</code>: no training, fake run folders. What would it build and assert?
+      <details><summary>Answer</summary><p>Build a fake pipeline folder whose cycle-2 plan records <code>final_epochs</code> 100 and contains round-1 finalist jobs (ids beginning <code>evof_</code>), call the cycle-3 planning path with a dry configuration, and assert that every new finalist job (group <code>evolve_final</code> with a round set) carries <code>--epochs 100</code>, the same as the jobs it is compared with. A second case passes <code>--final-epochs 150</code> and asserts that the report or the plan carries a warning that the finalists and their comparison runs differ in epochs.</p></details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-13-src">Sources for this chapter</h3><ul>
+    <li>Code: <code>gpu/run_pipeline.py</code>, <code>gpu/pipeline/plan.py</code>, <code>gpu/pipeline/orchestrator.py</code>, <code>gpu/pipeline/nightly.py</code>, <code>gpu/pipeline/analyze.py</code>, <code>gpu/pipeline/report.py</code>, <code>gpu/pipeline/evolve.py</code>, <code>gpu/pipeline/publish.py</code>, <code>gpu/pipeline/ab.py</code>, <code>gpu/export_site.py</code>, <code>gpu/recipes.json</code>, <code>gpu/schedule_nightly.ps1</code>, <code>gpu/run_overnight.ps1</code>.</li>
+    <li>Tests: <code>gpu/pipeline/tests/*.py</code>, <code>gpu/tests/smoke.py</code> and the other files in <code>gpu/tests/</code>.</li>
+    <li>Results: <code>docs/results/20261211T061729Z_nightly_REPORT.md</code>, <code>public/pipeline/index.json</code> (seed and run counts), commit c96e755 (inspected read-only: changed files and the <code>index.json</code> difference).</li>
+    <li>Documents: <code>gpu/README.md</code> sections 5, 6 and 8; <code>docs/DECISIONS.md</code> rows DEC-012, DEC-018, DEC-020, DEC-022, DEC-023, DEC-026, DEC-027, DEC-028, DEC-044, DEC-045, DEC-046, LES-012 to LES-016, LES-020 to LES-025.</li>
+    <li>Microsoft, "SetThreadExecutionState function" (Win32 API documentation). <a href="https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate">learn.microsoft.com</a></li>
+    <li>Microsoft, "New-ScheduledTaskSettingsSet" (PowerShell ScheduledTasks module documentation). <a href="https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/new-scheduledtasksettingsset">learn.microsoft.com</a></li>
+    <li>Python documentation: <code>os.replace</code>, <code>os.link</code>, <code>os.kill</code> (Windows behaviour) and <code>faulthandler.dump_traceback_later</code>. <a href="https://docs.python.org/3/library/os.html">docs.python.org/3/library/os.html</a>, <a href="https://docs.python.org/3/library/faulthandler.html">docs.python.org/3/library/faulthandler.html</a></li>
+    <li>Git documentation: <code>git commit</code> with pathspec (the "--only" behaviour) and <code>git pull --rebase</code>. <a href="https://git-scm.com/docs/git-commit">git-scm.com/docs/git-commit</a></li>
+    <li>scikit-learn documentation, "Understanding the decision tree structure" (the <code>tree_</code> arrays and the left-if-less-or-equal rule). <a href="https://scikit-learn.org/stable/auto_examples/tree/plot_unveil_tree_structure.html">scikit-learn.org</a></li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Profile</dt><dd>A named kind of pipeline run (smoke, standard, cycle2, cycle3, tiefix, nightly) that decides which jobs the plan holds.</dd>
+    <dt>Plan</dt><dd>The JSON list of jobs a pipeline run intends to execute, with their queues, command lines, expected outputs and time guesses.</dd>
+    <dt>Job</dt><dd>One command line run as a child process, such as one network seed or one tree baseline, with its own folder and log.</dd>
+    <dt>Orchestrator</dt><dd>The part of the pipeline that runs jobs from a GPU queue and a CPU queue, with retries, resume, stop files, a time budget and thermal checks.</dd>
+    <dt>Rehearsal</dt><dd>A smoke-profile run that exercises the whole machinery on tiny settings; its numbers mean nothing.</dd>
+    <dt>Atomic write</dt><dd>Writing a file to a temporary name and renaming it over the target, so readers see the whole old or the whole new file.</dd>
+    <dt>Run lock</dt><dd>A lock file with a process id and a heartbeat that keeps a second pipeline from starting on the same GPU.</dd>
+    <dt>Heartbeat</dt><dd>A time stamp the running pipeline rewrites every 30 seconds so others can tell a live run from a dead one.</dd>
+    <dt>Start-up watchdog</dt><dd>A timer that stops a pipeline whose start-up takes longer than 15 minutes and writes where it was stuck.</dd>
+    <dt>Console guard</dt><dd>A stand-in for standard output that moves printed text to a file when the console disappears, so the run continues.</dd>
+    <dt>Task key</dt><dd>A truncated SHA-256 of a task's data hash, the training fields of its recipe and a code version; a changed key means retrain.</dd>
+    <dt>Registry</dt><dd>The file that records, for each task, the key, folder, date, recommended model and scores of its current model.</dd>
+    <dt>Code version</dt><dd>A string in the key that people bump when training code changes results, forcing a retrain.</dd>
+    <dt>Seed growth</dt><dd>Adding new network seeds to an unchanged task's ensemble on a later night, up to a cap.</dd>
+    <dt>Carry</dt><dd>Bringing a grown task's earlier runs into tonight's folder by hard link or copy, so every folder is self-contained.</dd>
+    <dt>Hard link</dt><dd>A second directory entry for the same data on disk, costing no space.</dd>
+    <dt>Recipe</dt><dd>An entry in gpu/recipes.json that says how a task is trained and which model is recommended, changed only by reviewed commit.</dd>
+    <dt>Site export</dt><dd>The JSON files in public/pipeline/ that the website reads, written from the registry by gpu/export_site.py.</dd>
+    <dt>Only commit</dt><dd>A git commit given explicit paths, which commits those paths and leaves anything else staged untouched.</dd>
+    <dt>Exit code</dt><dd>The number a program returns to its caller; the pipeline uses 0 to 4 to say finished, some failed, stopped early, crashed or not started.</dd>
+    <dt>Telemetry</dt><dd>GPU temperature, power, memory and utilisation sampled every 10 seconds into telemetry.csv.</dd>
+  </dl>
+</section>

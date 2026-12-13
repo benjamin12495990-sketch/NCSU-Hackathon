@@ -12,8 +12,8 @@
  "task": "Predict measured glass-transition temperature Tg (K) of homopolymers and binary copolymers",
  "data": {
   "source": "source file experimental_dataset.csv",
-  "citation": "citation not confirmed",
-  "licence": "licence not confirmed",
+  "citation": "Bhati, Afzal, Chew, Browning and Halls, Zenodo (2026), doi:10.5281/zenodo.19242815",
+  "licence": "CC BY 4.0",
   "rows": 666,
   "groups": 386,
   "groupWord": "groups (85 copolymer systems, the rest homopolymers)",

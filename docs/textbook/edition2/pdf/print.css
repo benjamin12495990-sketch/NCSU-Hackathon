@@ -1,0 +1,109 @@
+/* Print styles for the e-reader PDF (6 x 8 in pages). Injected by build_pdf.cjs on top of the web page's own styles. */
+:root { --bar: 0px; }
+html, body { background: #fff !important; }
+body { font-size: 10.5pt; line-height: 1.45; }
+.bar, aside.toc, .progress, .scrim, #results { display: none !important; }
+.wrap { display: block; max-width: none; }
+main { padding: 0 !important; overflow: visible !important; }
+.col { max-width: none; }
+a { text-decoration: none; }
+a[href^="http"] { text-decoration: underline; text-decoration-thickness: .5px; }
+
+/* cover */
+.cover { padding: 0.9in 0 0; }
+.cover .kicker { font-size: 8pt; }
+.cover h1 { font-size: 30pt; margin-bottom: 12pt; }
+.cover .sub { font-size: 12pt; margin-bottom: 14pt; }
+.cover .verdict { font-size: 10.5pt; margin-bottom: 14pt; }
+.cover .ed { font-size: 8pt; margin-bottom: 14pt; }
+.stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 0; break-inside: avoid; }
+.stats div { padding: 6pt 6pt 5pt; }
+.stats b { font-size: 13pt; }
+.stats span { font-size: 7pt; }
+.cover > h2 { break-before: page; font-size: 15pt !important; }
+.cover > h2 + p { font-size: 10pt !important; }
+.route { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6pt; }
+.route a { padding: 6pt 6pt 6pt 30pt; break-inside: avoid; }
+.route a::before { left: 7pt; top: 7pt; width: 16pt; height: 16pt; font-size: 8pt; }
+.route .sn { font-size: 9pt; }
+.route .sd { font-size: 8pt; }
+.paths { font-size: 9pt; gap: 6pt; }
+.paths div { padding: 6pt 8pt; break-inside: avoid; }
+.paths { break-inside: avoid; }
+.howto { margin-top: 12pt; padding: 12pt 14pt; break-inside: avoid; }
+.howto h2 { font-size: 15pt; }
+.legend { font-size: 8pt; }
+
+/* printed contents */
+section.printtoc { break-before: page; font-family: var(--sans); font-size: 8.5pt; line-height: 1.3; }
+section.printtoc h2 { font-family: var(--serif); font-size: 20pt; font-weight: 500; margin: 0 0 10pt; }
+section.printtoc .pp { margin: 9pt 0 2pt; font-size: 7.5pt; letter-spacing: .1em; text-transform: uppercase; color: var(--mut); font-weight: 600; break-after: avoid; }
+section.printtoc a { display: flex; align-items: baseline; gap: 4pt; color: var(--ink); }
+section.printtoc a .t { flex: 0 1 auto; }
+section.printtoc a .d { flex: 1 1 auto; border-bottom: .6pt dotted #b7b0a8; transform: translateY(-2pt); min-width: 8pt; }
+section.printtoc a .pg { flex: 0 0 auto; font-variant-numeric: tabular-nums; min-width: 2.2em; text-align: right; }
+section.printtoc a.c { font-weight: 600; font-size: 9.5pt; margin: 5pt 0 1pt; break-after: avoid; }
+section.printtoc a.c b { display: inline-block; min-width: 1.9em; color: var(--acc-ink); }
+section.printtoc a.s { padding-left: 1.9em; color: var(--ink2); }
+
+/* parts and chapters */
+.partband { break-before: page; margin: 0; padding: 2.2in 0 0; border-top: 0; }
+.partband .pnum { font-size: 9pt; }
+.partband .pname { font-size: 28pt; border-top: 2px solid var(--ink); padding-top: 8pt; }
+section.chapter { break-before: page; margin: 0; }
+.chhead { margin: 0 0 14pt; padding: 0 0 10pt; }
+.chnum { font-size: 8pt; }
+.chhead h2 { font-size: 21pt; margin-bottom: 8pt; }
+.chlede { font-size: 11.5pt; }
+section.chapter h3 { font-size: 14pt; margin: 1.6em 0 .5em; }
+section.chapter h4 { font-size: 10.5pt; margin: 1.3em 0 .35em; }
+section.chapter h2, section.chapter h3, section.chapter h4, .exercises summary { break-after: avoid; }
+section.chapter p { orphans: 2; widows: 2; }
+aside.key, aside.note, aside.warn, div.example { font-size: 9.5pt; padding: 7pt 10pt; margin: 1em 0; }
+aside.key::before, aside.note::before, aside.warn::before { font-size: 7pt; }
+div.example p.exh { font-size: 9pt; }
+aside, div.example, figure, pre.mermaid, .tw tr, mjx-container[display="true"], .stats, .paths div { break-inside: avoid; }
+
+/* code */
+code { font-size: .82em; }
+pre { font-size: 7.4pt; line-height: 1.4; padding: 6pt 8pt; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; overflow: visible; }
+pre code { white-space: inherit; }
+p.codesrc { font-size: 7pt; }
+
+/* tables */
+.tw { overflow: visible; margin: 1em 0; }
+.tw table { font-size: 8pt; line-height: 1.3; }
+.tw caption { font-size: 8pt; padding: 5pt 6pt 2pt; }
+.tw th, .tw td { padding: 3pt 5pt; }
+.tw thead th { white-space: normal; }
+.tw td.n, .tw th.n { white-space: normal; }
+
+/* figures and diagrams */
+figure.fig { padding: 8pt; margin: 1.2em 0; }
+figure.fig > svg { max-height: 4.6in; }
+figure.fig figcaption, figure figcaption { font-size: 8pt; margin-top: 6pt; }
+pre.mermaid { overflow: visible !important; white-space: normal; padding: 6pt; }
+
+/* math */
+mjx-container[display="true"] { overflow: visible; margin: .7em 0 !important; padding: 2px 0; }
+mjx-container.wide { overflow: visible; }
+
+/* exercises, sources, back matter */
+.exercises { padding: 10pt 12pt 4pt; margin-top: 2em; }
+.exercises details { font-size: 9.5pt; }
+.exercises summary { font-size: 8pt; list-style: none; }
+.exercises summary::-webkit-details-marker { display: none; }
+.exercises details[open] { padding: 5pt 8pt 2pt; }
+.sources { font-size: 8.5pt; }
+dl.glossary { columns: 1; font-size: 9pt; }
+ol.refs { font-size: 8.5pt; }
+.end { margin-top: 2em; font-size: 8pt; }
+:target { animation: none; }
+
+/* answers: text and inline formulas sit directly inside <details>; keep them inline */
+details > mjx-container:not([display="true"]) { display: inline-block !important; }
+/* a diagram taller than a page is printed in slices, cut between boxes */
+pre.mermaid.sliced { break-inside: auto; }
+pre.mermaid .slice { display: block; margin: 0 auto; break-inside: avoid; }
+
+.tw code { overflow-wrap: break-word; word-break: normal; }

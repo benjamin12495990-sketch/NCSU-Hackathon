@@ -1,0 +1,439 @@
+<section class="chapter" id="ch-05" data-part="Part III Data and evidence">
+  <header class="chhead">
+    <p class="chnum">Chapter 05</p>
+    <h2>Data: sources, licences, cleaning, groups, leakage, splits and sealing</h2>
+    <p class="chlede">Every number this project reports is an error measured on rows that a model did not learn from. This chapter covers where those rows come from and what their licences allow, how files are cleaned into tables, and why rows must be split by group. It then walks through every split the project uses and the ways the answer can leak into the question. It ends with the sealed vault that kept 271 concrete results unread until one pre-registered opening, and the hashes that tie each result to its rows.</p>
+  </header>
+
+  <h3 id="ch-05-1">5.1 A row is a claim about one measurement, and the first job is to say what kind</h3>
+  <p>A dataset looks like a matrix: one row per example, one column per input, and a final column holding the <em>label</em>, the value to be predicted. That picture hides most of what matters. Before anything is trained, the project's protocol (<code>docs/ISOLATED_MODEL_TRAINING_PROTOCOL.md</code>, section 1) asks for written answers on five points: the target, its unit and what counts as success; the <em>independent experimental unit</em>; every source with its licence, duplicates and missing values; which files hold rows that must stay hidden; and which baselines, scripts and hardware already exist.</p>
+  <p>The independent unit decides most of this chapter. The protocol's wording is blunt: "Repeated rows from one unit must stay together when splitting." A concrete mix tested at five ages is one unit with five rows. A surfactant whose micelle concentration three papers reported is one compound with three rows. If such rows are scattered across the training and test sides, a model can score well by remembering a neighbour rather than by predicting.</p>
+  <p>The label column must also say what kind of number it holds. Ground rule 1 in <code>docs/AGENTS.md</code> reads "Predictions are labelled as predictions, measurements as measurements", and DEC-002 extends it to density functional theory (DFT) values, which are called <em>calculations</em>. Three kinds of label appear in this book:</p>
+  <ul>
+    <li><strong>Measured</strong>: a laboratory value, such as concrete strength, Vickers hardness or ionic conductivity. It carries the noise of the test method and of the lab.</li>
+    <li><strong>Calculated</strong>: a DFT value, such as the insulators' dielectric constants or every JARVIS crystal property. It carries the systematic error of the functional. Against 54 measured band gaps, the OptB88vdW gap that one task trains on is 1.355 eV too low on average (DEC-022). A model that matches this label perfectly is only as close to reality as the label.</li>
+    <li><strong>Predicted</strong>: a model output, which never becomes a measurement by being printed in a table.</li>
+  </ul>
+  <aside class="key"><p>A test error answers one question: how far are predictions from labels, on rows the model did not use, chosen in a stated way? Every choice in this chapter (which rows, which groups, which side, who may read them) changes that question. The aim is to make it the question you care about, and to stop the answer leaking in.</p></aside>
+
+  <h3 id="ch-05-2">5.2 Each family trains on named public datasets whose licences decide what may be shipped</h3>
+  <p>Table 5.1 lists every dataset that a model trains on or is scored against. Following <code>docs/DATA_SOURCES.md</code>, <em>read</em> means someone opened the source's own licence on that date, and <em>recorded</em> means it was written down when the family was built and not re-read since.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Family</th><th>Dataset</th><th>One row is</th><th>Size used</th><th>Licence (checked)</th><th>Label</th></tr></thead>
+    <tbody>
+      <tr><td>Concrete</td><td>UCI Concrete Compressive Strength (Yeh 1998)</td><td>one strength test: seven amounts in kg/m³, age in days, MPa</td><td class="n">1,030 rows; 1,005 after 25 exact repeats</td><td>CC BY 4.0 (read)</td><td>measured</td></tr>
+      <tr><td>Concrete, pre-training</td><td>BOxCrete rows cured at 22 °C</td><td>one strength test, 1 to 28 d</td><td class="n">395 rows, 79 mixes</td><td>MIT</td><td>measured</td></tr>
+      <tr><td>Alloys</td><td>MPEA dataset (Borg et al. 2020), plus dax-ti (Salvador et al. 2022) on the training side</td><td>one Vickers hardness of one composition and route</td><td class="n">426 train, 104 test; +151 (DEC-031)</td><td>Apache 2.0; CC BY 4.0 (both read)</td><td>measured</td></tr>
+      <tr><td>Polymers</td><td>Bhati et al. (Zenodo 19242815), plus PAEK, PolyMetriX non-GREA and OpenPoly rows on the training side</td><td>one Tg of a homopolymer or copolymer at one composition</td><td class="n">514 original training rows; +129, +382 (DEC-029, DEC-030)</td><td>CC BY 4.0; CC BY 4.0; MIT (read)</td><td>measured</td></tr>
+      <tr><td>Insulators</td><td>Petousis et al., Foundry-ML <code>dielectric_constant_v1-1</code></td><td>one compound's dielectric constant</td><td class="n">843 rows, 771 formula groups</td><td>CC BY 4.0 (recorded)</td><td>calculated</td></tr>
+      <tr><td>Water solubility</td><td>AqSolDB (Sorkun, Khetan and Er 2019)</td><td>one compound's log solubility</td><td class="n">7,982 train, 2,000 test</td><td>CC0 (recorded)</td><td>measured</td></tr>
+      <tr><td>Surfactants</td><td>SURFPRO, Zenodo 15861809</td><td>one pCMC, or one surface tension at the CMC, from one paper</td><td class="n">1,395 in 115 groups; 972 in 190</td><td>CC BY 4.0 (recorded)</td><td>measured</td></tr>
+      <tr><td>Corrosion</td><td>NIST CORR-DATA</td><td>one rate of one material in one environment</td><td class="n">24,721 parsed; 5,761 point values</td><td>NIST open data (recorded)</td><td>measured</td></tr>
+      <tr><td>Solid electrolytes</td><td>OBELiX (Therrien et al.), plus McHaffie et al. 2025 on the training side</td><td>one room-temperature ionic conductivity</td><td class="n">478 rows in 124 groups; +152 (DEC-025)</td><td>CC BY 4.0 (recorded); CC0 (read)</td><td>measured</td></tr>
+      <tr><td>Crystals</td><td>JARVIS-DFT <code>dft_3d</code>, release 2025-09-24</td><td>one relaxed crystal with its DFT properties</td><td class="n">93,902 records</td><td>CC BY 4.0 (recorded)</td><td>calculated</td></tr>
+      <tr><td>Insulators, not trained on</td><td>Materials Project dielectric records, via its API</td><td>one DFT dielectric record</td><td class="n">7,332 read, 5,697 kept (DEC-032)</td><td>CC BY 4.0 (read); GNoME-derived data CC BY-NC, not used</td><td>calculated</td></tr>
+    </tbody>
+  </table></div>
+  <p class="codesrc">Table 5.1. Sources: docs/DATA_SOURCES.md, research/data_sources.md, domains/README.md, lab/README.md, public/pipeline/index.json, DEC-022 to DEC-032.</p>
+  <h4>Why a licence is a modelling constraint</h4>
+  <p>A trained model is a compressed function of its rows, and <code>docs/DATA_SOURCES.md</code> states the rule the project follows: "A model trained on a dataset inherits that dataset's terms." Three patterns recur. <strong>Permissive with credit</strong> (CC BY 4.0, MIT, Apache 2.0, CC0, NIST open data) allows commercial use with attribution; everything the app ships is in this class, and the credit table ships with it. <strong>Non-commercial</strong> sources (GNoME-derived Materials Project data, AFLOW, a blended-cement database lead) are not used. <strong>Licence laundering</strong> is the subtle one: "A permissive licence on a compilation does not clear the rows it copied." PolyMetriX is CC BY 4.0, but 7,170 of its 7,367 Tg rows come from GREA, whose README says its Tg data were withdrawn at the request of the NIMS materials database (PoLyInfo). So the project took only the 182 rows not from GREA (DEC-030).</p>
+  <p>A licence can also carry conditions beyond credit. The Materials Project's terms ask anyone re-packaging and publicly redistributing its data to contact them about acknowledgements first. The repository ships reduced files derived from it, so <code>docs/DATA_SOURCES.md</code> keeps an open item: credit and licence link are in place, the contact has not been made, and until it is, no more Materials Project data than the pages need is added. The same terms forbid sharing an API key, so the key is read from an environment variable and never written into the repository.</p>
+  <aside class="warn"><p><strong>Recorded is not read.</strong> In the credit table, ten rows were read at the source, each with a date; six dataset rows are only recorded. The 2026-11-28 audit found one mismatch: the alloy file is Apache 2.0 by its GitHub repository and CC BY 4.0 by a second-hand report of its figshare record, and the CSV's hash is recorded nowhere. Before a release that leaves the team, every recorded row should be read again.</p></aside>
+  <p>Licences are not the only trap in a source. The research note on new data (<code>research/data_sources.md</code>) lists "same name, different measurement" among five ways new rows hurt. Computed on the project's own cached JARVIS file, its shear moduli are Voigt averages, a median 1.072 times the Voigt-Reuss-Hill values the Materials Project publishes. Pooling such rows under one name adds noise no model can remove.</p>
+
+  <h3 id="ch-05-3">5.3 Cleaning turns a file into a table by one written rule at a time</h3>
+  <p>Every cleaning step is a decision about what question the data will answer. The project's habit is to write each step as a rule in code, with its count, so a reader can see what changed and why.</p>
+  <h4>Exact duplicates</h4>
+  <p>The UCI file holds 1,030 rows, of which 25 are exact repeats: the same amounts, age and strength. The page's loader removes them with one line, <code>df.drop_duplicates()</code>, whose comment reads "25 rows are exact repeats" (<code>train/train.py</code>, line 45). A repeated row is either a genuine replicate reported to identical precision, which is unlikely, or a copy made while compiling the data. Either way, if one copy lands in training and the other in test, the test holds an answer the model has already been given. Other families meet the same problem differently. The polymer script averages rows that share both repeat units and the mole fraction, and records the largest Tg spread among them. In NIST CORR-DATA, 48 pairs of rows are the same record copied between references (audit finding 7).</p>
+  <h4>Near-duplicates: recipes within 5 kg are one mix</h4>
+  <p>The concrete file repeats some mixes with amounts rounded differently: 185.7 kg in one row, 186 in another. The project first grouped recipes that matched after rounding to 1 kg, which gave 355 mixes. It then adopted a tolerance (DEC-003, LES-001): two recipes are the same mix when they agree within 5 kg on every ingredient, which gives 306 mixes. Write a recipe as a vector \( \mathbf r \in \mathbb R^7 \) of amounts in kg/m³. The rule uses the largest single-ingredient difference, the Chebyshev or \( L_\infty \) distance:</p>
+  \[ d_\infty(\mathbf r, \mathbf r') = \max_{k=1,\dots,7} \lvert r_k - r'_k \rvert , \qquad \mathbf r \sim \mathbf r' \iff d_\infty(\mathbf r, \mathbf r') \le 5\ \text{kg}. \]
+  <p>The relation \( \sim \) is not transitive. \( \mathbf r_1 \) can be within 5 kg of \( \mathbf r_2 \), and \( \mathbf r_2 \) within 5 kg of \( \mathbf r_3 \), while \( \mathbf r_1 \) and \( \mathbf r_3 \) differ by 9 kg. A grouping must be a partition, so the code takes the <em>transitive closure</em>: the groups are the connected components of the graph whose edges join pairs within 5 kg. The standard tool for this is a union-find structure:</p>
+  <pre><code class="lang-python">def mix_groups(df, tol=5.0):
+    """One id per mix. The file repeats some mixes with amounts rounded
+    differently (185.7 kg in one row, 186 in another), so recipes that agree
+    within `tol` kg on every ingredient are treated as the same mix."""
+    recipes = df[INGREDIENTS].drop_duplicates().to_numpy(dtype=np.float64)
+    parent = list(range(len(recipes)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    close = np.abs(recipes[:, None, :] - recipes[None, :, :]).max(axis=2) &lt;= tol
+    for i, j in zip(*np.nonzero(np.triu(close, 1))):
+        parent[find(int(i))] = find(int(j))
+    root = {tuple(r): find(i) for i, r in enumerate(recipes)}
+    return np.array([root[tuple(r)] for r in df[INGREDIENTS].to_numpy(dtype=np.float64)])</code></pre>
+<p class="codesrc">train/train.py, lines 48-65</p>
+  <p>Line 52 takes the distinct recipes. Lines 53 to 59 set up union-find. Every recipe starts as its own root, and <code>find</code> walks parent links up to the root, halving the path as it goes (line 57). Line 61 computes every pairwise distance in one broadcast: the difference array has shape \( n \times n \times 7 \), <code>np.abs</code> takes sizes, and <code>.max(axis=2)</code> keeps the worst ingredient, giving an \( n \times n \) Boolean matrix of close pairs. Lines 62 and 63 merge the roots of every close pair in the upper triangle. Lines 64 and 65 give every data row the id of its recipe's root. Chaining is deliberate: any recipe within 5 kg of a test recipe is pulled into its group, which makes the test harder, never easier.</p>
+  <h4>Units, censored values and missing inputs</h4>
+  <p>A model sees numbers, not units. The corrosion parser (<code>domains/corrosives/README.md</code>) converts mils/yr with \( 1\ \text{mil/yr} = 0.0254\ \text{mm/yr} \), °F with \( (F-32)\times 5/9 \), and durations with 1 yr = 8,766 h. It keeps the raw value and factor beside every converted number. Where both rate columns are plain numbers (5,805 rows), 127 disagree by more than a factor of 2, and those are left out of training. Letter ratings A to D are not turned into numbers, because their definitions are bounds ("A &lt; 0.002 in/yr"). Other families harmonise by choosing a scale: pCMC is \( -\log_{10} \) of the CMC in mol/L, and conductivity, corrosion rate, dielectric constant and the moduli are trained as \( \log_{10} \) values (Chapter 6).</p>
+  <p>A <em>censored</em> value is known only to lie beyond a limit. OBELiX writes 37 poor conductors (29 on the training side) as exactly \( 10^{-15} \) S/cm, while its paper reports them only as "below \( 10^{-10} \)". The audit (finding 2) found that these 29 rows carried 20% of the tree model's absolute error. DEC-033 fixed the rule before any variant was scored: train them at the bound, \( -10 \), and report the error on the 449 "OBELiX measured" rows, which are the same in every variant. It also names the trap: the all-rows error will fall "because 29 targets moved five decades toward the predictions; that drop is a scoring artefact, not a better model." Censoring appears elsewhere too: CORR-DATA's 1,804 bounds and ranges are excluded from the point-value model, and 12,234 of 21,559 TBmBJ band gaps are exactly zero. Those zeros are metals, not censored values, but they form a point mass that every error metric feels.</p>
+  <p>Missing inputs in the surfactant and corrosion loaders get the column median plus a 0/1 "was missing" column (<code>_fill_missing</code> in <code>gpu/data.py</code>). The fill uses no labels, but its median is taken over all the rows the loader keeps, including rows that will be validation rows in a fold. The protocol (section 2) asks for imputation values "from TRAIN only". With a median the effect is probably tiny, but it has not been measured. Suspicious rows are flagged, not silently dropped. Concrete TRAIN row 34 has the recipe and age of row 28 but is 33 MPa weaker, below the same mix at 3 days (audit finding 9). Removing it needs the person's go-ahead under the sealed-data rules. Conversely, one paper's 70 surfactants carry 61% of the hardest fold's error, and DEC-039 keeps them at full weight: "Removing a source because the models fail on it would raise the score without making any prediction better."</p>
+
+  <h3 id="ch-05-4">5.4 Rows that share a source are not independent, so the group is the unit of every split</h3>
+  <p>A <em>group</em> is a set of rows that share something a model could memorise: a mix, a compound, a paper or a chemical system. Treating such rows as independent causes two problems.</p>
+  <h4>Bias: a random split rewards memory</h4>
+  <p>Write the error of row \( j \) in group \( i \) as \( e_{ij} = u_i + \varepsilon_{ij} \). Here \( u_i \) is what is special about the group (this mix's cement was unusually reactive; this paper's method reads high) and \( \varepsilon_{ij} \) is what is special about the row. A flexible model trained on other rows of group \( i \) can learn \( u_i \). If the test row's group also sits in training, the test error is mostly \( \varepsilon_{ij} \). If the whole group is held out, the error carries \( u_i \) as well. A random row split therefore asks "how well can you predict a new row of a group you have seen?" A grouped split asks "how well can you predict a group you have never seen?", which is what a designer proposing a new mix needs to know.</p>
+  <div class="example"><p class="exh">Worked example: the concrete page, grouped against random</p>
+    <p><code>public/model/metrics.json</code> records both splits for the same tree settings. The 80/20 split by mix gives a mean absolute error of 3.29 MPa on 219 test results from 62 held-out mixes. A plain random 80/20 split gives 2.94 MPa. The random split looks better by \( 0.35/3.29 \approx 11\% \), with nothing about the model changed. Each mix has \( 1{,}005/306 \approx 3.3 \) rows on average, so under a random split most test rows have a sibling of the same mix in training. The README says it plainly: "The random-split number is the one most papers report on this dataset."</p>
+  </div>
+  <h4>Variance: correlated rows carry less information than their count</h4>
+  <p>Let every group have \( m \) rows, with group parts of variance \( \sigma_u^2 \) and row parts of variance \( \sigma_\varepsilon^2 \), all independent. The mean error over \( G \) groups and \( N = Gm \) rows then has variance</p>
+  \[ \begin{aligned} \operatorname{Var}\Big(\tfrac1N \textstyle\sum_{i,j} e_{ij}\Big) &amp;= \frac{\sigma_u^2}{G} + \frac{\sigma_\varepsilon^2}{N} = \frac{\sigma_u^2 + \sigma_\varepsilon^2}{N}\,\big[\,1 + (m-1)\rho\,\big], \qquad \rho = \frac{\sigma_u^2}{\sigma_u^2+\sigma_\varepsilon^2}. \end{aligned} \]
+  <p>The bracket is the <em>design effect</em>, and \( \rho \) is the intra-group correlation. Treating rows as independent pretends the bracket is 1, which understates the uncertainty. Chapter 6 measures it for the surface-tension family, where a row bootstrap understates the variance of a model comparison by a factor of about 1.5. This is why every interval in the project resamples whole groups (the protocol, section 5: "resampling the independent unit, not individual repeated rows").</p>
+  <h4>What the group is, family by family</h4>
+  <div class="tw"><table>
+    <thead><tr><th>Family</th><th>Group (never split)</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Concrete</td><td>5 kg mix group, chained</td><td>one mix tested at several ages and re-entered with other rounding</td></tr>
+      <tr><td>Alloys</td><td>normalised formula, fractions to 3 decimals</td><td>one alloy measured several times or by several routes</td></tr>
+      <tr><td>Polymers</td><td>the unordered pair of repeat units</td><td>one pair at many compositions</td></tr>
+      <tr><td>Insulators</td><td>reduced formula</td><td>polymorphs of one compound</td></tr>
+      <tr><td>Water solubility</td><td>first block of the InChIKey</td><td>stereo and charge variants of one skeleton</td></tr>
+      <tr><td>Surfactants</td><td>measurement-reference group</td><td>58% of the tension label variance lies between them (DEC-039)</td></tr>
+      <tr><td>Corrosion</td><td>references linked by a copied record (DEC-035)</td><td>a handbook that repeats another source</td></tr>
+      <tr><td>Solid electrolytes</td><td>rows linked by a shared composition string or DOI</td><td>one material in several papers, one paper with several materials</td></tr>
+      <tr><td>Crystals</td><td>reduced formula, or whole chemical system</td><td>polymorphs, and near relatives such as a suboxide</td></tr>
+    </tbody>
+  </table></div>
+  <p>For electrolytes and corrosion the group is a graph rather than a label. An electrolyte row is linked to every row with the same composition string and every row from the same paper, and a group is a connected component (<code>_components</code> in <code>gpu/data.py</code>, which reproduces the 124 groups of the family's baseline). For corrosion, two rows are the same record when material, environment, concentration, temperature, duration and rate all match as written, and every reference holding such a row is linked. DEC-035 turned 207 references into 191 groups, the largest with 892 rows (15.5%), under a rule fixed before measuring: adopt only if no group exceeds 25% of the rows.</p>
+  <p>Choosing the group chooses the question. Holding out whole corrosion references, a ridge model scores 0.78 log units; holding out material names, an extra-trees model scores 0.69, "partly because near-identical alloys under different names stay on both sides" (<code>domains/corrosives/README.md</code>). Roberts et al. (2017) make the same argument for ecological data: cut blocked cross-validation along the structure you expect to meet at prediction time. A group defined too finely leaks. The alloy group rounds fractions to three decimals, and the audit (finding 5) found near-identical compositions, every fraction within 0.01, on both sides of folds. Grouping them raises cross-validated error by 4 to 5 HV, "about the size of the network-versus-trees gap reported for alloys". That fix has not been made.</p>
+
+  <h3 id="ch-05-5">5.5 Every split the project uses, and the question each one asks</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Split</th><th>Kept together</th><th>Sizes</th><th>Question</th><th>Status of its test rows</th></tr></thead>
+    <tbody>
+      <tr><td>Concrete page, 80/20 by mix</td><td>mix group</td><td class="n">786 / 219 rows</td><td>a mix never seen</td><td>informed later choices</td></tr>
+      <tr><td>Concrete, 8 + 8 more splits by mix</td><td>mix group</td><td class="n">20% of mixes each</td><td>the same, over many draws</td><td>first eight for selection, second eight checked once</td></tr>
+      <tr><td>Lab tiers by age</td><td>age band</td><td class="n">253 / 481 / 271</td><td>later ages from earlier ones</td><td>FUTURE opened once, now spent</td></tr>
+      <tr><td>SELECT into REWARD / MONITOR</td><td>mix group</td><td class="n">321 / 160</td><td>selection, with an overfitting check</td><td>exploratory (DEC-010)</td></tr>
+      <tr><td>Table families, grouped K-fold</td><td>family's group</td><td class="n">3 or 5 folds</td><td>a new group</td><td>re-scored when data change</td></tr>
+      <tr><td>Crystals by formula / by system</td><td>formula / element set</td><td class="n">80 / 10 / 10 by hash</td><td>a new formula / element combination</td><td>system split is the nightly's</td></tr>
+      <tr><td>Crystals, leave out elements</td><td>element</td><td class="n">10.2% / 11.7%</td><td>an element never seen</td><td>fixed in advance (DEC-016)</td></tr>
+      <tr><td>TBmBJ benchmark hold-out</td><td>chemical system</td><td class="n">455 + 53 crystals out</td><td>later: error against measured gaps</td><td>never scored yet</td></tr>
+    </tbody>
+  </table></div>
+  <h4>The concrete page: 80/20 by mix, with a leak check</h4>
+  <pre><code class="lang-python">    # The same mix appears at several ages. Splitting by MIX keeps every age of
+    # a test mix out of training, so the test error is for mixes never seen.
+    mix_id = mix_groups(df)
+    tr, te = next(GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=SEED).split(X, y, mix_id))
+...
+    # For comparison only: the easier random split that leaks mixes across the split.
+    rtr, rte = train_test_split(np.arange(len(df)), test_size=0.2, random_state=SEED)
+    leaky_mae = mean_absolute_error(y[rte], GradientBoostingRegressor(**PARAMS).fit(X[rtr], y[rtr]).predict(X[rte]))</code></pre>
+<p class="codesrc">train/train.py, lines 96-99 and 112-114</p>
+  <p>Line 98 gives every row its mix id. Line 99 asks <code>GroupShuffleSplit</code> for one split with <code>test_size=0.2</code>, which is a fraction of <em>groups</em>, not rows. 62 of 306 mixes (20.3%) go to test, carrying 219 of 1,005 rows (21.8%), because the drawn mixes happen to have slightly more ages each. <code>SEED = 42</code> fixes the draw. Lines 113 and 114 train the same model on a random row split, kept only for the comparison above. At the end of the script comes a check:</p>
+  <pre><code class="lang-python">    # Leak check: no test mix may have a training mix within 5 kg on every ingredient.
+    tr_mix = df.iloc[tr][INGREDIENTS].drop_duplicates().to_numpy(dtype=np.float64)
+    te_mix = df.iloc[te][INGREDIENTS].drop_duplicates().to_numpy(dtype=np.float64)
+    gap = np.abs(te_mix[:, None, :] - tr_mix[None, :, :]).max(axis=2).min(axis=1)
+    assert gap.min() &gt; 5.0, "a test mix has a near-copy in training"</code></pre>
+<p class="codesrc">train/train.py, lines 185-189</p>
+  <p>For each distinct test recipe, line 188 finds the \( d_\infty \) distance to its nearest training recipe, and line 189 stops if any is within 5 kg. Given how the groups are built this cannot fire unless the grouping code has a bug, which is exactly why it is there: it tests the invariant, not the data. LES-001 records its weakness. It is the script's last step, so the page files are already written when it fires, and it runs only when someone runs the trainer by hand.</p>
+  <h4>Eight more splits: how much the score depends on the draw</h4>
+  <pre><code class="lang-js">for (let s = 1; s &lt;= 8; s++) {
+  let a = Number(process.argv[4] || 1000) + s; const rnd = () =&gt; { a = (a * 1664525 + 1013904223) &gt;&gt;&gt; 0; return a / 4294967296 }
+  const gs = [...groups]; for (let i = gs.length - 1; i &gt; 0; i--) { const j = Math.floor(rnd() * (i + 1)); [gs[i], gs[j]] = [gs[j], gs[i]] }
+  const test = new Set(gs.slice(0, Math.round(gs.length * 0.2)))
+  out.push(g.map((x) =&gt; (test.has(x) ? 1 : 0)))</code></pre>
+<p class="codesrc">scripts/experiments/make_splits.mjs, lines 8-12</p>
+  <p>This script is shown as code only, because it reads a file that is now blocked. For each \( s = 1,\dots,8 \) it shuffles the group list with a linear congruential generator, \( a \leftarrow (1664525\,a + 1013904223) \bmod 2^{32} \), seeded at <code>base + s</code>. The first 20% of shuffled groups become test. Base 1000 gives the eight selection splits on which ideas were tuned. Base 2000 gives eight confirmation splits, "kept back to check a winner once". Over the selection splits the page's trees scored 3.71 to 5.25 MPa (mean 4.25), against 3.29 on the page's own split (<code>research/nn_vs_trees.json</code>). The page split happens to be a kind one, which Chapter 6 takes up.</p>
+  <h4>The lab tiers: a temporal split</h4>
+  <p>The lab asks a different question: from results at 1 to 7 days, predict later strength. The protocol recommends a split by time "when predicting future outcomes".</p>
+  <pre><code class="lang-js">const tier = (r) =&gt; (r.x[iAge] &lt;= 7 ? 'train' : r.x[iAge] &lt;= 28 ? 'select' : 'future')
+...
+const seenMix = new Set([...tiers.train, ...tiers.select].map((r) =&gt; mixKey(r.x)))
+const seenGroup = new Set([...tiers.train, ...tiers.select].map((r) =&gt; r.g))
+const future = pack(tiers.future)
+future.seenMix = tiers.future.map((r) =&gt; seenMix.has(mixKey(r.x))) // same seven amounts tested in TRAIN or SELECT
+future.seenGroup = tiers.future.map((r) =&gt; seenGroup.has(r.g)) // same mix group id (near-identical recipes)</code></pre>
+<p class="codesrc">lab/make_splits.mjs, lines 30 and 35-39</p>
+  <p>Line 30 is the rule: age up to 7 days is TRAIN, up to 28 is SELECT, older is FUTURE. Lines 35 to 39 record, for every FUTURE row, whether its exact recipe or its mix group already appears in TRAIN or SELECT. Of the 271 FUTURE rows, 263 come from a mix tested at an earlier age and only 8 do not, so the eventual headline is about later ages of known mixes. The indices of both subsets went into the seal before any strength was read. SELECT is then split by mix group into REWARD, the only rows the model search is scored on, and MONITOR, which no selection sees (DEC-007):</p>
+  <pre><code class="lang-js">const groups = [...new Set(S.g)].sort((a, b) =&gt; a - b)
+const rng = seeded(2027)
+for (let i = groups.length - 1; i &gt; 0; i--) { const j = Math.floor(rng() * (i + 1)); [groups[i], groups[j]] = [groups[j], groups[i]] }
+const rewardGroups = new Set(groups.slice(0, Math.round((2 / 3) * groups.length)))</code></pre>
+<p class="codesrc">lab/split_select.mjs, lines 11-14</p>
+  <p>The groups are sorted, shuffled by a Fisher-Yates loop driven by a seeded generator (seed 2027), and the first two thirds go to REWARD: 321 rows in 199 groups, leaving MONITOR 160 rows in 100 groups. The files are written by <code>writeSame</code>, which accepts an existing file only if it is byte-identical, so a re-run can never quietly produce a different split.</p>
+  <aside class="warn"><p>The audit (finding 8) found that about half of REWARD (157 of 321 rows) and of MONITOR (83 of 160) are mixes already in TRAIN at younger ages. About 20% of their rows re-enter another row (same age, recipe within 5 kg, same strength), so about 60 results count twice. A selection score on these tiers mixes two questions, and the double counting has not been corrected. The proposed fix needs the person's go-ahead.</p></aside>
+  <h4>Grouped K-fold for the table families</h4>
+  <p>In <em>K-fold cross-validation</em> the training rows are cut into \( K \) folds, and each fold is predicted by a model trained on the others, so every row gets one <em>out-of-fold</em> prediction. In grouped K-fold the cuts fall between groups. Figure 5.1 shows the difference.</p>
+  <figure class="fig"><svg viewBox="0 0 740 330" role="img" aria-label="Twelve rows in five groups assigned to three grouped folds, compared with one random fold that splits group A">
+    <text x="10" y="22" font-size="13" class="mut">rows in file order; the letter is the group (A is one mix tested at four ages)</text>
+    <text x="10" y="65" font-size="14">rows</text>
+    <g fill="none" stroke="currentColor">
+      <rect x="170" y="45" width="40" height="30"/><rect x="216" y="45" width="40" height="30"/><rect x="262" y="45" width="40" height="30"/><rect x="308" y="45" width="40" height="30"/><rect x="354" y="45" width="40" height="30"/><rect x="400" y="45" width="40" height="30"/><rect x="446" y="45" width="40" height="30"/><rect x="492" y="45" width="40" height="30"/><rect x="538" y="45" width="40" height="30"/><rect x="584" y="45" width="40" height="30"/><rect x="630" y="45" width="40" height="30"/><rect x="676" y="45" width="40" height="30"/>
+    </g>
+    <g font-size="14" text-anchor="middle">
+      <text x="190" y="65">A</text><text x="236" y="65">B</text><text x="282" y="65">A</text><text x="328" y="65">C</text><text x="374" y="65">B</text><text x="420" y="65">D</text><text x="466" y="65">A</text><text x="512" y="65">E</text><text x="558" y="65">C</text><text x="604" y="65">B</text><text x="650" y="65">D</text><text x="696" y="65">A</text>
+    </g>
+    <text x="10" y="120" font-size="14">fold 1: A out</text>
+    <text x="10" y="165" font-size="14">fold 2: B, E out</text>
+    <text x="10" y="210" font-size="14">fold 3: C, D out</text>
+    <text x="10" y="268" font-size="14" class="mut">random fold</text>
+    <g fill="none" stroke="currentColor" class="mut">
+      <rect x="216" y="100" width="40" height="30"/><rect x="308" y="100" width="40" height="30"/><rect x="354" y="100" width="40" height="30"/><rect x="400" y="100" width="40" height="30"/><rect x="492" y="100" width="40" height="30"/><rect x="538" y="100" width="40" height="30"/><rect x="584" y="100" width="40" height="30"/><rect x="630" y="100" width="40" height="30"/>
+      <rect x="170" y="145" width="40" height="30"/><rect x="262" y="145" width="40" height="30"/><rect x="308" y="145" width="40" height="30"/><rect x="400" y="145" width="40" height="30"/><rect x="446" y="145" width="40" height="30"/><rect x="538" y="145" width="40" height="30"/><rect x="630" y="145" width="40" height="30"/><rect x="676" y="145" width="40" height="30"/>
+      <rect x="170" y="190" width="40" height="30"/><rect x="216" y="190" width="40" height="30"/><rect x="262" y="190" width="40" height="30"/><rect x="354" y="190" width="40" height="30"/><rect x="446" y="190" width="40" height="30"/><rect x="492" y="190" width="40" height="30"/><rect x="584" y="190" width="40" height="30"/><rect x="676" y="190" width="40" height="30"/>
+      <rect x="216" y="248" width="40" height="30"/><rect x="262" y="248" width="40" height="30"/><rect x="308" y="248" width="40" height="30"/><rect x="400" y="248" width="40" height="30"/><rect x="446" y="248" width="40" height="30"/><rect x="492" y="248" width="40" height="30"/><rect x="584" y="248" width="40" height="30"/><rect x="676" y="248" width="40" height="30"/>
+    </g>
+    <g class="acc"><rect x="170" y="100" width="40" height="30"/><rect x="262" y="100" width="40" height="30"/><rect x="446" y="100" width="40" height="30"/><rect x="676" y="100" width="40" height="30"/></g>
+    <g class="soft" stroke="currentColor">
+      <rect x="216" y="145" width="40" height="30"/><rect x="354" y="145" width="40" height="30"/><rect x="492" y="145" width="40" height="30"/><rect x="584" y="145" width="40" height="30"/>
+      <rect x="308" y="190" width="40" height="30"/><rect x="400" y="190" width="40" height="30"/><rect x="538" y="190" width="40" height="30"/><rect x="630" y="190" width="40" height="30"/>
+      <rect x="170" y="248" width="40" height="30"/><rect x="354" y="248" width="40" height="30"/><rect x="538" y="248" width="40" height="30"/><rect x="630" y="248" width="40" height="30"/>
+    </g>
+    <path d="M190 280 L190 300 L282 300 L282 280 M282 300 L466 300 L466 280 M466 300 L696 300 L696 280" fill="none" stroke="currentColor" class="mut"/>
+    <text x="300" y="322" font-size="13" class="mut">A is split: one age held out, three ages in training</text>
+  </svg><figcaption>Figure 5.1. Grouped 3-fold cross-validation on twelve rows in five groups. Filled cells are held out in that fold; outlined cells train. In each grouped fold a group is wholly held out or wholly in training; fold 1, highlighted, holds out all four rows of mix A. A random fold (bottom) holds out one of A's rows while its other three ages train the model.</figcaption></figure>
+  <pre><code class="lang-python">def group_kfold(groups, k):
+    from sklearn.model_selection import GroupKFold
+    folds = np.zeros(len(groups), dtype=np.int64)
+    for i, (_, va) in enumerate(GroupKFold(n_splits=k).split(np.zeros(len(groups)), groups=groups)):
+        folds[va] = i
+    return folds</code></pre>
+<p class="codesrc">gpu/data.py, lines 123-128</p>
+  <p>This helper asks scikit-learn's <code>GroupKFold</code> for the validation indices of each of \( k \) folds and writes the fold number into an array with one entry per row. Without shuffling, <code>GroupKFold</code> is deterministic. It assigns groups, largest first, to whichever fold holds the fewest rows, which balances fold sizes when groups vary in size. That is the documented behaviour; this book did not check the pinned version. Alloys and insulators read the fold files their agents used instead, so GPU scores and the families' original scores share folds.</p>
+  <p>When new rows join a family (DEC-025, DEC-029 to DEC-031), the original rows must keep their folds, or the merge would change two things at once. <code>_append_groups_to_folds</code> in <code>gpu/data.py</code> sends each new group, largest first, to the currently smallest fold. Each loader also asserts that no added row reuses an existing group id. The electrolyte loader stops if an added row would join OBELiX groups from two different folds. When corrosion's copy groups arrived after the folds existed, each merged group moved entirely to the fold already holding most of its rows. Re-drawing every fold was rejected because "it moves 3,959 rows and buries the effect". Measured this way, all nine tree models got worse out of fold, by 0.009 to 0.022 log10 units, mostly on the 285 moved rows, "where the copies no longer help". That is the size of the leak the reference grouping had allowed.</p>
+  <h4>Crystals: by formula, by chemical system, and by element</h4>
+  <pre><code class="lang-python">def chemical_system(elements):
+    return '-'.join(sorted(set(elements)))
+
+
+def group_of(rec, mode='formula'):
+    """The unit that is never split across train / val / test (and the unit the bootstrap resamples): the reduced formula, or the whole
+    chemical system (Fe-O, Li-Fe-P-O, ...) for the system and element splits."""
+    return rec['formula'] if mode == 'formula' else chemical_system(rec['atoms']['elements'])
+
+
+def split_of(key, mode='formula'):
+    salt = 'split-v1:' if mode == 'formula' else 'split-system-v1:'
+    h = int(hashlib.sha256(f'{salt}{key}'.encode()).hexdigest(), 16) % 100
+    return 'train' if h &lt; 80 else 'val' if h &lt; 90 else 'test'</code></pre>
+<p class="codesrc">gpu/structure/train_structure.py, lines 130-143</p>
+  <p><code>chemical_system</code> sorts the distinct elements and joins them, so every Fe-O crystal has the key <code>Fe-O</code> whatever its stoichiometry. <code>split_of</code> salts the key, hashes it with SHA-256 and takes the result modulo 100. Values below 80 go to train, below 90 to validation, the rest to test. A hash split does not depend on record order or a seed, and a record added later lands on the same side as its group. A split by formula keeps polymorphs together but leaves close relatives apart: Fe2O3 in test, Fe3O4 in training. The held-out-systems split (DEC-014) asks for a new element combination and is the one the nightly uses; Meredig et al. (2018) argue that materials models should be judged by this kind of extrapolation. DEC-016 added a third, fixed split that holds out whole elements, chosen by a rule written in advance (<code>gpu/structure/make_element_split.py</code>). Candidates are elements in 0.05% to 3.5% of crystals, so common elements, whose removal "would gut the training set", are never chosen. They are ordered by a salted hash and taken until their crystals reach 10% for test and a further 10% for validation. The result is test Pu, Pa, Hf, I, He, Ce and Cr (10.22% of 93,902 crystals) and validation Tb, Tm, Yb, Pr, Ag and Mo (11.66%).</p>
+  <h4>The band-gap benchmark hold-out: 455 more crystals out (DEC-026)</h4>
+  <p>DEC-022 reserved the 54 crystals of a measured-gap benchmark so the TBmBJ task's models could later be scored against experiment, and first excluded them by identifier only. The audit (finding 1) found that 22 of the 54 still had a structural twin in the task (same formula, space group, volume within 2%), 18 on the training side, and 52 of their 54 formulas remained. A stand-in tree model would have scored 1.41 eV against 1.75 to 1.78 eV with stricter exclusions, about 21% flattered. DEC-026 excluded every crystal of the benchmark's 50 chemical systems, the same unit the nightly holds out. Exclusion by reduced formula (316 crystals) was rejected because "a different formula of the same elements, for example a suboxide, stays in training". 455 more crystals left, among them whole systems such as Si, C, Ge, Al-O and O-Ti, and 21,051 remain (16,884 / 2,040 / 2,127). Earlier TBmBJ results are not comparable with later ones. No score against measured gaps has been computed yet, which keeps the benchmark clean.</p>
+  <h4>One-off splits and "outside training" flags</h4>
+  <p>Two pre-registered experiments drew their own test sets and used each once. The dielectric crystal network (DEC-036) was tested on 258 records in the page's 193 held-out formulas. The surface-tension evolution (DEC-038) held out 25% of reference groups by hash, 236 rows in 50 groups, and "TEST chooses nothing until the search is frozen".</p>
+  <p>A deployed model faces the split question for every new input: is this like anything it was trained on? The concrete trainer scales each ingredient by its range and finds each test mix's Euclidean distance to its nearest training mix. It saves the 90th percentile as <code>low_confidence_distance</code> (0.266 in <code>public/model/metrics.json</code>). For surfactants, DEC-040 calls a compound outside the training data when fewer than 2 reference groups measured a compound with count-Morgan Tanimoto similarity of at least 0.5. Each row is flagged against the other folds only. The pre-registered check passed: flagged surface-tension rows have tree error 8.24 against 4.22 mN/m (+4.02, 95% interval +0.36 to +7.98), and pCMC +0.190 (+0.062 to +0.344). The lab pilot declares this flag for each sample before sealing (Chapter 17).</p>
+
+  <h3 id="ch-05-6">5.6 Leakage is any path by which the answer reaches the question</h3>
+  <p>Kaufman et al. (2012) define leakage, in substance, as information about the target entering the modelling process when it should not legitimately be available. It is useful to list the paths, because each needs its own guard.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Path</th><th>Project example</th><th>Guard</th></tr></thead>
+    <tbody>
+      <tr><td>Near-copies across the split</td><td>LES-001, DEC-026, DEC-035; audit findings 3 and 5 (open)</td><td>grouping rules, the 5 kg assertion, audits</td></tr>
+      <tr><td>Preprocessing fitted on held-out rows</td><td>polymer Fox features computed from the main split's training rows and reused in CV (a note in <code>load_polymers</code>); the median fill</td><td>standardising on training rows; the note itself</td></tr>
+      <tr><td>Features built from labels</td><td>the polymer <code>fox_block</code> averages other systems' Tg, "never the row's own system"</td><td>exclude the row's own group</td></tr>
+      <tr><td>Selection on test scores</td><td>LES-005, LES-006, DEC-024, DEC-028, DEC-032</td><td>cross-fitting, pre-registration, the vault</td></tr>
+      <tr><td>Time</td><td>the lab's input sets were designed on data that included the late ages</td><td>disclosure; new sealed data</td></tr>
+      <tr><td>External overlap</td><td>a 2,578-mix concrete compilation contains all 1,030 UCI rows by its abstract</td><td>drop the overlapping references before printing</td></tr>
+      <tr><td>Different rows or settings</td><td>LES-002 (other split), LES-013 (150 against 100 epochs)</td><td><code>gpu/pipeline/ab.py</code> refuses files whose hashes disagree</td></tr>
+      <tr><td>Warm start</td><td>fine-tuning one crystal property from another run</td><td>the crystal trainer refuses <code>--init-from</code> a run that trained on this run's validation or test crystals</td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>LES-001.</strong> The concrete model's first split treated recipes as the same mix only when they matched after rounding to 1 kg, so recipes a few kilograms apart sat on both sides. The published MAE, 4.46 MPa on 71 mixes, was replaced in the same commit by 3.29 on 62 mixes under the 5 kg rule. The two numbers differ in grouping and in draw, so the change is not the size of the leak.</p>
+  <p><strong>LES-002.</strong> A write-up said an alternative network's lower bound was better calibrated than the app's trees: 92.7% of results above it against a 90% target. The figure came from an older split that kept the 25 repeats and merged recipes only after rounding, and the app's figures had been typed in by hand. With the app's grouping, coverage was 81% and the error 5.29 MPa against 3.29. Both scripts still draw different test mixes (61 against 62), so the README says "compare the numbers loosely".</p>
+  <p><strong>LES-011.</strong> The first crystal-network result was reported against a linear baseline (43% better). Trees cut the lead to 8% the same day. The first overnight wins were against trees that saw only composition and two cell numbers, on a split by exact formula. Once trees saw structure features and whole systems were held out, the networks lost on shear modulus and tied on bulk modulus. Two advantages were stacked: relatives on both sides of the split, and an opponent denied information.</p>
+  <aside class="key"><p>The test for leakage is a counterfactual: if nobody had seen the test labels, and the test groups had never been measured, would this number be the same? Every "no" is a leak, whether it runs through a row, a feature, a statistic, a choice, or a person reading a table.</p></aside>
+
+  <h3 id="ch-05-7">5.7 The sealed vault kept 271 results unreadable by code until one registered opening</h3>
+  <p>The protocol's key sentence is in section 3: "Do not rely on an agent remembering not to inspect withheld data. Implement access controls." The concrete lab is where the project did that.</p>
+  <pre class="mermaid">flowchart LR
+  A[1,005 rows] --&gt; B{age}
+  B --&gt;|1 to 7 d| T[TRAIN 253]
+  B --&gt;|14 to 28 d| S[SELECT 481]
+  B --&gt;|over 28 d| F[FUTURE 271 sealed]
+  S --&gt; R[REWARD 321]
+  S --&gt; M[MONITOR 160]
+  F --&gt; H[hash in receipt]
+  T --&gt; E[search and baselines]
+  R --&gt; E
+  M --&gt; E
+  E --&gt; P[pre-registration]
+  H --&gt; P
+  P --&gt; O[open once]
+  F --&gt; O</pre>
+  <p class="codesrc">Figure 5.2. Seal, search, pre-register, open once (lab/README.md).</p>
+  <h4>Seal</h4>
+  <pre><code class="lang-js">writeFileSync(FUTURE, futureText, { flag: 'wx' })
+const idx = (flags, want) =&gt; flags.map((f, i) =&gt; (f === want ? i : -1)).filter((i) =&gt; i &gt;= 0)
+const seal = {
+  file: 'future.json', sha256: sha256(futureText), rows: future.n, created: new Date().toISOString(),
+  rule: 'FUTURE = age &gt; 28 d; TRAIN = age &lt;= 7 d; SELECT = 14-28 d; source public/model/nn_data.json train+test',
+  // Row indices only (no strengths), so the seen/unseen split of the final score is fixed now.
+  seenMixRows: idx(future.seenMix, true), unseenMixRows: idx(future.seenMix, false),
+  seenGroupRows: idx(future.seenGroup, true), unseenGroupRows: idx(future.seenGroup, false),
+}
+writeFileSync(SEALED, JSON.stringify(seal, null, 1), { flag: 'wx' })
+// The receipt is a copy of the seal kept outside the vault, so preregister.mjs can name the hash without opening the vault.
+writeFileSync(RECEIPT, JSON.stringify(seal, null, 1), { flag: 'wx' })</code></pre>
+<p class="codesrc">lab/make_splits.mjs, lines 45-56</p>
+  <p>FUTURE is written with flag <code>'wx'</code>, which fails if the file exists, so a second run cannot overwrite it. The seal records the SHA-256 of exactly those bytes, the row count, the time, the rule, and the row indices of the seen and unseen subsets, but no strengths. Line 56 writes a copy outside the vault as <code>lab/seal_receipt.json</code>, so the registration can name the hash without opening the vault. A second run only re-hashes and compares (lines 16 to 22). The receipt records 271 rows, sealed 2026-11-21 at 06:04:12 UTC, hash beginning <code>28a4e3e8</code>.</p>
+  <h4>Guard</h4>
+  <pre><code class="lang-js">export function isVaultPath(p) {
+  const s = toPath(p)
+  if (s === null) return false
+  const abs = path.resolve(s), r = real(s)
+  return abs.startsWith(VAULT) || r.startsWith(VAULT) || abs === VAULT.slice(0, -1) || r === VAULT.slice(0, -1)
+}
+...
+function checkRead(p, fn) {
+  if (isVaultPath(p)) throw new Error(`guard: ${fn}(${toPath(p)}) refused: lab/vault/ is sealed until open_vault.mjs`)
+  if (isFullData(p) &amp;&amp; !globalThis.LAB_ALLOW_FULL_DATA) throw new Error(`guard: ${fn}(${toPath(p)}) refused: this file contains FUTURE rows; read lab/data/ instead`)
+}
+...
+for (const name of ['readFileSync', 'readFile', 'createReadStream', 'readdirSync', 'readdir', 'opendirSync', 'copyFileSync', 'copyFile', 'cpSync']) wrap(fs, name, readCheck)
+...
+for (const name of ['unlinkSync', 'unlink', 'rmSync', 'rm', 'rmdirSync', 'rmdir', 'renameSync', 'rename', 'truncateSync', 'truncate']) wrap(fs, name, destroyCheck)
+for (const name of ['unlink', 'rm', 'rmdir', 'rename', 'truncate']) wrap(fs.promises, name, destroyCheck)
+syncBuiltinESMExports() // so `import { readFileSync } from 'node:fs'` in later modules gets the wrapped function</code></pre>
+<p class="codesrc">lab/guard.mjs, lines 27-32, 45-48, 67 and 88-90</p>
+  <p><code>isVaultPath</code> resolves a path two ways, literally and through symlinks, and refuses if either is inside the vault. <code>checkRead</code> throws for the vault, and for the five full-data files unless a script set <code>globalThis.LAB_ALLOW_FULL_DATA</code> before importing the guard; the header says only <code>net_parity.mjs</code> does. Line 67 wraps every <code>node:fs</code> read function, including directory listing and copying. Other lines wrap writes and appends, and lines 88 and 89 wrap every delete, rename and truncate, so vault and archive files cannot be destroyed either. The final call matters. Without <code>syncBuiltinESMExports()</code>, a module that wrote <code>import { readFileSync } from 'node:fs'</code> would get the unwrapped function. <code>lab/check_isolation.mjs</code> tests that every read route throws. A static scan checks that no lab code file names the vault or the full data, deletes anything, or writes outside <code>io.mjs</code>. The GPU kit has the same guard in Python:</p>
+  <pre><code class="lang-python">def _norm(p):
+    p = Path(p)
+    return {Path(str(p.absolute())), p.resolve()}  # both the literal path and the target of any symlink
+
+
+def guard_path(path):
+    """Raises SealedDataError if path (or what it resolves to) is in lab/vault/ or is a blocked full-data file."""
+    forms = _norm(path)
+    blocked_files = set().union(*(_norm(f) for f in BLOCKED_FILES))
+    blocked_dirs = set().union(*(_norm(d) for d in BLOCKED_DIRS))
+    for f in forms:
+        if f in blocked_files:
+            raise SealedDataError(f'refused: {path} contains concrete rows from the sealed/opened future tier; use lab/data/')
+        for d in blocked_dirs:
+            if f == d or d in f.parents:
+                raise SealedDataError(f'refused: {path} is inside lab/vault/, which is sealed')
+    return Path(path)</code></pre>
+<p class="codesrc">gpu/data.py, lines 47-63</p>
+  <p><code>_norm</code> returns the literal absolute path and the fully resolved one, so a symlink or a <code>..</code> path to a blocked file is caught. Every loader reads through it. <code>CLAUDE.md</code> carries the rule for people and agents, because code guards only code: do not open the vault or the five files yourself, and "nothing stops a direct read". This book was written under that rule.</p>
+  <h4>Open once</h4>
+  <p><code>lab/open_vault.mjs</code> runs a fixed sequence. It refuses if an opening marker or result exists. It checks the registration, the code manifest (SHA-256 of the 20 lab files in the import closure, the data tiers and the library versions) and every model's hash. It writes <code>OPENING_STARTED.json</code> before reading the vault, so a crash cannot be followed by a quiet second attempt. It scores each model once, writes the result, and only then writes the marker. A dry run on decoy vaults built from MONITOR rows exercises every branch. The timestamps show how tight the sequence was on 2026-11-21: sealed 06:04:12, evolution stopped 06:24:12, first registration 06:27:58, audited second registration 06:40:42, opening 06:43:40 to 06:43:59 (all UTC).</p>
+  <p>The result was a failure, reported as one (DEC-008, LES-006). The pre-registered primary model, the evolved champion retrained over 10 seeds, scored RMSE 11.50 MPa on the 271 rows. The best registered comparison model, a log-age ridge regression, scored 9.07. The difference was +2.43 MPa with a 95% interval of 1.08 to 3.74, so the criterion "upper end below 0" failed. On MONITOR the champion had led that baseline (8.30 against 8.63 MPa); the later ages reversed the order. Chapter 6 discusses why.</p>
+  <aside class="warn"><p><strong>Limits of the seal</strong> (<code>lab/README.md</code>). The seal is procedural. The full data file is in git, so anyone could have read FUTURE; the guard proves only that no lab code did. The search's input sets were designed earlier on the full data, which includes the late ages. The comparison set was chosen with MONITOR scores known. For higher stakes the protocol puts sealed labels "in a separate account, machine, or custodian-controlled store".</p></aside>
+
+  <h3 id="ch-05-8">5.8 A test set can be fresh only once</h3>
+  <p>A test score is an unbiased estimate only for a model chosen without it. Once someone has seen how models score on a set of rows, any later choice made with that knowledge is a selection on those rows, even a choice of which idea to try next. Repeat it often enough and the test becomes a training signal for the research. Dwork et al. (2015) describe the general problem: classical guarantees assume the analysis was fixed before the data were seen, while real analysis adapts each step to the last result. Suppose \( K \) equally good models each get a test score of true error plus independent noise of standard deviation \( \sigma \). The best score is then expected to look \( \sigma\,\mathbb E[\max_k Z_k] \) too good, with \( Z_k \) standard normal. A simulation for this book gives about \( 1.8\sigma \) for \( K = 18 \) and \( 2.9\sigma \) for \( K = 288 \).</p>
+  <p>The project applies the rule everywhere, not only to the vault:</p>
+  <ul>
+    <li>"No concrete number from the GPU kit is offered as confirmation" (DEC-010). The same goes for new numbers on a family's fixed test split, which the family agents had already scored.</li>
+    <li>The TBmBJ band gap "was a clean test only on the first night it was trained; each later night scores the same test crystals again with more seeds" (<code>public/pipeline/index.json</code>).</li>
+    <li>Crystal recommendations are decided on validation crystals, not on the test crystals the nightly re-scores (DEC-028).</li>
+    <li>A near miss is not re-run: adding seeds and scoring the same records again was rejected in DEC-036, and DEC-038 rejects "rescoring until a line passes".</li>
+  </ul>
+  <p>The only cure is new rows. <code>research/data_sources.md</code> names candidates for a new late-age concrete test. Because the compilation above contains the UCI rows, "the opening script drops Ref.3 and Ref.11 before anything is printed". For another candidate: "Seal its 56 and 90 day rows on opening." The lab pilot (Chapter 17) applies the same idea to fresh measurements.</p>
+
+  <h3 id="ch-05-9">5.9 Data audits found what the authors could not see, and each fix got its own decision row</h3>
+  <p>On 2026-11-28 five read-only audit agents each took one or two families (<code>research/data_audit_2026-11-28.md</code>). They looked for near-duplicates across folds and splits, labels that are not what they claim, and README claims the files contradict, and refitted quick tree models to size each problem. The concrete auditor read rows only through the guarded loader. The report calls its numbers "leads with evidence, not results": every fix is re-measured with its own decision row before adoption.</p>
+  <div class="tw"><table>
+    <thead><tr><th>#</th><th>Finding</th><th>Estimated effect</th><th>Outcome</th></tr></thead>
+    <tbody>
+      <tr><td class="n">1</td><td>TBmBJ benchmark excluded by id only; 22 of 54 have twins</td><td>1.41 against 1.78 eV</td><td>fixed by system, DEC-026</td></tr>
+      <tr><td class="n">2</td><td>37 conductors written as 1e-15</td><td>20% of tree error</td><td>trained at the bound, DEC-033</td></tr>
+      <tr><td class="n">3</td><td>electrolyte formulas written differently fall in different folds</td><td>1.72 to 1.81</td><td>still to do</td></tr>
+      <tr><td class="n">4</td><td>moduli below 1 GPa, placeholder Heuslers kept</td><td>Kv 0.111 to 0.098</td><td>proposed</td></tr>
+      <tr><td class="n">5</td><td>alloy near-twins across folds and the test split</td><td>+4 to 5 HV</td><td>open</td></tr>
+      <tr><td class="n">6</td><td>21 alloy hardness values measured hot</td><td>at most 1.7 HV</td><td>open</td></tr>
+      <tr><td class="n">7</td><td>48 copied corrosion record pairs, 43 across folds</td><td>0.791 to 0.812</td><td>fixed, DEC-035</td></tr>
+      <tr><td class="n">8, 9</td><td>REWARD and MONITOR mix seen mixes and re-entries; concrete row 34</td><td>about 0.2; 0.06 MPa</td><td>needs the person's go-ahead</td></tr>
+      <tr><td class="n">10 to 13</td><td>solubility, surfactants, polymers, insulators</td><td>under 1%, or none</td><td>"need no change for leakage"</td></tr>
+    </tbody>
+  </table></div>
+  <p>Two habits make the audit more than a list. First: "One change per night, each with a decision row written before its effect is measured, so every effect can be seen on its own." DEC-026, DEC-033 and DEC-035 each changed one family's key, so one nightly retrained it. Second, a correctness fix is reported even when it makes the score worse. DEC-035 says the corrosion error "rises by about 0.02 log10 units from the fold change alone; read it as the new baseline, not as a worse model." The audit also found a problem in scoring rather than data: several fixed fold assignments score better than the average over shuffled ones (electrolytes 1.52 against \( 1.72 \pm 0.07 \), concrete 3.07 against \( 3.31 \pm 0.15 \) MPa), and surface tension the other way. "The spread from the fold assignment alone is as large as several of the effects above." Chapter 6 takes this up.</p>
+
+  <h3 id="ch-05-10">5.10 Provenance hashes tie every number to the exact rows behind it</h3>
+  <pre><code class="lang-python">    @property
+    def data_sha256(self):
+        parts = [json.dumps(self.features).encode(), np.ascontiguousarray(self.X, np.float64).tobytes(),
+                 np.ascontiguousarray(self.y, np.float64).tobytes(), json.dumps([str(g) for g in self.groups]).encode(),
+                 b'' if self.folds is None else np.asarray(self.folds, np.int64).tobytes()]
+        if self.X_test is not None:
+            parts += [np.ascontiguousarray(self.X_test, np.float64).tobytes(), np.ascontiguousarray(self.y_test, np.float64).tobytes()]
+        for k in sorted(self.extra):
+            parts += [k.encode(), np.ascontiguousarray(self.extra[k][0], np.float64).tobytes(), np.ascontiguousarray(self.extra[k][1], np.float64).tobytes()]
+        return sha256_bytes(*parts)</code></pre>
+<p class="codesrc">gpu/data.py, lines 94-103</p>
+  <p>A family's <code>data_sha256</code> covers the feature names, the training inputs and labels as 64-bit floats, the group ids, the fold assignment, the fixed test rows and every extra set such as MONITOR. Display labels and reporting subsets are left out, as the dataclass comments say, so renaming a compound on the site is not new data. Because folds are inside the hash, a change of grouping such as DEC-035 changes the hash just as new rows do. Beside it, <code>ds.sources</code> maps every file the loader read to its own SHA-256, with forward slashes so Windows and Linux agree (LES-007). The nightly turns the data hash into a <em>task key</em>:</p>
+  <pre><code class="lang-python">def task_keys(recipes, families, targets, jarvis_sha, legacy=False):
+    """{task: key}. legacy=True gives the keys as computed before DEC-028 (the whole recipe entry), to recognise registry entries
+    written by older nights; they are rewritten to the new keys at the end of the next night (update_registry)."""
+    from gpu.data import load
+    keys = {}
+    for f in families:
+        part = recipes['tabular'].get(f) if legacy else (KEY_VERSION, _training_part('tabular', recipes['tabular'].get(f)))
+        keys[f'tab:{f}'] = _h(load(f).data_sha256, part, CODE_VERSION['tabular'])
+    for t in targets:
+        part = recipes['crystal'].get(t) if legacy else (KEY_VERSION, _training_part('crystal', recipes['crystal'].get(t)))
+        keys[f'crystal:{t}'] = _h(jarvis_sha, part, CODE_VERSION['crystal'], *_exclude_sha(t))</code></pre>
+<p class="codesrc">gpu/pipeline/nightly.py, lines 91-101</p>
+  <p>A table family's key hashes its <code>data_sha256</code>, the recipe fields that change training, and a code version. Since DEC-028 only training fields count; "the evidence text never counts". A crystal property's key uses the JARVIS file's hash and, for TBmBJ, the hold-out list's hash, which is why DEC-026 retrained that task from scratch. A night trains a task only when its key changes, so data arriving by <code>git pull</code> retrains exactly the families it touches. Hashes also guard comparisons: the crystal trainer refuses to resume when "config or data hash differs", and the lab's opener recomputes every registered hash before it reads the vault.</p>
+  <aside class="warn"><p><strong>What a hash does not prove</strong> (LES-014). The chemistry family's prepared file was a git-ignored cache built once and reused. The key was computed from the cached rows, so new source data would have changed nothing, and the nightly would have said nothing. The fix keeps a stamp of the source hashes beside the cache, but a cache made before the fix is accepted as current. A hash proves two things are the same bytes, not that you hashed the right thing.</p></aside>
+
+  <h3 id="ch-05-11">5.11 Open questions</h3>
+  <ul>
+    <li>How much does the label-free median fill, which sees validation-fold inputs, move any score? Not measured.</li>
+    <li>Audit findings 3, 4 and 5 would each change a family's folds and baseline; each needs its own night and decision row.</li>
+    <li>Should every lab score be reported separately for seen and unseen concrete mixes, with re-entries down-weighted?</li>
+    <li>Which candidate source can supply sealed late-age concrete rows, and who should hold them so the seal is more than procedural?</li>
+    <li>The Materials Project redistribution contact is still open.</li>
+  </ul>
+
+  <div class="exercises"><h3 id="ch-05-ex">Exercises</h3><ol>
+    <li>Three recipes differ only in cement: 300, 304 and 308 kg/m³. How many groups does the 5 kg rule with chaining make? Why is "every pair within 5 kg" not a usable rule?
+      <details><summary>Answer</summary>One group: 300 and 304 are close, and 304 and 308 are close, so union-find joins all three although 300 and 308 differ by 8 kg. A pairwise rule would put 304 in two "groups", which is not a partition, so no split could keep every close pair together.</details></li>
+    <li>The grouped split gives 3.29 MPa and the random split 2.94. Using \( e_{ij} = u_i + \varepsilon_{ij} \), say what each mostly measures and why the gap is not a property of the model.
+      <details><summary>Answer</summary>Under a random split most test rows have siblings in training, so the model has partly learned \( u_i \) and the error is mostly \( \varepsilon_{ij} \). Under the grouped split the error includes \( u_i \). Same settings, same data; only the question differs.</details></li>
+    <li><code>GroupShuffleSplit(test_size=0.2)</code> held out 62 of 306 mixes but 219 of 1,005 rows. Why do the fractions differ, and when would the gap be large?
+      <details><summary>Answer</summary><code>test_size</code> is a fraction of groups, and rows follow their groups (3.5 rows per test mix against 3.3 overall). With very unequal groups, such as an 892-row corrosion group, one draw can move the row share a lot.</details></li>
+    <li>Give two advantages of the salted hash split for crystals over a seeded shuffle, and one drawback.
+      <details><summary>Answer</summary>It ignores record order and seeds, so every machine and property gets the same split; and a record added later lands with its group. Drawback: fractions are only approximately 80/10/10, and with one salt there is one split, so its luck cannot be averaged away.</details></li>
+    <li>Why was excluding the TBmBJ benchmark by reduced formula rejected in favour of chemical system?
+      <details><summary>Answer</summary>Another formula of the same elements, such as a suboxide, would stay in training, so the benchmark would be easier than the nightly's own held-out-systems test.</details></li>
+    <li>What would go wrong without <code>syncBuiltinESMExports()</code> in the guard? Name one read route the guard cannot block.
+      <details><summary>Answer</summary>Modules that imported named functions from <code>node:fs</code> would keep the unwrapped originals. A Python process, a shell <code>cat</code> or a person opening the file is not blocked by a Node guard, hence the static scan and the rule in <code>CLAUDE.md</code>.</details></li>
+    <li>DEC-033 moved 29 training labels from \( -15 \) to \( -10 \), and the all-rows error fell sharply. Why is that not evidence of a better model, and which number is comparable?
+      <details><summary>Answer</summary>The scoring targets moved toward the predictions, so the error falls by arithmetic. The comparable number is the error on the 449 measured rows; there the pre-chosen model showed no clear difference (\( -0.020 \), interval \( -0.108 \) to \( +0.066 \)).</details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-05-src">Sources for this chapter</h3><ul>
+    <li>Repository documents: <code>docs/ISOLATED_MODEL_TRAINING_PROTOCOL.md</code>; <code>docs/AGENTS.md</code>; <code>CLAUDE.md</code>; <code>docs/DECISIONS.md</code> (DEC-002, -003, -007, -008, -010, -014, -016, -022 to -026, -028 to -033, -035, -036, -038 to -040; LES-001, -002, -005, -006, -007, -011, -013, -014); <code>docs/DATA_SOURCES.md</code>; <code>research/data_sources.md</code>; <code>research/data_audit_2026-11-28.md</code>; <code>domains/README.md</code>; <code>domains/corrosives/README.md</code>; <code>lab/README.md</code>; <code>README.md</code>.</li>
+    <li>Repository code: <code>train/train.py</code> and <code>scripts/experiments/make_splits.mjs</code> (read as code, not run); <code>lab/make_splits.mjs</code>, <code>split_select.mjs</code>, <code>guard.mjs</code>, <code>check_isolation.mjs</code>, <code>open_vault.mjs</code> (header); <code>gpu/data.py</code>; <code>gpu/structure/train_structure.py</code>, <code>make_element_split.py</code>; <code>gpu/pipeline/nightly.py</code>, <code>ab.py</code>; <code>gpu/outside_training.py</code>; <code>domains/polymers/work/prepare.py</code>.</li>
+    <li>Repository results: <code>public/model/metrics.json</code>; <code>research/nn_vs_trees.json</code>; <code>public/pipeline/index.json</code>; <code>lab/seal_receipt.json</code>; <code>lab/preregistration.json</code>; <code>lab/results/OPENING_STARTED.json</code>; <code>gpu/structure/element_split.json</code>.</li>
+    <li>I-C. Yeh (1998), Modeling of strength of high-performance concrete using artificial neural networks, <em>Cement and Concrete Research</em> 28(12), 1797-1808. <a href="https://doi.org/10.1016/S0008-8846(98)00165-3">doi:10.1016/S0008-8846(98)00165-3</a>; dataset <a href="https://doi.org/10.24432/C5PK67">doi:10.24432/C5PK67</a>.</li>
+    <li>S. Kaufman, S. Rosset, C. Perlich, O. Stitelman (2012), Leakage in data mining: formulation, detection, and avoidance, <em>ACM TKDD</em> 6(4). <a href="https://doi.org/10.1145/2382577.2382579">doi:10.1145/2382577.2382579</a>.</li>
+    <li>D. R. Roberts et al. (2017), Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure, <em>Ecography</em> 40, 913-929. <a href="https://doi.org/10.1111/ecog.02881">doi:10.1111/ecog.02881</a>.</li>
+    <li>B. Meredig et al. (2018), Can machine learning identify the next high-temperature superconductor? Examining extrapolation performance for materials discovery, <em>Mol. Syst. Des. Eng.</em> 3, 819-825. <a href="https://doi.org/10.1039/C8ME00012C">doi:10.1039/C8ME00012C</a> (on judging materials models by extrapolation to new chemistry).</li>
+    <li>C. Dwork et al. (2015), The reusable holdout: preserving validity in adaptive data analysis, <em>Science</em> 349, 636-638. <a href="https://doi.org/10.1126/science.aaa9375">doi:10.1126/science.aaa9375</a>.</li>
+    <li>Dataset citations as listed in <code>docs/DATA_SOURCES.md</code>, among them JARVIS-DFT (<a href="https://doi.org/10.6084/m9.figshare.6815699">figshare 6815699</a>), the Materials Project (Jain et al. 2013, <a href="https://doi.org/10.1063/1.4812323">doi:10.1063/1.4812323</a>) and OBELiX (<a href="https://doi.org/10.1039/D5DD00441A">doi:10.1039/D5DD00441A</a>).</li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Independent experimental unit</dt><dd>The smallest thing whose rows are correlated with each other but not with other units, such as a concrete mix or a source paper.</dd>
+    <dt>Group</dt><dd>A set of rows that share a unit and must therefore sit on one side of every split.</dd>
+    <dt>Near-duplicate</dt><dd>Two rows that are not identical but describe the same sample or recipe, such as recipes within 5 kg on every ingredient.</dd>
+    <dt>Chebyshev distance</dt><dd>The largest absolute difference over all coordinates of two vectors, used by the 5 kg mix rule.</dd>
+    <dt>Union-find</dt><dd>A data structure that merges sets and finds an element's set quickly, used to turn close pairs into connected groups.</dd>
+    <dt>Transitive closure</dt><dd>The smallest grouping in which "a is linked to b and b to c" puts a, b and c together.</dd>
+    <dt>Censored value</dt><dd>A value known only to lie beyond a bound, such as a conductivity below 1e-10 S/cm.</dd>
+    <dt>Design effect</dt><dd>The factor 1 + (m - 1) rho by which correlation within groups of size m inflates the variance of a mean.</dd>
+    <dt>Grouped K-fold cross-validation</dt><dd>Cross-validation with folds cut between groups, so each group is predicted by a model that never saw it.</dd>
+    <dt>Out-of-fold prediction</dt><dd>A row's prediction from the cross-validation model that did not train on that row's fold.</dd>
+    <dt>Held-out chemical systems</dt><dd>A crystal split that keeps every crystal of one element combination on one side.</dd>
+    <dt>Leave-out-elements split</dt><dd>A crystal split in which every crystal containing a listed element is test.</dd>
+    <dt>Leakage</dt><dd>Any path by which information about test labels reaches the model or the modeller before scoring.</dd>
+    <dt>Vault</dt><dd>The sealed file of 271 concrete results older than 28 days, guarded against code reads and opened once on 2026-11-21.</dd>
+    <dt>Seal receipt</dt><dd>A copy of the vault's hash, row count and subset indices kept outside the vault.</dd>
+    <dt>Guard</dt><dd>Code that makes reads of sealed paths throw: lab/guard.mjs for Node and guard_path in gpu/data.py for Python.</dd>
+    <dt>Exploratory</dt><dd>The label for a score on rows that already informed a choice; it confirms nothing.</dd>
+    <dt>Task key</dt><dd>A hash of a task's data, training-relevant recipe fields and code version; the nightly retrains only when it changes.</dd>
+    <dt>Outside-training flag</dt><dd>A marker that a new input has too little support in the training data.</dd>
+  </dl>
+</section>

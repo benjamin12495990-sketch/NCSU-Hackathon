@@ -1,0 +1,391 @@
+<section class="chapter" id="app-b" data-part="Part VI Practice">
+  <header class="chhead">
+    <p class="chnum">Appendix B</p>
+    <h2>File map and commands</h2>
+    <p class="chlede">A map of the repository, one line per folder and per important file, followed by every npm script, the main Python entry points, the Windows launcher's switches and the test commands, each with what it does and when to run it. Paths are relative to the repository root. Files the book treats as sealed are named and marked, never opened.</p>
+  </header>
+
+  <h3 id="app-b-1">B.1 How to read this map</h3>
+  <p>The repository holds one product in several layers: a static web application that runs every model in the browser (<code>src/</code>, <code>public/</code>), the scripts that trained the concrete model (<code>train/</code>), a GPU training kit with a nightly pipeline (<code>gpu/</code>), a sealed-future experiment on concrete (<code>lab/</code>), a prospective lab pilot (<code>pilot/</code>), the data work for other material families (<code>domains/</code>), the literature (<code>research/</code>) and the documents that record decisions and results (<code>docs/</code>). Each table below gives one line per entry. Three markers recur:</p>
+  <ul>
+    <li><strong>sealed</strong>: <code>lab/vault/</code> and five files, <code>public/model/nn_data.json</code>, <code>public/model/known.json</code>, <code>public/model/test_points.json</code>, <code>public/model/parity.json</code> and <code>train/data/concrete.csv</code>. <code>CLAUDE.md</code> explains why: "They hold the concrete rows older than 28 days, which were sealed and then opened once on 2026-11-21, so they cannot be a fresh test again." Guards in <code>lab/guard.mjs</code> and <code>gpu/data.py</code> refuse them inside lab and GPU code, "but nothing stops a direct read, so keeping this rule is up to you". The live page's code reads them by design. This book never opened them; their descriptions below come from the README's file table.</li>
+    <li><strong>git-ignored</strong>: produced on a machine and never committed (<code>node_modules/</code>, <code>dist/</code>, <code>gpu/runs/</code>, <code>gpu/data_cache/</code>, <code>__pycache__/</code>, the chemistry and corrosion work caches; <code>.gitignore</code>).</li>
+    <li><strong>write-once</strong>: experiment outputs that are never overwritten or deleted: <code>lab/archive*/</code>, <code>lab/vault/</code>, <code>lab/results/</code>, registered models and finished run folders under <code>gpu/runs/</code> (<code>CLAUDE.md</code>). A superseded report is renamed (<code>REPORT.&lt;time&gt;.old.md</code>), not replaced.</li>
+  </ul>
+  <aside class="warn"><p>Nothing in this appendix was run for the book. The commands are copied from <code>package.json</code>, the file headers and the READMEs, and their descriptions come from the same places. A few read sealed files, train models or write into the repository; those are marked in the tables.</p></aside>
+
+  <h3 id="app-b-2">B.2 The top level</h3>
+  <div class="tw"><table><thead><tr><th>Entry</th><th>What it is</th></tr></thead><tbody>
+    <tr><td><code>README.md</code></td><td>The project's front page: what the page does, the trained families, how the models were trained, known failure modes, the lab, a file table and how to run it.</td></tr>
+    <tr><td><code>CLAUDE.md</code></td><td>Start-here instructions for AI coding sessions; loads <code>docs/AGENTS.md</code> and lists the sealed files and the write-once rule.</td></tr>
+    <tr><td><code>taste.md</code></td><td>Visual rules for the site's UI.</td></tr>
+    <tr><td><code>package.json</code>, <code>package-lock.json</code></td><td>The npm package (named <code>low-carbon-concrete-mix-designer</code>, private): scripts (section B.7), dependencies React 19, React DOM and three.js 0.187, dev dependencies Vite 8, the React plugin and oxlint.</td></tr>
+    <tr><td><code>index.html</code>, <code>vite.config.js</code></td><td>The single HTML page Vite builds from, and Vite's configuration.</td></tr>
+    <tr><td><code>run_local.py</code></td><td>Serves a built copy of the app on 127.0.0.1 only, with the Python standard library (<code>docs/LOCAL_APP.md</code>).</td></tr>
+    <tr><td><code>src/</code></td><td>The web application (React, three.js): section B.3.</td></tr>
+    <tr><td><code>public/</code></td><td>Static files the page downloads: the concrete model, family files and the pipeline's exports. Contains sealed files: section B.3.</td></tr>
+    <tr><td><code>api/</code></td><td>One serverless function: section B.3.</td></tr>
+    <tr><td><code>train/</code></td><td>Training of the live concrete model. Contains a sealed file: section B.4.</td></tr>
+    <tr><td><code>lab/</code></td><td>The sealed-future experiment on concrete. Contains the sealed vault: section B.4.</td></tr>
+    <tr><td><code>pilot/</code></td><td>Tools for a prospective lab pilot: section B.4.</td></tr>
+    <tr><td><code>gpu/</code></td><td>The GPU training kit and the nightly pipeline: section B.5.</td></tr>
+    <tr><td><code>pipeline/</code></td><td><code>train_nn.py</code>, "an alternative neural-network model in NumPy. Not used by the live page" (README).</td></tr>
+    <tr><td><code>domains/</code>, <code>research/</code>, <code>docs/</code>, <code>scripts/</code></td><td>Family data work, literature, documents and Node check scripts: section B.6.</td></tr>
+    <tr><td><code>dist/</code>, <code>node_modules/</code>, <code>__pycache__/</code></td><td>Build output, installed packages and Python bytecode; git-ignored.</td></tr>
+  </tbody></table></div>
+
+  <h3 id="app-b-3">B.3 The web application: <code>src/</code>, <code>public/</code>, <code>api/</code></h3>
+  <h4><code>src/</code></h4>
+  <div class="tw"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><code>src/main.jsx</code>, <code>src/App.jsx</code></td><td>The entry point and the page (Chapter 14).</td></tr>
+    <tr><td><code>src/index.css</code></td><td>Global styles; colours come from variables so the dark theme works.</td></tr>
+  </tbody></table></div>
+  <h4><code>src/lib/</code>: logic without React</h4>
+  <div class="tw"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><code>featurize.js</code></td><td>Builds the concrete model's 9 inputs for one mix at one age, in the order of <code>features.json</code>, the same as Python.</td></tr>
+    <tr><td><code>predict.js</code></td><td>Walks the concrete gradient-boosted trees and adds up the leaves (Chapter 7).</td></tr>
+    <tr><td><code>loadModel.js</code></td><td>Downloads the JSON files in <code>public/model/</code> once, when the page opens.</td></tr>
+    <tr><td><code>design.js</code></td><td>Generates, filters, ranks and checks candidate mixes with a seeded random generator (Chapter 15).</td></tr>
+    <tr><td><code>co2.js</code></td><td>Embodied CO<sub>2</sub> and solid volume of one cubic metre of a mix (Chapter 3).</td></tr>
+    <tr><td><code>nearest.js</code></td><td>Distances to the lab-tested mixes and their results.</td></tr>
+    <tr><td><code>name.js</code>, <code>formula.js</code></td><td>A mix's name from its recipe; an estimated paste formula per silicon atom from oxide analyses.</td></tr>
+    <tr><td><code>exposure.js</code>, <code>requirements.js</code>, <code>rank.js</code></td><td>Environment sliders to concrete limits (ACI 318 classes); the page's two sets of requirements; ranking of the reference materials.</td></tr>
+    <tr><td><code>nn.js</code></td><td>The from-scratch neural network trained in the browser (forward pass, backpropagation, Adam), with <code>PANEL_DESIGN</code>, the textbook-laws design (Chapter 8).</td></tr>
+    <tr><td><code>nnFamily.js</code></td><td>The shared trainer behind the alloy, insulator and polymer pages, copied from <code>nn.js</code> plus the families' preprocessing options.</td></tr>
+    <tr><td><code>sweep.js</code></td><td>The sweep test: change one input and count which way the prediction moves.</td></tr>
+    <tr><td><code>evidence.js</code>, <code>evidence/</code></td><td>The plain statements the page may make about a generated mix or a selected item (measured, calculated or predicted; held out or not; inside its 90% range or not); one module per simulation family in <code>evidence/</code>.</td></tr>
+    <tr><td><code>experimentPlan.js</code></td><td>Turns a list of generated mixes into an experiment plan (JSON) and a lab sheet (CSV) with model hashes and empty measurement fields.</td></tr>
+    <tr><td><code>otherSplits.js</code></td><td>What the concrete page says about its accuracy beyond its one scored split; tested against <code>research/nn_vs_trees.json</code>.</td></tr>
+    <tr><td><code>concreteForm.js</code>, <code>runSummaryText.js</code></td><td>The concrete form's rules as pure functions; the words of the run summary.</td></tr>
+    <tr><td><code>alloyFeatures.js</code>, <code>alloyGen.js</code>, <code>alloyLattice.js</code></td><td>The 37 alloy inputs rebuilt in the browser; the untested-alloy generator ranked by the lower 90% edge; the 3D lattice of a generated alloy.</td></tr>
+    <tr><td><code>insulatorDesign.js</code>, <code>insulatorStructure.js</code></td><td>The insulator page's compound generator; the 3D structure of a designed insulator from its parent's crystal.</td></tr>
+    <tr><td><code>polymerDesign.js</code>, <code>moleculeModel.js</code></td><td>The copolymer generator; ball-and-stick geometry for the molecule viewer.</td></tr>
+    <tr><td><code>electrolyteCell.js</code>, <code>corrosionPlate.js</code></td><td>The 3D picture of a solid electrolyte; the plate thickness lost to corrosion over a service life.</td></tr>
+    <tr><td><code>pipeline.js</code></td><td>Helpers for pages built on <code>public/pipeline/</code>, including <code>predictTrees</code>, the browser's walk of the exported tree models (Chapter 13), and 4-significant-figure formatting.</td></tr>
+    <tr><td><code>domains.js</code></td><td>The menu: the nightly overview and the material families, with which are live, trained in the GPU pipeline or offline; the README's menu list is generated from it.</td></tr>
+    <tr><td><code>particles.js</code>, <code>busy.js</code></td><td>A mix as particles for the 3D view; a flag that pauses 3D redraws while the network trains (Chapter 16).</td></tr>
+    <tr><td><code>route.js</code>, <code>mode.js</code>, <code>theme.js</code>, <code>controlMemory.js</code>, <code>useSessionState.js</code></td><td>Hash routes per tool; lab or presentation mode; light or dark theme; form state that survives a refresh.</td></tr>
+    <tr><td><code>*.test.mjs</code></td><td>The eleven Node test files run by <code>npm test</code> (section B.10).</td></tr>
+  </tbody></table></div>
+  <h4><code>src/components/</code>: React components</h4>
+  <div class="tw"><table><thead><tr><th>Component</th><th>What it shows</th></tr></thead><tbody>
+    <tr><td><code>Requirements.jsx</code>, <code>ReqRow.jsx</code>, <code>ReferenceFilters.jsx</code></td><td>The concrete page's switches and sliders.</td></tr>
+    <tr><td><code>CandidateCards.jsx</code>, <code>RunSummary.jsx</code>, <code>Evidence.jsx</code>, <code>Shortlist.jsx</code></td><td>The ranked mixes, the summary under the form, the evidence panel, the limits table and materials shortlist.</td></tr>
+    <tr><td><code>MixStage.jsx</code></td><td>The 3D view of a mix (three.js).</td></tr>
+    <tr><td><code>NeuralNet.jsx</code></td><td>The training panel: button, learning curve and prediction tables.</td></tr>
+    <tr><td><code>FamilyPage.jsx</code></td><td>One page for every trained family, lazy-loaded.</td></tr>
+    <tr><td><code>AlloyGenerator.jsx</code>, <code>AlloyResult.jsx</code>, <code>InsulatorGenerator.jsx</code>, <code>InsulatorStructure.jsx</code>, <code>PolymerGenerator.jsx</code>, <code>PolymerResult.jsx</code>, <code>PolymerChains.jsx</code>, <code>MoleculeViewer.jsx</code></td><td>The generators and 3D views of the alloy, insulator and polymer pages.</td></tr>
+    <tr><td><code>DomainMenu.jsx</code>, <code>ModeToggle.jsx</code>, <code>ThemeToggle.jsx</code>, <code>Formula.jsx</code>, <code>Planned.jsx</code></td><td>Menu, mode and theme switches, a formula with subscripts, the card for a family that is not live.</td></tr>
+    <tr><td><code>sim/</code></td><td>The simulation pages built on the pipeline's exports: <code>SimDashboard</code>, <code>SimPage</code>, <code>PipelineResults</code>, <code>FamilyPipeline</code>, <code>CrystalFinder</code>, <code>CrystalViewer</code>, <code>PropertyFinder</code>, <code>SurfactantFinder</code>, <code>CorrosionDesigner</code>, <code>CorrosionPlate</code>, <code>ElectrolyteDesigner</code>, <code>ElectrolyteStructure</code>, <code>EvidenceNotes</code>, with helpers and a README.</td></tr>
+  </tbody></table></div>
+  <h4><code>public/</code></h4>
+  <div class="tw"><table><thead><tr><th>File or folder</th><th>What it holds</th></tr></thead><tbody>
+    <tr><td><code>public/model/features.json</code></td><td>Ingredient and feature order, shared by Python and JavaScript.</td></tr>
+    <tr><td><code>public/model/model.json</code>, <code>model_low.json</code></td><td>The expected-strength trees and the cautious model, node by node.</td></tr>
+    <tr><td><code>public/model/space.json</code>, <code>metrics.json</code>, <code>factors.json</code></td><td>The ranges the labs covered; test metrics and row counts; CO<sub>2</sub> factors and densities with sources.</td></tr>
+    <tr><td><code>public/model/oxides.json</code>, <code>exposure.json</code>, <code>materials.json</code>, <code>frontier.json</code></td><td>Oxide analyses; ACI 318 exposure limits; the 32 reference materials; the eight frontier materials.</td></tr>
+    <tr><td><code>public/model/nn_data.json</code></td><td><strong>sealed</strong>: the training and held-out rows of the page's network.</td></tr>
+    <tr><td><code>public/model/known.json</code></td><td><strong>sealed</strong>: every distinct tested mix with its measured strengths.</td></tr>
+    <tr><td><code>public/model/test_points.json</code></td><td><strong>sealed</strong>: measured and predicted strength for the test set.</td></tr>
+    <tr><td><code>public/model/parity.json</code></td><td><strong>sealed</strong>: 20 test rows with Python predictions, for <code>npm run parity</code>.</td></tr>
+    <tr><td><code>public/model/&lt;family&gt;/</code></td><td><code>materials/</code>, <code>insulators/</code>, <code>polymers/</code>, <code>chemistry/</code>: each family's <code>family.json</code> and, for the three browser-trained families, its own <code>nn_data.json</code> (not sealed: "files with the same name in subfolders ... are not blocked", <code>CLAUDE.md</code>), plus generator data such as <code>materials/alloys.json</code>, <code>polymers/monomers.json</code>, <code>polymers/conformers.json</code>, <code>insulators/compounds.json</code>, <code>insulators/heldout.json</code>, <code>insulators/mp_known.json</code> and <code>insulators/structures/s0.json</code> to <code>s7.json</code>.</td></tr>
+    <tr><td><code>public/pipeline/</code></td><td>The nightly's 18 export files (<code>index.json</code>, nine <code>tab_*.json</code>, five <code>crystal_*.json</code>, <code>structures.json</code>, <code>corrosion_model.json</code>, <code>electrolyte_model.json</code>, <code>surfactants.json</code>), written by <code>gpu/export_site.py</code> and committed by the nightly (Chapter 13).</td></tr>
+    <tr><td><code>public/favicon.svg</code></td><td>The site icon.</td></tr>
+  </tbody></table></div>
+  <h4><code>api/</code></h4>
+  <p><code>api/design.js</code> is a Vercel serverless function: "the same inverse-design pipeline the browser runs (src/lib/design.js), exposed over HTTP", plus the exposure limits and materials shortlist, with a fresh random seed per call.</p>
+
+  <h3 id="app-b-4">B.4 Concrete training, the lab and the pilot: <code>train/</code>, <code>lab/</code>, <code>pilot/</code></h3>
+  <h4><code>train/</code></h4>
+  <div class="tw"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><code>train/train.py</code></td><td>"Train the concrete strength model and export everything the browser needs": both tree models, test error, the JSON files in <code>public/model/</code>. Reads the sealed CSV by design and overwrites <code>public/model/*.json</code> in place (except <code>factors.json</code>).</td></tr>
+    <tr><td><code>train/export_nn_data.py</code></td><td>Writes the network's train and test rows from the same loading, features and split as <code>train.py</code>.</td></tr>
+    <tr><td><code>train/requirements.txt</code></td><td>The Python packages for retraining.</td></tr>
+    <tr><td><code>train/data/concrete.csv</code></td><td><strong>sealed</strong>: the UCI concrete dataset with short column names.</td></tr>
+  </tbody></table></div>
+  <h4><code>lab/</code></h4>
+  <p>The lab trains small networks on young concrete (up to 7 days), rewards them for predicting 14 to 28 days, and keeps the oldest results in a sealed vault opened once (Chapters 5, 6 and 12). Its README records that "the real opening was run once, on 2026-11-21 (commit c906094)"; the header of <code>open_vault.mjs</code> describes pre-registration format 3 and says its opening "has never been run". The header is out of date: the opening record's <code>preregistrationSha256</code> (41be8692&hellip;) is the SHA-256 of the format-3 <code>lab/preregistration.json</code>. The file cannot be edited, because the pre-registration pins its hash, so <code>lab/README.md</code> carries the correction (LES-026).</p>
+  <div class="tw"><table><thead><tr><th>File or folder</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><code>lab/vault/</code></td><td><strong>sealed</strong>: the oldest results (over 28 days). Never opened for this book.</td></tr>
+    <tr><td><code>lab/data/</code></td><td>The open tiers: TRAIN (up to 7 d) and SELECT (14-28 d), and SELECT's split into REWARD and MONITOR.</td></tr>
+    <tr><td><code>lab/guard.mjs</code></td><td>Imported first by every lab script except the opening: wraps <code>node:fs</code> so any path in <code>lab/vault/</code> throws and the full-data files are refused.</td></tr>
+    <tr><td><code>lab/make_splits.mjs</code></td><td>Splits the 1,005 lab results by age into three tiers and seals the oldest; a second run only checks the seal.</td></tr>
+    <tr><td><code>lab/split_select.mjs</code></td><td>Splits SELECT (481 rows) by mix group into REWARD (about 2/3) and MONITOR (about 1/3), seed 2027, written once.</td></tr>
+    <tr><td><code>lab/net.mjs</code>, <code>lab/net_parity.mjs</code>, <code>lab/allow_full_data.mjs</code></td><td>The lab's trainer, copied from the page's; the parity check against <code>src/lib/nn.js</code> on the page's own split, which needs the full-data permission file.</td></tr>
+    <tr><td><code>lab/genome.mjs</code>, <code>lab/genome2.mjs</code></td><td>Network recipes for phases 1 and 2, random draws and mutation (Chapter 12).</td></tr>
+    <tr><td><code>lab/evolve.mjs</code>, <code>lab/evolve2.mjs</code>, <code>lab/evo2_core.mjs</code>, <code>lab/evo2_worker.mjs</code></td><td>Evolution without deletion (phase 1), phase-2 evolution and its random-search control, with worker processes.</td></tr>
+    <tr><td><code>lab/reward.mjs</code>, <code>lab/reward2.mjs</code></td><td>The phase-1 and phase-2 rewards, constants fixed before any run.</td></tr>
+    <tr><td><code>lab/baselines.mjs</code>, <code>lab/baselines2.mjs</code>, <code>lab/curve.mjs</code>, <code>lab/trees.py</code>, <code>lab/sk_models.py</code></td><td>Reference models: the page's network, the physics design, an age-curve baseline, gradient-boosted trees and scikit-learn baselines.</td></tr>
+    <tr><td><code>lab/archive.mjs</code>, <code>lab/io.mjs</code>, <code>lab/archive/</code>, <code>lab/archive_random/</code>, <code>lab/archive_smoke/</code></td><td>The append-only archive of every individual and its weights; write-once file helpers.</td></tr>
+    <tr><td><code>lab/codehash.mjs</code>, <code>lab/preregister.mjs</code>, <code>lab/preregistration.json</code>, <code>lab/preregistration_v1.json</code>, <code>lab/seal_receipt.json</code></td><td>The code manifest that pins a pre-registration, the pre-registration itself (format 3 and the kept v1), and the vault's seal.</td></tr>
+    <tr><td><code>lab/scoring.mjs</code>, <code>lab/scoring2.mjs</code>, <code>lab/rehearse_scoring.mjs</code>, <code>lab/open_vault.mjs</code></td><td>Scoring of pre-registered models; a rehearsal of the scoring on SELECT; the one-time opening, with a <code>--dry-run</code> on decoy vaults.</td></tr>
+    <tr><td><code>lab/check_isolation.mjs</code>, <code>lab/smoke.mjs</code></td><td>Proofs that the vault and archive are protected; a tiny end-to-end run in a temporary archive that must reproduce the committed lineage.</td></tr>
+    <tr><td><code>lab/physics/</code>, <code>lab/external/</code></td><td>Pre-training data: synthetic rows from textbook laws (<code>synthetic.mjs</code>, Powers' gel-space law) and a mapping of the BOxCrete dataset to the nine concrete features (<code>boxcrete.mjs</code>); the BOxCrete CSV with its licence file.</td></tr>
+    <tr><td><code>lab/results/</code></td><td>Write-once results, including the opening's records (<code>OPENING_STARTED.json</code>, <code>vault_opening.json</code>, <code>VAULT_OPENED</code>).</td></tr>
+    <tr><td><code>lab/README.md</code>, <code>lab/GPU_LAPTOP.md</code>, <code>lab/LOCAL_RUN.md</code></td><td>The lab's rules and results; two documents reconstructed from an earlier documentation snapshot.</td></tr>
+  </tbody></table></div>
+  <h4><code>pilot/</code></h4>
+  <div class="tw"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><code>pilot/README.md</code></td><td>The prospective pilot: predictions are sealed and committed before the lab measures (Chapter 17).</td></tr>
+    <tr><td><code>pilot/commit_predictions.mjs</code></td><td>Seals one batch of predictions and writes the public commitment record, <code>pilot/commitments/&lt;batch&gt;.json</code> (a hash and counts, no compositions). Predictions, measurements and scores stay in <code>pilot/private/&lt;batch&gt;/</code>, which git ignores; the script refuses a predictions file git would commit.</td></tr>
+    <tr><td><code>pilot/score_pilot.mjs</code></td><td>Scores a batch by the pre-registered rules; refuses unless the sealed predictions and the scoring code match the commitment.</td></tr>
+    <tr><td><code>pilot/pilot_lib.mjs</code></td><td>The pre-registered rules as dependency-free functions; its SHA-256 goes into every commitment.</td></tr>
+    <tr><td><code>pilot/predictions_template.csv</code>, <code>pilot/measurements_template.csv</code></td><td>The two forms the pilot fills in.</td></tr>
+    <tr><td><code>pilot/pilot.test.mjs</code></td><td>Tests of the pilot tools, run by <code>npm test</code>.</td></tr>
+  </tbody></table></div>
+
+  <h3 id="app-b-5">B.5 The GPU kit: <code>gpu/</code>, <code>gpu/pipeline/</code>, <code>gpu/structure/</code>, <code>gpu/tests/</code></h3>
+  <h4><code>gpu/</code></h4>
+  <div class="tw"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><code>README.md</code></td><td>The kit's manual: set-up, checks, training, the unattended pipeline, the cycles, the nightly, the one-off tests and the neighbour rule.</td></tr>
+    <tr><td><code>requirements.txt</code></td><td>Python packages for the kit (PyTorch is installed separately from its official selector).</td></tr>
+    <tr><td><code>common.py</code></td><td>Shared helpers: repository paths, hashes, write-once files, run folders, device choice.</td></tr>
+    <tr><td><code>data.py</code></td><td>Family loaders that read only repository files, through <code>guard_path</code>, which refuses sealed or full-data files.</td></tr>
+    <tr><td><code>check_env.py</code></td><td>Records Python, PyTorch, CUDA and cuDNN versions, the GPU, driver, whether the build has the GPU's code, and a timed matmul.</td></tr>
+    <tr><td><code>bank.py</code>, <code>profile_batched_mlp.py</code></td><td>A bank of K independent MLPs trained together with batched matrix products; a throughput profile of such banks (Chapter 9).</td></tr>
+    <tr><td><code>train_tabular.py</code>, <code>baselines_tabular.py</code></td><td>The PyTorch trainer for the table families, mirroring <code>src/lib/nnFamily.js</code>; CPU tree and linear baselines on exactly the same rows and folds.</td></tr>
+    <tr><td><code>run_pipeline.py</code></td><td>The unattended pipeline: "start it, leave, read REPORT.md in the morning" (Chapter 13).</td></tr>
+    <tr><td><code>export_site.py</code></td><td>Writes <code>public/pipeline/</code> from the nightly registry.</td></tr>
+    <tr><td><code>recipes.json</code></td><td>The recommended model and training settings per task; changed only by a reviewed commit (DEC-018).</td></tr>
+    <tr><td><code>run_overnight.ps1</code>, <code>schedule_nightly.ps1</code></td><td>The Windows launcher and the script that registers the nightly scheduled task (section B.9).</td></tr>
+    <tr><td><code>laptop_suite.py</code></td><td>Runs the whole first-day sequence on the laptop and collects what to share.</td></tr>
+    <tr><td><code>evolve_tabular.py</code>, <code>evolve_tabular_hard_fold.py</code>, <code>evolve_tabular_result_2026-12-10.json</code>, <code>evolve_tabular_hard_fold.json</code></td><td>The evolutionary search on surface tension with its random control, a post-hoc look at its hardest fold, and their results (DEC-038, DEC-039; Chapter 12).</td></tr>
+    <tr><td><code>trial_evolved_tension.py</code> and its JSON</td><td>The pre-registered trial of the evolved settings under nightly training (DEC-043).</td></tr>
+    <tr><td><code>outside_training.py</code>, <code>split_interval.py</code> and their JSON files</td><td>The outside-training rule and the split 90% interval for the surfactant families (DEC-040, DEC-041; Chapter 11).</td></tr>
+    <tr><td><code>grids/</code>, <code>reference_cpu/</code>, <code>reference_gpu/</code></td><td>An example settings grid; reference outputs from the build machine's CPU and from the laptop GPU.</td></tr>
+    <tr><td><code>runs/</code>, <code>data_cache/</code></td><td>git-ignored: every run folder, the pipeline registry and pointer files; downloaded and prepared data such as JARVIS-DFT.</td></tr>
+  </tbody></table></div>
+  <h4><code>gpu/pipeline/</code></h4>
+  <div class="tw"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><code>plan.py</code></td><td>The jobs of the smoke, standard, hold-out and cycle profiles, with their queues and time guesses.</td></tr>
+    <tr><td><code>orchestrator.py</code></td><td>Runs jobs as child processes: GPU and CPU queues, retries, resume, STOP files, budget, thermal checks, telemetry, keep-awake.</td></tr>
+    <tr><td><code>nightly.py</code></td><td>Task keys, the registry, crystal seed growth (and table growth, switched off), carrying runs.</td></tr>
+    <tr><td><code>evolve.py</code></td><td>Generations of crystal networks for the cycle profiles.</td></tr>
+    <tr><td><code>analyze.py</code></td><td>Cross-fitted comparisons, group bootstrap verdicts, conformal intervals.</td></tr>
+    <tr><td><code>report.py</code></td><td><code>REPORT.md</code>, <code>summary.json</code> and a <code>share.zip</code> without local paths.</td></tr>
+    <tr><td><code>publish.py</code></td><td>Export, copy the report to <code>docs/results/</code>, commit only those paths (DEC-027, DEC-045).</td></tr>
+    <tr><td><code>ab.py</code></td><td>One-off A/B tests on new training rows (DEC-032).</td></tr>
+    <tr><td><code>tests/</code></td><td>Twelve test files of the pipeline machinery (Chapter 13, section 13.14).</td></tr>
+  </tbody></table></div>
+  <h4><code>gpu/structure/</code>: crystal models (Chapter 10)</h4>
+  <div class="tw"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><code>fetch_jarvis.py</code></td><td>Downloads the JARVIS-DFT 3D dataset into <code>gpu/data_cache/jarvis/</code> with a provenance record.</td></tr>
+    <tr><td><code>graph.py</code>, <code>invariance.py</code></td><td>Periodic neighbour graphs (NumPy) with the invariant neighbour rule; a measurement of how much predictions change when nothing physical changes (DEC-020).</td></tr>
+    <tr><td><code>model.py</code>, <code>train_structure.py</code>, <code>predict_run.py</code></td><td>A CGCNN-style network in plain PyTorch; its trainer on a JARVIS-DFT property; predictions for old runs that did not save them.</td></tr>
+    <tr><td><code>features.py</code>, <code>make_element_table.py</code>, <code>element_table.json</code>, <code>baseline_trees.py</code></td><td>Hand-built structure features and the per-element table behind them; tree baselines on the same records and split.</td></tr>
+    <tr><td><code>compare_structure.py</code></td><td>Paired comparison of network runs against trees, with a bootstrap over formulas or groups.</td></tr>
+    <tr><td><code>make_element_split.py</code>, <code>element_split.json</code>, <code>bandgap_benchmark_holdout.json</code></td><td>The held-out-elements split; the TBmBJ benchmark hold-out list (DEC-022, DEC-026).</td></tr>
+    <tr><td><code>fetch_mp_dielectric.py</code>, <code>train_dielectric.py</code>, <code>followup_dielectric.py</code> and the <code>dielectric_*.json</code> files</td><td>The one-off crystal network on Materials Project dielectric constants and its follow-up (DEC-036).</td></tr>
+    <tr><td><code>synthetic.py</code></td><td>Synthetic crystals in the JARVIS record layout, for tests and CPU checks.</td></tr>
+  </tbody></table></div>
+  <h4><code>gpu/tests/</code></h4>
+  <p><code>smoke.py</code> (the CPU end-to-end check) and fourteen test modules: <code>test_guard.py</code>, <code>test_splits_finetune.py</code>, <code>test_invariance.py</code>, <code>test_export_site.py</code>, <code>test_features.py</code>, <code>test_feature_sets.py</code>, <code>test_prep_log1p.py</code>, <code>test_outside_training.py</code>, <code>test_split_interval.py</code>, and the data-merge tests <code>test_alloy_merge.py</code>, <code>test_polymer_merge.py</code>, <code>test_electrolyte_merge.py</code>, <code>test_electrolyte_censored.py</code>, <code>test_corrosion_groups.py</code>, <code>test_insulator_mp.py</code>. Section 13.14 says what each guards.</p>
+
+  <h3 id="app-b-6">B.6 Data work, literature, documents and scripts</h3>
+  <h4><code>domains/</code></h4>
+  <p>One folder per material family the project is scoped for, plus <code>_TEMPLATE/</code> and a README: <code>alloys_hot/</code>, <code>chemistry/</code>, <code>cleaning/</code>, <code>corrosives/</code>, <code>dyes/</code>, <code>electrolytes/</code>, <code>glasses/</code>, <code>insulators/</code>, <code>ionic_liquids/</code>, <code>liquid_electrolytes/</code>, <code>magnetic/</code>, <code>materials/</code>, <code>polymer_membranes/</code>, <code>polymers/</code>, <code>solar_absorbers/</code>, <code>thermoelectrics/</code>. The trained families keep what they were built with: <code>prepare.py</code> (the script that built the training file, copied byte-identical), <code>nn_generic.js</code> (the family agent's own trainer, used by <code>npm run family-parity</code>), <code>result.json</code> and <code>skeptic_check.json</code> (the numbers every family page shows), and family-specific exporters such as <code>domains/materials/export_rows.py</code> (Chapter 4).</p>
+  <h4><code>research/</code></h4>
+  <div class="tw"><table><thead><tr><th>Entry</th><th>What it holds</th></tr></thead><tbody>
+    <tr><td><code>README.md</code>, <code>data_sources.md</code>, <code>data_acquisition.md</code>, <code>data_audit_2026-11-28.md</code></td><td>The literature grounding, where each dataset came from and an audit of the data.</td></tr>
+    <tr><td><code>aci318.json</code>, <code>en206.json</code></td><td>Exposure classes from ACI 318 and EN 206 (Chapter 3).</td></tr>
+    <tr><td><code>physics_inputs.json</code></td><td>A study of whether four textbook strength laws as extra inputs make the concrete network more accurate than the trees; its answer: a gain on held-out splits, "within split-to-split noise against the trees" (Chapter 8).</td></tr>
+    <tr><td><code>materials_*.json</code>, <code>oxides_a.json</code>, <code>oxides_b.json</code>, <code>frontier.json</code></td><td>Raw research output for the reference materials, oxide analyses and frontier materials.</td></tr>
+    <tr><td><code>nn_vs_trees.json</code></td><td>The concrete page's network-versus-trees numbers on other splits.</td></tr>
+    <tr><td><code>references/</code>, <code>templates/</code></td><td>Citation notes per domain and the template for an entry.</td></tr>
+    <tr><td><code>connectors.md</code>, <code>perplexity/</code>, <code>perplexity_prompts.md</code>, <code>get_physics_done.md</code></td><td>How research tools were used (and the rule that nothing costs money), research rounds and their prompts, and notes on an adapted agent protocol.</td></tr>
+  </tbody></table></div>
+  <h4><code>docs/</code></h4>
+  <div class="tw"><table><thead><tr><th>File</th><th>What it is</th></tr></thead><tbody>
+    <tr><td><code>AGENTS.md</code></td><td>Rules for agents working in the repository, including the wording table for results (Chapter 6).</td></tr>
+    <tr><td><code>DECISIONS.md</code></td><td>Two append-only tables, decisions (DEC) and lessons (LES): "Never edit or remove a row" (Chapter 18).</td></tr>
+    <tr><td><code>ISOLATED_MODEL_TRAINING_PROTOCOL.md</code></td><td>The checklist to follow before training, tuning or scoring a model.</td></tr>
+    <tr><td><code>DATA_SOURCES.md</code>, <code>DATA_ROADMAP.md</code></td><td>The datasets inside the app and how to credit them; the plan for more data.</td></tr>
+    <tr><td><code>MODEL_UNDERSTANDING.md</code></td><td>An assessment (not a new result) of how much physics and chemistry the models capture.</td></tr>
+    <tr><td><code>SCOPE.md</code></td><td>The scope of the general formulation engine and the status of each family.</td></tr>
+    <tr><td><code>LOCAL_APP.md</code></td><td>Running the app on one computer without the internet, and packaging it.</td></tr>
+    <tr><td><code>DEMO.md</code></td><td>A five-minute demo script.</td></tr>
+    <tr><td><code>MODEL_RELEASE_CONTRACT.md</code></td><td>"A design, not a description of what exists": how a model would move from training to a customer's app.</td></tr>
+    <tr><td><code>PRODUCT_AND_COMPANY_ROADMAP.md</code></td><td>A plan for turning the prototype into a product (Chapter 20).</td></tr>
+    <tr><td><code>results/</code></td><td>Copies of the reports worth keeping from the laptop pipeline (17 nightly and overnight reports from 2026-11-22 to 2026-12-11), a README, and a literature note on shear modulus.</td></tr>
+    <tr><td><code>textbook/</code></td><td>An earlier 66-page project textbook as a PDF, with its HTML source and build script.</td></tr>
+  </tbody></table></div>
+  <h4><code>scripts/</code></h4>
+  <div class="tw"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><code>parity.mjs</code></td><td><code>npm run parity</code>: the browser and Python predict the same strength on 20 rows (reads the sealed <code>parity.json</code>).</td></tr>
+    <tr><td><code>sweep.mjs</code></td><td><code>npm run sweep</code>: trains the page's network and runs the sweep test on 26 tested mixes (trains on the sealed <code>nn_data.json</code>).</td></tr>
+    <tr><td><code>family_parity.mjs</code>, <code>build_family_files.mjs</code></td><td>Each family trained by two trainers must agree to \(10^{-9}\); the family files are written from the agents' results.</td></tr>
+    <tr><td><code>alloy_check.mjs</code>, <code>polymer_check.mjs</code>, <code>insulator_check.mjs</code></td><td>Feature parity on every row of a family and the generator's rules.</td></tr>
+    <tr><td><code>check_pipeline_models.mjs</code></td><td>The browser walks the exported tree models exactly as scikit-learn predicted (to \(10^{-6}\)).</td></tr>
+    <tr><td><code>check_experiment_plan.mjs</code></td><td>The experiment plan export copies numbers, labels predictions and cannot inject a spreadsheet formula.</td></tr>
+    <tr><td><code>readme_live_list.mjs</code></td><td>Checks (or with <code>--write</code> rewrites) the README's menu list from <code>src/lib/domains.js</code> (DEC-045).</td></tr>
+    <tr><td><code>export_insulator_structures.mjs</code></td><td>Writes the insulator designer's crystal structures in eight chunks.</td></tr>
+    <tr><td><code>dielectric_*.mjs</code></td><td>The checks, hold-out list and scoring of the dielectric one-off and its follow-up.</td></tr>
+    <tr><td><code>package_local.py</code></td><td>Writes a portable folder and ZIP of the built app into a new folder.</td></tr>
+    <tr><td><code>experiments/</code></td><td>Split experiments: <code>make_splits.mjs</code>, <code>network_cross_validation.mjs</code>, <code>networks_on_splits.mjs</code>, <code>score_on_splits.mjs</code>, <code>trees_on_splits.py</code>.</td></tr>
+  </tbody></table></div>
+
+  <h3 id="app-b-7">B.7 Every npm script</h3>
+  <p>Run with <code>npm run &lt;name&gt;</code> (or <code>npm test</code>) from the repository root after <code>npm install</code> (or <code>npm ci</code>, which installs exactly the lock file's versions). The lab scripts are prefixed with <code>nice -n 10</code>, which lowers their CPU priority on Unix-like systems.</p>
+  <div class="tw"><table><thead><tr><th>Script</th><th>Command</th><th>What it does</th><th>When to run it</th></tr></thead><tbody>
+    <tr><td><code>dev</code></td><td><code>vite</code></td><td>Development server with hot reload.</td><td>While working on the page.</td></tr>
+    <tr><td><code>build</code></td><td><code>vite build</code></td><td>The static site in <code>dist/</code>.</td><td>Before deploying, before <code>run_local.py</code> or packaging.</td></tr>
+    <tr><td><code>preview</code></td><td><code>vite preview</code></td><td>Serves <code>dist/</code> locally.</td><td>To look at a build before deploying.</td></tr>
+    <tr><td><code>lint</code></td><td><code>oxlint</code></td><td>Static checks of the JavaScript.</td><td>Before a commit that touches <code>src/</code>.</td></tr>
+    <tr><td><code>test</code></td><td><code>node --test</code> on 11 files</td><td>The browser logic's unit tests and the pilot tools' tests (section B.10).</td><td>Before every commit that touches <code>src/lib/</code>, <code>pilot/</code> or the README's menu list.</td></tr>
+    <tr><td><code>parity</code></td><td><code>node scripts/parity.mjs</code></td><td>JavaScript against Python on 20 rows and both models, "must match within 0.01 MPa" (README). <strong>Reads a sealed file.</strong> Not run for this book.</td><td>After retraining the concrete model or changing <code>featurize.js</code> or <code>predict.js</code>.</td></tr>
+    <tr><td><code>sweep</code></td><td><code>node scripts/sweep.mjs</code></td><td>Trains the page's network and checks whether its predictions follow the water and age trends; <code>-- --physics</code> tests the textbook-laws design. <strong>Trains on a sealed file.</strong> Not run for this book.</td><td>After changing <code>nn.js</code> or its options.</td></tr>
+    <tr><td><code>family-parity</code></td><td><code>node scripts/family_parity.mjs</code></td><td>Two trainers, same predictions to \(10^{-9}\), test error equal to <code>result.json</code>.</td><td>After changing <code>nnFamily.js</code> or a family's files.</td></tr>
+    <tr><td><code>family-files</code></td><td><code>node scripts/build_family_files.mjs</code></td><td>Writes <code>public/model/&lt;family&gt;/</code> and copies results into <code>domains/&lt;family&gt;/</code>. <strong>Writes into the repository</strong>; reads the family agents' work folder, which lies outside the repository.</td><td>Only when a family's results change.</td></tr>
+    <tr><td><code>alloy-check</code></td><td><code>node scripts/alloy_check.mjs</code></td><td>Alloy feature parity on all 530 rows and the generator's rules on every kept candidate.</td><td>After changing the alloy generator or features.</td></tr>
+    <tr><td><code>pipeline-check</code></td><td><code>node scripts/check_pipeline_models.mjs</code></td><td>The browser's tree walk against scikit-learn's check rows in the corrosion and electrolyte exports.</td><td>After a site export that changed those models, or after changing <code>pipeline.js</code>.</td></tr>
+    <tr><td><code>plan-check</code></td><td><code>node scripts/check_experiment_plan.mjs</code></td><td>The experiment plan and lab sheet on a made-up result.</td><td>After changing <code>experimentPlan.js</code>.</td></tr>
+    <tr><td><code>lab:splits</code></td><td><code>node lab/make_splits.mjs</code></td><td>Makes the three tiers and seals the oldest; later runs only check the seal.</td><td>Once; afterwards as a seal check. Not run for this book.</td></tr>
+    <tr><td><code>lab:split-select</code></td><td><code>node lab/split_select.mjs</code></td><td>REWARD and MONITOR from SELECT, written once.</td><td>Once, before phase 2.</td></tr>
+    <tr><td><code>lab:parity</code></td><td><code>nice -n 10 node lab/net_parity.mjs</code></td><td>The lab trainer against the page's trainer on the page's own split. <strong>Reads a sealed file</strong> (through <code>allow_full_data.mjs</code>).</td><td>After changing <code>lab/net.mjs</code>.</td></tr>
+    <tr><td><code>lab:baselines</code>, <code>lab:baselines2</code></td><td><code>nice -n 10 node lab/baselines.mjs</code>, <code>.../baselines2.mjs</code></td><td>Phase-1 reference models on SELECT; phase-2 baselines and champions, saved once with their hashes.</td><td>Before evolution (phase 1); after evolution and its random control (phase 2).</td></tr>
+    <tr><td><code>lab:evolve</code>, <code>lab:evolve2</code>, <code>lab:random</code></td><td><code>nice -n 10 node lab/evolve.mjs</code>, <code>.../evolve2.mjs</code>, <code>.../evolve2.mjs --random</code></td><td>Phase-1 evolution; phase-2 evolution; its random-search control (Chapter 12).</td><td>Long runs; only as part of the lab's protocol.</td></tr>
+    <tr><td><code>lab:check</code></td><td><code>node lab/check_isolation.mjs</code></td><td>Proves the vault cannot be read and the archive cannot be changed from lab code.</td><td>After any change in <code>lab/</code>.</td></tr>
+    <tr><td><code>lab:smoke</code></td><td><code>node lab/smoke.mjs</code></td><td>A tiny evolution in a temporary archive, the isolation check, and a determinism check against the committed lineage.</td><td>After any change in <code>lab/</code>.</td></tr>
+    <tr><td><code>lab:preregister</code></td><td><code>node lab/preregister.mjs</code></td><td>Writes pre-registration format 3: every model to be scored, with hashes and the code manifest.</td><td>Once, with the code final, before an opening.</td></tr>
+    <tr><td><code>lab:rehearse</code></td><td><code>nice -n 10 node lab/rehearse_scoring.mjs</code></td><td>Runs the opening's scoring code on SELECT; writes nothing.</td><td>Before an opening.</td></tr>
+    <tr><td><code>lab:dry-run</code></td><td><code>nice -n 10 node lab/open_vault.mjs --dry-run</code></td><td>Every step of the opening on decoy vaults built from MONITOR rows, plus the refusal cases.</td><td>Before an opening. The real opening (<code>node lab/open_vault.mjs</code> without the flag) is never run again: <code>docs/AGENTS.md</code> lists "run the vault opening again" under "Never".</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">package.json; file headers in scripts/ and lab/; README.md "Files" and "Run it"</p>
+
+  <h3 id="app-b-8">B.8 The main Python entry points</h3>
+  <p>All GPU-kit modules run from the repository root as <code>python -m &lt;module&gt;</code>, in the kit's own environment (<code>.venv-gpu</code>, set up as in <code>gpu/README.md</code> section 1). The examples are copied from <code>gpu/README.md</code>; placeholders are in angle brackets.</p>
+  <div class="tw"><table><thead><tr><th>Command</th><th>What it does</th><th>When</th></tr></thead><tbody>
+    <tr><td><code>python -m gpu.check_env --device cuda --output gpu/runs/env/laptop_cuda.json</code></td><td>Records the environment and a timed matmul.</td><td>First, on a new machine or after a driver or PyTorch change.</td></tr>
+    <tr><td><code>python -m gpu.tests.smoke</code></td><td>CPU end-to-end check in a temporary folder; the README says about 15 s and that it "must end '10/10 passed'".</td><td>After set-up and after any change in <code>gpu/</code>.</td></tr>
+    <tr><td><code>python -m gpu.laptop_suite --device cuda --label laptop</code></td><td>The whole first-day sequence on the laptop.</td><td>Once, on the first day.</td></tr>
+    <tr><td><code>python -m gpu.profile_batched_mlp --device cuda --counts 1,5,32,128 --epochs 10 --output &lt;file&gt;</code></td><td>Throughput of banks of networks.</td><td>To size banks on a new GPU.</td></tr>
+    <tr><td><code>python -m gpu.train_tabular --family &lt;family&gt; --mode cv --device cuda --compare-reference</code></td><td>Network sweep for one table family on its grouped folds (<code>--mode fixed</code> for concrete).</td><td>By hand; the pipeline runs it for you.</td></tr>
+    <tr><td><code>python -m gpu.baselines_tabular ...</code></td><td>Tree and linear baselines on the same rows and folds.</td><td>Run by the pipeline.</td></tr>
+    <tr><td><code>python -m gpu.structure.fetch_jarvis --download</code></td><td>Downloads JARVIS-DFT (about 46 MiB) with provenance.</td><td>Once per machine; the nightly also fetches it when missing.</td></tr>
+    <tr><td><code>python -m gpu.structure.train_structure --device cuda --epochs 100 --tag &lt;tag&gt;</code></td><td>One crystal network run.</td><td>By hand; the pipeline runs it.</td></tr>
+    <tr><td><code>python -m gpu.structure.baseline_trees --threads 4 --output &lt;file&gt;</code></td><td>Structure-feature tree baselines.</td><td>Run by the pipeline.</td></tr>
+    <tr><td><code>python -m gpu.structure.compare_structure --runs &lt;runs&gt; --trees &lt;npz&gt; --output &lt;file&gt;</code></td><td>Paired comparison of runs against trees.</td><td>After hand-made runs.</td></tr>
+    <tr><td><code>python -m gpu.structure.invariance --run &lt;run folder&gt; --output inv.json</code></td><td>Prediction change under physically equivalent descriptions of the same crystal.</td><td>After changing the graph code.</td></tr>
+    <tr><td><code>python -m gpu.run_pipeline --profile standard --dry-run</code></td><td>Lists the jobs and guessed times; runs nothing.</td><td>Before any long run.</td></tr>
+    <tr><td><code>python -m gpu.run_pipeline --profile &lt;profile&gt; --device cuda</code></td><td>Runs a profile (Chapter 13, section 13.2); <code>--resume &lt;folder&gt;</code> continues one; <code>--retry-failed</code>, <code>--force</code>, <code>--budget-hours</code>, <code>--no-publish</code>, <code>--push-results</code>, <code>--ab</code> as described there.</td><td>Through the launcher normally.</td></tr>
+    <tr><td><code>python -m gpu.pipeline.report --pipeline &lt;folder&gt;</code></td><td>Rewrites a folder's report (the old one is renamed).</td><td>After a crash before the report, or after a report-code change.</td></tr>
+    <tr><td><code>python -m gpu.pipeline.publish --pipeline &lt;folder&gt;</code></td><td>Export, copy the report, commit, as the nightly does.</td><td>When a night's publish step failed; the pipeline prints this command.</td></tr>
+    <tr><td><code>python -m gpu.pipeline.ab --pipeline &lt;folder&gt;</code></td><td>Scores a one-off A/B folder.</td><td>After an <code>--ab</code> run.</td></tr>
+    <tr><td><code>python -m gpu.export_site</code></td><td>Writes <code>public/pipeline/</code> from the registry (<code>--registry</code>, <code>--out</code> for a rehearsal); <code>--browser-models-only</code> rewrites just the corrosion and electrolyte models, as the pages' own instructions say.</td><td>Normally run by publishing.</td></tr>
+    <tr><td><code>python -m gpu.evolve_tabular --family cleaning_tension --quick</code> (then without <code>--quick</code>)</td><td>The surface-tension evolution: a smoke test, then the CPU run (rerun the same command to resume).</td><td>One-off; done (DEC-038).</td></tr>
+    <tr><td><code>python -m gpu.trial_evolved_tension run</code>, <code>... score --run &lt;folder&gt; --out &lt;file&gt;</code></td><td>The pre-registered trial and its scoring.</td><td>One-off; done (DEC-043).</td></tr>
+    <tr><td><code>python -m gpu.outside_training evaluate --family &lt;family&gt; --out &lt;file&gt;</code>, <code>python -m gpu.split_interval --family &lt;family&gt; --out &lt;file&gt;</code></td><td>The outside-training rule and the split interval for the surfactant families.</td><td>One-off; done (DEC-040, DEC-041).</td></tr>
+    <tr><td><code>python train/train.py</code></td><td>Retrains the live concrete model; overwrites <code>public/model/*.json</code> except <code>factors.json</code>. <strong>Reads a sealed file by design.</strong></td><td>Only to retrain the concrete page, followed by <code>npm run parity</code>.</td></tr>
+    <tr><td><code>python run_local.py</code> (<code>--no-open</code>, <code>--port 8080</code>)</td><td>Serves <code>dist/</code> on 127.0.0.1.</td><td>After <code>npm ci</code> and <code>npm run build</code>, to use the app offline.</td></tr>
+    <tr><td><code>python scripts/package_local.py &lt;a new folder&gt;</code></td><td>A portable folder and ZIP of the built app.</td><td>To hand the app to another computer.</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">gpu/README.md; file docstrings; docs/LOCAL_APP.md; README.md "Run it"</p>
+
+  <h3 id="app-b-9">B.9 The Windows launcher and the scheduled task</h3>
+  <p>On the GPU laptop, the pipeline is normally started through PowerShell from the repository root. These commands are described from the scripts; the book did not run them, and no automated test covers them (LES-012).</p>
+  <div class="tw"><table><thead><tr><th>Command</th><th>What it runs</th></tr></thead><tbody>
+    <tr><td><code>.\gpu\run_overnight.ps1</code></td><td>The standard profile with the tag <code>overnight</code>.</td></tr>
+    <tr><td><code>.\gpu\run_overnight.ps1 -Rehearsal</code></td><td>The smoke profile: the whole chain in minutes; its numbers mean nothing.</td></tr>
+    <tr><td><code>.\gpu\run_overnight.ps1 -Cycle2</code>, <code>-Cycle3</code>, <code>-TieFix</code> (each also with <code>-Rehearsal</code>)</td><td>Extends the newest real folder (or the newest rehearsal folder) with a cycle or the neighbour-rule comparison.</td></tr>
+    <tr><td><code>.\gpu\run_overnight.ps1 -Nightly</code></td><td>Checks the run lock, pulls, and runs the nightly profile (Chapter 13, section 13.12).</td></tr>
+    <tr><td><code>.\gpu\run_overnight.ps1 -Resume</code></td><td>Continues the main run (standard or cycle) after a reboot, power cut or stop; <code>-Resume -Nightly</code> and <code>-Resume -Rehearsal</code> continue the newest nightly or rehearsal instead. Add <code>--retry-failed</code> to try failed jobs again.</td></tr>
+    <tr><td><code>.\gpu\schedule_nightly.ps1</code></td><td>Registers the nightly task, every day at 01:17; <code>-Time 23:43</code> another time, <code>-Remove</code> removes it, <code>-PushResults</code> also pushes the results commit.</td></tr>
+    <tr><td>A file named <code>STOP</code> or <code>STOP_NOW</code> in the run folder</td><td>Finish the running job and start no more, or stop now; resume later.</td></tr>
+  </tbody></table></div>
+  <p>Exit codes, shared by the program and the launcher's messages: 0 everything finished; 1 some jobs failed; 2 stopped early (STOP, Ctrl+C or the time budget); 3 the program crashed (the launcher resumes up to 3 times); 4 not started (another pipeline holds the lock, or a check failed).</p>
+
+  <h3 id="app-b-10">B.10 Test commands</h3>
+  <div class="tw"><table><thead><tr><th>Command</th><th>What it covers</th><th>Needs</th></tr></thead><tbody>
+    <tr><td><code>npm test</code></td><td><code>src/lib/</code>: concrete form, alloy lattice, electrolyte cell, corrosion plate, insulator design and structure, polymer design, molecule model, other splits, the README's menu list; and <code>pilot/pilot.test.mjs</code>.</td><td>Node only.</td></tr>
+    <tr><td><code>npm run lint</code></td><td>Static checks of the JavaScript.</td><td>Node only.</td></tr>
+    <tr><td><code>npm run family-parity</code>, <code>alloy-check</code>, <code>pipeline-check</code>, <code>plan-check</code>; <code>node scripts/polymer_check.mjs</code>, <code>node scripts/insulator_check.mjs</code></td><td>Parity between trainers and between Python and JavaScript features; generator rules; exported tree models; the experiment plan.</td><td>Node; <code>family-files</code> and <code>alloy-check</code> also read the family agents' work folder outside the repository.</td></tr>
+    <tr><td><code>npm run parity</code></td><td>The concrete model in the browser against Python.</td><td>Reads a sealed file; the project allows it, this book did not run it.</td></tr>
+    <tr><td><code>python -m pytest gpu/pipeline/tests -q</code></td><td>The pipeline machinery: orchestrator, task keys, growth, carrying, publishing, console guard, watchdog, share bundle, neighbour-rule comparison, evolution bookkeeping, analysis, A/B (108 cases at DEC-046).</td><td>Python and pytest; no GPU, no data; one test trains a tiny network on the CPU.</td></tr>
+    <tr><td><code>python -m gpu.tests.smoke</code></td><td>The GPU kit end to end on the CPU.</td><td>The kit's environment; JARVIS optional (synthetic crystals otherwise).</td></tr>
+    <tr><td><code>python -m gpu.tests.test_invariance</code>, <code>python -m gpu.tests.test_prep_log1p</code>, <code>python -m gpu.tests.test_outside_training</code>, <code>python -m gpu.tests.test_split_interval</code>, or <code>python -m pytest gpu/tests -q</code></td><td>Single test modules of the kit, or all of them.</td><td>The kit's environment.</td></tr>
+    <tr><td><code>npm run lab:check</code>, <code>npm run lab:smoke</code></td><td>The lab's isolation and a determinism-checked tiny run.</td><td>Node, and Python 3 for <code>lab/trees.py</code>, which the baselines start.</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">package.json; gpu/README.md; test file headers in gpu/pipeline/tests/ and gpu/tests/</p>
+  <aside class="note"><p>The <code>pytest</code> form for <code>gpu/tests</code> is offered as the usual way to run a folder of pytest-style tests; the README itself names the module form (<code>python -m gpu.tests.&lt;module&gt;</code>) for the modules listed. Whether every module in <code>gpu/tests/</code> is collected by pytest was not checked.</p></aside>
+
+  <h3 id="app-b-11">B.11 Three common paths through the commands</h3>
+  <div class="example"><p class="exh">Worked example: run the site on a new computer</p>
+    <ol>
+      <li><code>npm ci</code> installs the exact versions in <code>package-lock.json</code>.</li>
+      <li><code>npm run dev</code> for development, or <code>npm run build</code> then <code>python run_local.py</code> to use the built app offline on 127.0.0.1.</li>
+      <li><code>npm test</code> and <code>npm run lint</code> before committing a change to <code>src/</code>.</li>
+    </ol>
+  </div>
+  <div class="example"><p class="exh">Worked example: set up the GPU laptop and rehearse</p>
+    <ol>
+      <li>Create <code>.venv-gpu</code>, install PyTorch from its official selector and <code>pip install -r gpu/requirements.txt</code> (<code>gpu/README.md</code> section 1).</li>
+      <li><code>python -m gpu.check_env --device cuda --output gpu/runs/env/laptop_cuda.json</code>, then <code>python -m gpu.tests.smoke</code>.</li>
+      <li><code>.\gpu\run_overnight.ps1 -Rehearsal</code>: the whole pipeline in minutes; read its <code>REPORT.md</code> for the machinery, not the numbers.</li>
+      <li><code>.\gpu\schedule_nightly.ps1</code> to register the nightly; keep the laptop plugged in, lid open, and on training nights kept from sleeping on mains power (LES-023).</li>
+    </ol>
+  </div>
+  <div class="example"><p class="exh">Worked example: a night's publish step failed</p>
+    <ol>
+      <li>Read the night's <code>REPORT.md</code> and <code>pipeline.log</code> in <code>gpu/runs/pipeline/&lt;folder&gt;/</code>.</li>
+      <li>Fix the cause (for example, a local path the private-text check refused).</li>
+      <li><code>python -m gpu.pipeline.publish --pipeline &lt;folder&gt;</code>, then <code>git push origin main</code> if the task does not push.</li>
+    </ol>
+  </div>
+
+
+  <h3 id="app-b-12">B.12 What writes what, and who reads it</h3>
+  <p>Most files in the repository are written by a script and read by another. Knowing the chain tells you what to rerun after a change and which file must never be edited by hand.</p>
+  <div class="tw"><table><thead><tr><th>Writer</th><th>Writes</th><th>Read by</th></tr></thead><tbody>
+    <tr><td><code>train/train.py</code></td><td>The concrete model files in <code>public/model/</code> (trees, cautious trees, features, ranges, metrics, and the sealed files), in place</td><td><code>src/lib/loadModel.js</code>, then <code>predict.js</code>, <code>featurize.js</code>, <code>nearest.js</code>, <code>design.js</code>; <code>scripts/parity.mjs</code></td></tr>
+    <tr><td><code>train/export_nn_data.py</code></td><td><code>public/model/nn_data.json</code> (sealed)</td><td>The browser network (<code>src/lib/nn.js</code>), <code>scripts/sweep.mjs</code>, <code>lab/net_parity.mjs</code></td></tr>
+    <tr><td><code>scripts/build_family_files.mjs</code></td><td><code>public/model/&lt;family&gt;/family.json</code> and its <code>nn_data.json</code> copy; copies of <code>result.json</code> and <code>skeptic_check.json</code> into <code>domains/&lt;family&gt;/</code></td><td><code>FamilyPage.jsx</code>; <code>scripts/family_parity.mjs</code></td></tr>
+    <tr><td><code>domains/materials/export_rows.py</code>, <code>domains/polymers/export_monomers.py</code>, <code>domains/polymers/export_conformers.py</code>, <code>scripts/export_insulator_structures.mjs</code></td><td>Generator data: <code>materials/alloys.json</code>, <code>polymers/monomers.json</code>, <code>polymers/conformers.json</code>, <code>insulators/structures/s*.json</code></td><td>The alloy, polymer and insulator generators and 3D views; the check scripts</td></tr>
+    <tr><td><code>gpu/pipeline/report.py</code></td><td><code>REPORT.md</code>, <code>summary.json</code>, <code>share.zip</code> in a run folder (git-ignored)</td><td>People; <code>publish.py</code></td></tr>
+    <tr><td><code>gpu/pipeline/nightly.py</code> (<code>update_registry</code>)</td><td><code>gpu/runs/pipeline/registry.json</code> (git-ignored)</td><td>The next night's plan; <code>gpu/export_site.py</code></td></tr>
+    <tr><td><code>gpu/export_site.py</code></td><td><code>public/pipeline/*.json</code></td><td><code>src/lib/pipeline.js</code> and the pages in <code>src/components/sim/</code>; <code>scripts/check_pipeline_models.mjs</code></td></tr>
+    <tr><td><code>gpu/pipeline/publish.py</code></td><td><code>docs/results/&lt;folder&gt;_REPORT.md</code> and a git commit of it with <code>public/pipeline/</code></td><td>People reading the repository</td></tr>
+    <tr><td><code>lab/make_splits.mjs</code>, <code>lab/split_select.mjs</code></td><td><code>lab/data/</code> and the sealed <code>lab/vault/</code>, with <code>lab/seal_receipt.json</code></td><td>Every lab script (the vault only by the opening)</td></tr>
+    <tr><td>Lab evolution, baselines, pre-registration and opening</td><td><code>lab/archive*/</code>, <code>lab/results/</code>, <code>lab/preregistration*.json</code> (write-once)</td><td><code>lab/scoring*.mjs</code>, <code>lab/README.md</code>, Chapters 12 and 18</td></tr>
+    <tr><td><code>pilot/commit_predictions.mjs</code></td><td><code>pilot/commitments/&lt;batch&gt;.json</code></td><td><code>pilot/score_pilot.mjs</code></td></tr>
+    <tr><td><code>scripts/readme_live_list.mjs --write</code></td><td>The menu list in <code>README.md</code>, from <code>src/lib/domains.js</code></td><td><code>npm test</code> (<code>readmeLiveList.test.mjs</code>), which fails on drift</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">README.md "Files"; script headers; gpu/export_site.py; gpu/pipeline/publish.py; pilot/README.md</p>
+  <aside class="key"><p>Two consequences follow. A file in the "Writes" column is never edited by hand: the next run of its writer would undo the edit, and for the pipeline's files the numbers would no longer match the run folders they claim to come from. And a change to a writer is checked by running its reader's check: after <code>train/train.py</code>, <code>npm run parity</code>; after <code>gpu/export_site.py</code>, <code>npm run pipeline-check</code>; after <code>src/lib/domains.js</code>, <code>npm test</code>.</p></aside>
+
+  <div class="exercises"><h3 id="app-b-ex">Exercises</h3><ol>
+    <li>You changed <code>src/lib/featurize.js</code>. Which commands should you run before committing, and which of them read sealed files?
+      <details><summary>Answer</summary><p><code>npm test</code> and <code>npm run lint</code> for the usual checks, and <code>npm run parity</code>, which compares the browser's predictions with Python's on 20 rows of the concrete model. <code>parity</code> reads the sealed <code>public/model/parity.json</code>: the project allows running it but not printing its rows.</p></details></li>
+    <li>Which two folders hold experiment outputs that git never sees, and where do the results that matter end up in the repository?
+      <details><summary>Answer</summary><p><code>gpu/runs/</code> (run folders, the registry, pointer files) and <code>gpu/data_cache/</code> (downloaded and prepared data). The nightly copies its report to <code>docs/results/&lt;folder&gt;_REPORT.md</code> and the exporter writes <code>public/pipeline/</code>; publishing commits exactly those paths.</p></details></li>
+    <li>A colleague asks you to run <code>npm run lab:dry-run</code> and then <code>node lab/open_vault.mjs</code> "to see the final numbers again". What do you answer?
+      <details><summary>Answer</summary><p>The dry run is a rehearsal on decoy vaults built from MONITOR rows and reads nothing sealed. The real opening is never run again: <code>docs/AGENTS.md</code> lists it under "Never", and the script itself refuses once its records exist. The result of the one opening is in <code>lab/results/vault_opening.json</code>.</p></details></li>
+    <li>You want to know whether a change to <code>gpu/pipeline/publish.py</code> broke anything. Which command gives the most targeted answer, and what does it need?
+      <details><summary>Answer</summary><p><code>python -m pytest gpu/pipeline/tests/test_publish.py -q</code>. It builds throwaway git repositories with a bare remote, so it needs git and Python but no GPU, no data and no network. Running the whole folder (<code>python -m pytest gpu/pipeline/tests -q</code>) checks the rest of the pipeline too.</p></details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="app-b-src">Sources for this appendix</h3><ul>
+    <li>Repository files: <code>package.json</code>, <code>.gitignore</code>, <code>README.md</code> (sections "Files" and "Run it"), <code>CLAUDE.md</code>, <code>docs/AGENTS.md</code>, <code>docs/LOCAL_APP.md</code>, <code>gpu/README.md</code>, <code>lab/README.md</code>, <code>pilot/README.md</code>, and the header comments or docstrings of the files listed.</li>
+    <li>Folder listings of the repository (top level and every folder named, except the top level of <code>public/model/</code>, whose files are named from the README's file table, and <code>lab/vault/</code>, which was not listed).</li>
+    <li><code>docs/DECISIONS.md</code> rows cited: DEC-018, DEC-020, DEC-022, DEC-026, DEC-027, DEC-032, DEC-036, DEC-038, DEC-040, DEC-041, DEC-043, DEC-045, DEC-046; LES-012, LES-023.</li>
+    <li>npm documentation, "npm ci". <a href="https://docs.npmjs.com/cli/commands/npm-ci">docs.npmjs.com</a></li>
+    <li>Node.js documentation, "Test runner" (<code>node --test</code>). <a href="https://nodejs.org/api/test.html">nodejs.org</a></li>
+    <li>Vite documentation, "Command Line Interface". <a href="https://vite.dev/guide/cli">vite.dev</a></li>
+    <li>pytest documentation, "How to invoke pytest". <a href="https://docs.pytest.org/en/stable/how-to/usage.html">docs.pytest.org</a></li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Sealed file</dt><dd>A file holding concrete rows that were kept from every model until one recorded opening, and that this book never opened.</dd>
+    <dt>Vault</dt><dd>The folder lab/vault/ that holds the sealed future tier of the lab's concrete results.</dd>
+    <dt>Git-ignored</dt><dd>Listed in .gitignore, so produced on a machine and never committed.</dd>
+    <dt>Write-once</dt><dd>An output that may be created but never overwritten or deleted; a changed version gets a new name.</dd>
+    <dt>npm script</dt><dd>A named command in package.json, run with npm run followed by its name.</dd>
+    <dt>Entry point</dt><dd>A module or script meant to be run directly, such as python -m gpu.run_pipeline.</dd>
+    <dt>Parity check</dt><dd>A test that two implementations of the same model, such as Python and JavaScript, give the same predictions within a tolerance.</dd>
+    <dt>Smoke test</dt><dd>A short end-to-end run on tiny settings that shows the code works; its numbers mean nothing.</dd>
+    <dt>Launcher</dt><dd>The PowerShell script gpu/run_overnight.ps1 that maps switches to pipeline profiles and resumes after a crash.</dd>
+    <dt>Scheduled task</dt><dd>The Windows Task Scheduler entry, registered by gpu/schedule_nightly.ps1, that starts the nightly at 01:17.</dd>
+    <dt>Pre-registration</dt><dd>A record, made before scoring, of which models will be scored and how, pinned by hashes of the models and code.</dd>
+    <dt>Dry run</dt><dd>A rehearsal of a one-time step on decoy data, which exercises the code without consuming the real event.</dd>
+    <dt>Lock file</dt><dd>package-lock.json, which fixes the exact versions npm ci installs.</dd>
+  </dl>
+</section>

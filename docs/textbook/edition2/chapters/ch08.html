@@ -1,0 +1,476 @@
+<section class="chapter" id="ch-08" data-part="Part IV Models">
+  <header class="chhead">
+    <p class="chnum">Chapter 8</p>
+    <h2>Neural networks from first principles</h2>
+    <p class="chlede">The network a visitor trains on the concrete page is about 240 lines of JavaScript with no library: weights, a forward pass, backpropagation and the Adam optimiser, all written out. This chapter derives each piece (the layer algebra, the gradients, the optimiser, the starting weights, the input scaling, the averaging of several networks) and checks the derivations on a network small enough to compute by hand. It then reads the project's code line by line and ends with what the network got wrong: it predicts strengths below zero for one-day-old concrete, and nothing in it forbids that.</p>
+  </header>
+
+  <h3 id="ch-08-1">8.1 A network is a stack of weighted sums, each followed by a bend</h3>
+  <h4>One neuron</h4>
+  <p>A <em>neuron</em> (or unit) takes an input vector \(x \in \mathbb{R}^{d}\), forms a weighted sum plus an offset, and passes the result through a fixed nonlinear function \(\varphi\):</p>
+  \[ z = w^\top x + b = \sum_{i=1}^{d} w_i x_i + b, \qquad a = \varphi(z). \]
+  <p>Here \(w \in \mathbb{R}^d\) are the <em>weights</em>, \(b \in \mathbb{R}\) is the <em>bias</em>, \(z\) is the <em>pre-activation</em> and \(a\) the <em>activation</em>. Without \(\varphi\) a neuron is a linear regression; with it, the unit can switch on and off, and that is what lets a network of them represent curved functions.</p>
+  <h4>A layer and a stack of layers</h4>
+  <p>A layer of \(m\) neurons sharing the same input is a matrix product: stack the weight vectors as the rows of \(W \in \mathbb{R}^{m \times d}\) and the biases into \(b \in \mathbb{R}^m\), and apply \(\varphi\) element by element, \(a = \varphi(Wx + b)\). A <em>multilayer perceptron</em> (MLP) feeds each layer's output into the next. The project's networks all have two hidden layers and one linear output unit, so the whole model is</p>
+  \[ \begin{aligned} z^{(1)} &amp;= W^{(1)} x + b^{(1)}, &amp; h^{(1)} &amp;= \varphi\big(z^{(1)}\big), \\ z^{(2)} &amp;= W^{(2)} h^{(1)} + b^{(2)}, &amp; h^{(2)} &amp;= \varphi\big(z^{(2)}\big), \\ \hat y &amp;= w^{(3)\top} h^{(2)} + b^{(3)} , \end{aligned} \]
+  <p>with \(W^{(1)} \in \mathbb{R}^{m_1 \times d}\), \(W^{(2)} \in \mathbb{R}^{m_2 \times m_1}\), \(w^{(3)} \in \mathbb{R}^{m_2}\) and scalar \(b^{(3)}\). The page's network has \(d = 10\) inputs and \(m_1 = 64\), \(m_2 = 32\) hidden units, written 10-64-32-1. Its number of trainable numbers is</p>
+  \[ (10 \cdot 64 + 64) + (64 \cdot 32 + 32) + (32 + 1) = 704 + 2080 + 33 = 2817, \]
+  <p>the 2,817 weights the README quotes. With the "textbook laws" switch on (section 8.11) the input grows to 14 and the count to 3,073.</p>
+  <h4>What such a network can represent</h4>
+  <p>With the ReLU activation \(\varphi(z) = \max(0, z)\) (section 8.2) every unit is piecewise linear, and compositions and sums of piecewise-linear functions are piecewise linear. So a ReLU MLP is a continuous function that is linear on each of many polyhedral regions of the input space, with the regions and slopes set by the weights. Classical results show that networks with one hidden layer of enough units can approximate any continuous function on a bounded set as closely as wanted (Cybenko, 1989; Hornik, 1991), and the ReLU version follows from the same arguments. Two consequences matter for this book. First, the network can fit curved strength-water-age relations without being told their form. Second, outside the region where training data constrain it, the network is linear in its inputs, with whatever slopes the outermost regions happened to get. It extrapolates along straight lines, unlike trees, which extrapolate flat (Chapter 7, section 7.10). Neither is the physics.</p>
+
+  <h3 id="ch-08-2">8.2 Activation functions: ReLU in every project network, and why its derivative is so simple</h3>
+  <p>Backpropagation (section 8.4) needs the derivative \(\varphi'(z)\) of each activation. The three in common use:</p>
+  <div class="tw"><table><thead><tr><th>Name</th><th>\(\varphi(z)\)</th><th>\(\varphi'(z)\)</th><th>Used in the project</th></tr></thead><tbody>
+  <tr><td>ReLU</td><td>\(\max(0, z)\)</td><td>\(1\) if \(z \gt 0\), \(0\) if \(z \lt 0\) (0 is taken at \(z = 0\))</td><td>every table-family network (<code>nn.js</code>, <code>nnFamily.js</code>, <code>gpu/bank.py</code>)</td></tr>
+  <tr><td>tanh</td><td>\(\dfrac{e^z - e^{-z}}{e^z + e^{-z}}\)</td><td>\(1 - \tanh^2 z\)</td><td>no</td></tr>
+  <tr><td>GELU</td><td>\(z\,\Phi(z)\)</td><td>\(\Phi(z) + z\,\phi(z)\)</td><td>not in the table-family trainers</td></tr>
+  </tbody></table></div>
+  <p>Here \(\Phi\) and \(\phi\) are the standard normal distribution and density functions. The tanh derivative follows from the quotient rule: with \(u = e^z - e^{-z}\) and \(v = e^z + e^{-z}\), \(u' = v\) and \(v' = u\), so \(\tanh' = (v \cdot v - u \cdot u)/v^2 = 1 - \tanh^2\). For GELU, the product rule gives \(\Phi(z) + z\Phi'(z) = \Phi(z) + z\phi(z)\).</p>
+  <figure class="fig"><svg viewBox="0 0 520 260" role="img" aria-label="Three activation functions between minus 3 and 3: ReLU is zero for negative inputs and the identity for positive ones; tanh is an S-curve between minus one and one; GELU is close to ReLU but smooth, dipping slightly below zero near minus 0.75.">
+    <line x1="40" y1="172.9" x2="500" y2="172.9" stroke="currentColor" class="mut"/>
+    <line x1="270" y1="30" x2="270" y2="230" stroke="currentColor" class="mut"/>
+    <text x="34" y="177" font-size="13" text-anchor="end">0</text>
+    <text x="34" y="129" font-size="13" text-anchor="end">1</text>
+    <text x="34" y="82" font-size="13" text-anchor="end">2</text>
+    <text x="34" y="224" font-size="13" text-anchor="end">−1</text>
+    <line x1="40" y1="125.2" x2="500" y2="125.2" stroke="currentColor" class="mut" stroke-dasharray="2 4"/>
+    <line x1="40" y1="220.5" x2="500" y2="220.5" stroke="currentColor" class="mut" stroke-dasharray="2 4"/>
+    <text x="40" y="250" font-size="13" text-anchor="middle">−3</text>
+    <text x="270" y="250" font-size="13" text-anchor="middle">0</text>
+    <text x="500" y="250" font-size="13" text-anchor="middle">3</text>
+    <text x="400" y="250" font-size="13" text-anchor="middle">pre-activation z</text>
+    <polyline fill="none" stroke="currentColor" class="acc" stroke-width="2.5" points="40.0,172.9 270.0,172.9 500.0,30.0"/>
+    <polyline fill="none" stroke="currentColor" stroke-dasharray="7 5" points="40.0,220.2 59.2,220.1 78.3,219.8 97.5,219.4 116.7,218.8 135.8,217.7 155.0,216.0 174.2,213.3 193.3,209.1 212.5,203.1 231.7,194.9 250.8,184.5 270.0,172.9 289.2,161.2 308.3,150.9 327.5,142.6 346.7,136.6 365.8,132.5 385.0,129.8 404.2,128.0 423.3,127.0 442.5,126.3 461.7,125.9 480.8,125.6 500.0,125.5"/>
+    <polyline fill="none" stroke="currentColor" class="mut" stroke-width="1.5" points="40.0,173.0 59.2,173.2 78.3,173.6 97.5,174.2 116.7,175.0 135.8,176.2 155.0,177.6 174.2,179.1 193.3,180.4 212.5,181.0 231.7,180.2 250.8,177.6 270.0,172.9 289.2,165.7 308.3,156.4 327.5,145.2 346.7,132.8 365.8,119.6 385.0,106.2 404.2,92.9 423.3,79.8 442.5,67.0 461.7,54.5 480.8,42.3 500.0,30.2"/>
+    <text x="420" y="60" font-size="13" class="acc">ReLU</text>
+    <text x="395" y="118" font-size="13">tanh</text>
+    <text x="330" y="125" font-size="13" class="mut">GELU</text>
+  </svg><figcaption>Figure 8.1. ReLU (thick), tanh (dashed) and GELU (thin). ReLU is exactly zero for negative inputs and has slope 1 for positive ones; tanh saturates at ±1, where its derivative vanishes; GELU is a smooth version of ReLU with a small dip (minimum about −0.17 near \(z = -0.75\)).</figcaption></figure>
+  <p>Why ReLU. Its derivative is 0 or 1, so a gradient passing back through an active unit is neither shrunk nor amplified; tanh's derivative is at most 1 and nearly 0 in its flat tails, so gradients through many saturated tanh layers fade. ReLU costs one comparison. Its weakness is the <em>dead unit</em>: a unit whose pre-activation is negative for every training input passes no gradient and never recovers. Good initialisation (section 8.7) and a modest learning rate keep this rare. The ReLU output is also not bounded above, which is fine for hidden layers; the project's <em>output</em> unit has no activation at all (linear), so the predicted strength can be any real number, negative ones included (section 8.13).</p>
+
+  <h3 id="ch-08-3">8.3 Losses: squared error, Huber, and fitting on a logarithmic scale</h3>
+  <p>Training minimises the average loss over the \(n\) training rows, \(\frac{1}{n}\sum_i \ell(\hat y_i, y_i)\). Backpropagation needs only one number per row from the loss: its derivative with respect to the prediction, \(\partial \ell / \partial \hat y\). Write the error as \(e = \hat y - y\).</p>
+  <ul>
+    <li><strong>Squared loss</strong> \(\ell = \tfrac12 e^2\), derivative \(e\). Minimising its expectation gives the conditional mean (the same calculation as the leaf mean in section 7.1). The factor \(\tfrac12\) only removes a 2 from the derivative.</li>
+    <li><strong>Absolute loss</strong> \(\ell = |e|\), derivative \(\mathrm{sign}(e)\). Its minimiser is the conditional median (section 7.4 with \(\tau = 0.5\)). Not used for training in the project, but it is the metric every comparison reports (MAE).</li>
+    <li><strong>Huber loss</strong> with threshold \(\delta \gt 0\) (Huber, 1964):
+    \[ \ell_\delta(e) = \begin{cases} \tfrac12 e^2 &amp; |e| \le \delta \\ \delta\,|e| - \tfrac12 \delta^2 &amp; |e| \gt \delta \end{cases}, \qquad \frac{d\ell_\delta}{de} = \begin{cases} e &amp; |e| \le \delta \\ \delta\,\mathrm{sign}(e) &amp; |e| \gt \delta \end{cases} = \mathrm{clip}(e, -\delta, \delta). \]
+    The two pieces meet with equal value (\(\tfrac12\delta^2\)) and equal slope (\(\delta\)) at \(|e| = \delta\), so the loss is smooth. Small errors are treated as in least squares; large errors count linearly, so one wild lab result pulls on the weights with a bounded force instead of one proportional to its error.</li>
+  </ul>
+  <p>The project uses \(\delta = 1\) on the <em>standardised</em> target (section 8.8): a miss larger than one standard deviation of the training targets is counted linearly. In code the Huber loss never appears as a formula; only its derivative does, as one clip of the error: <code>Math.max(-1, Math.min(1, error))</code> in <code>nn.js</code> line 187, and <code>torch.maximum(torch.minimum(e, d), -d)</code> in <code>gpu/bank.py</code> line 57. The GPU code even represents the squared loss as a Huber loss with \(\delta = 10^{30}\) (<code>SQUARED_DELTA</code>, line 16), a threshold no error reaches, so both losses share one code path.</p>
+  <h4>Fitting the logarithm of the target</h4>
+  <p>When a target spans orders of magnitude (ionic conductivity, corrosion rate), a 10% error on a large value and a 10% error on a small one should count alike. Fitting \(u = \ln y\) does this: \(\ln \hat y - \ln y = \ln(\hat y / y) \approx (\hat y - y)/y\) for small relative errors, so squared error on the log scale is roughly squared <em>relative</em> error. Two consequences follow. The back-transformed prediction \(\exp(\hat u)\) is always positive. And it estimates the exponential of the conditional mean of \(\ln y\), which for a log-normal spread is the conditional median, below the conditional mean by a factor \(e^{-s^2/2}\), with \(s\) the spread on the log scale. <code>nnFamily.js</code> offers this as <code>logTarget</code>; several pipeline families store their targets already as base-10 logarithms (for example the corrosion export reports MAE in log10(mm/yr)).</p>
+
+  <h3 id="ch-08-4">8.4 Backpropagation is the chain rule applied once per layer, from the output backwards</h3>
+  <p>Training needs the gradient of the loss with respect to every weight. For 2,817 weights, perturbing each in turn would need 2,818 forward passes per row. Backpropagation gets all of them for the cost of about two (Rumelhart, Hinton and Williams, 1986). Here is the derivation for the two-hidden-layer network of section 8.1 and one training row \((x, y)\) with loss \(\ell(\hat y, y)\).</p>
+  <h4>The error signals</h4>
+  <p>Define the <em>error signal</em> (delta) of a pre-activation as the derivative of the loss with respect to it: \(\delta^{(3)} = \partial\ell/\partial\hat y\) for the output (a scalar), and \(\delta^{(l)}_j = \partial \ell / \partial z^{(l)}_j\) for hidden unit \(j\) of layer \(l\). Once the deltas are known, the weight gradients are immediate, because each weight enters exactly one pre-activation linearly:</p>
+  \[ z^{(l)}_j = \sum_i W^{(l)}_{ji} h^{(l-1)}_i + b^{(l)}_j \;\Longrightarrow\; \frac{\partial \ell}{\partial W^{(l)}_{ji}} = \delta^{(l)}_j \, h^{(l-1)}_i, \qquad \frac{\partial \ell}{\partial b^{(l)}_j} = \delta^{(l)}_j , \]
+  <p>with \(h^{(0)} = x\). In matrix form \(\nabla_{W^{(l)}} \ell = \delta^{(l)} h^{(l-1)\top}\), an outer product: the gradient for the weight from unit \(i\) to unit \(j\) is "how wrong \(j\) is" times "how active \(i\) was".</p>
+  <h4>The backward recursion</h4>
+  <p>The pre-activation \(z^{(l)}_i\) affects the loss only through \(h^{(l)}_i = \varphi(z^{(l)}_i)\), and \(h^{(l)}_i\) affects it only through the next layer's pre-activations \(z^{(l+1)}_j\), each of which contains it with weight \(W^{(l+1)}_{ji}\). The chain rule over those paths gives</p>
+  \[ \delta^{(l)}_i = \frac{\partial \ell}{\partial z^{(l)}_i} = \sum_j \frac{\partial \ell}{\partial z^{(l+1)}_j}\,\frac{\partial z^{(l+1)}_j}{\partial h^{(l)}_i}\,\frac{\partial h^{(l)}_i}{\partial z^{(l)}_i} = \Big(\sum_j W^{(l+1)}_{ji}\,\delta^{(l+1)}_j\Big)\,\varphi'\big(z^{(l)}_i\big), \]
+  <p>or in matrix form</p>
+  \[ \delta^{(l)} = \big(W^{(l+1)\top} \delta^{(l+1)}\big) \odot \varphi'\big(z^{(l)}\big), \]
+  <p>where \(\odot\) is element-wise multiplication. For the network of section 8.1, written out in full:</p>
+  \[ \begin{aligned} \delta^{(3)} &amp;= \frac{\partial \ell}{\partial \hat y} \quad (= e \text{ for squared loss}, \ \mathrm{clip}(e, -1, 1) \text{ for Huber}), \\ \nabla_{w^{(3)}}\ell &amp;= \delta^{(3)} h^{(2)}, \qquad \partial \ell/\partial b^{(3)} = \delta^{(3)}, \\ \delta^{(2)} &amp;= \big(w^{(3)} \delta^{(3)}\big) \odot \mathbf{1}\big[z^{(2)} \gt 0\big], \qquad \nabla_{W^{(2)}}\ell = \delta^{(2)} h^{(1)\top}, \qquad \nabla_{b^{(2)}}\ell = \delta^{(2)}, \\ \delta^{(1)} &amp;= \big(W^{(2)\top} \delta^{(2)}\big) \odot \mathbf{1}\big[z^{(1)} \gt 0\big], \qquad \nabla_{W^{(1)}}\ell = \delta^{(1)} x^{\top}, \qquad \nabla_{b^{(1)}}\ell = \delta^{(1)} . \end{aligned} \]
+  <p>For ReLU, \(\varphi'(z) = \mathbf{1}[z \gt 0]\), so the recursion simply zeroes the deltas of inactive units. The cost: the forward pass does one multiply-add per weight; the backward pass does two (one for the weight gradient, one to pass the delta back), so a training step costs about three forward passes, whatever the number of weights.</p>
+  <h4>A batch of rows</h4>
+  <p>For a mini-batch of \(B\) rows, stack the inputs as the rows of \(X \in \mathbb{R}^{B \times d}\). Then \(Z^{(1)} = X W^{(1)\top} + \mathbf{1} b^{(1)\top}\), and so on, every quantity gaining a leading batch dimension. The deltas become matrices \(\Delta^{(l)} \in \mathbb{R}^{B \times m_l}\), the recursion is \(\Delta^{(l)} = (\Delta^{(l+1)} W^{(l+1)}) \odot \mathbf{1}[Z^{(l)} \gt 0]\), and the averaged gradient is \(\nabla_{W^{(l)}} = \frac{1}{B}\Delta^{(l)\top} H^{(l-1)}\). This is what a GPU computes as a few large matrix products, and what Chapter 9's bank of networks extends with one more leading dimension.</p>
+
+  <h3 id="ch-08-5">8.5 A 2-3-1 network computed by hand, and checked by finite differences</h3>
+  <div class="example"><p class="exh">Worked example: one forward and one backward pass</p>
+  <p>Take two inputs, three ReLU hidden units, one linear output and squared loss \(\ell = \tfrac12(\hat y - y)^2\). The numbers are chosen for easy arithmetic:</p>
+  \[ x = \begin{pmatrix} 1 \\ -2 \end{pmatrix}, \quad W^{(1)} = \begin{pmatrix} 0.5 &amp; -0.3 \\ -0.4 &amp; 0.2 \\ 0.3 &amp; 0.1 \end{pmatrix}, \quad b^{(1)} = \begin{pmatrix} 0.1 \\ 0 \\ 0.2 \end{pmatrix}, \quad w^{(2)} = \begin{pmatrix} 0.7 \\ -0.5 \\ 1.1 \end{pmatrix}, \quad b^{(2)} = 0.05, \quad y = 2 . \]
+  <p><strong>Forward.</strong> Pre-activations \(z^{(1)} = W^{(1)}x + b^{(1)}\):</p>
+  \[ z^{(1)} = \begin{pmatrix} 0.5 + 0.6 + 0.1 \\ -0.4 - 0.4 + 0 \\ 0.3 - 0.2 + 0.2 \end{pmatrix} = \begin{pmatrix} 1.2 \\ -0.8 \\ 0.3 \end{pmatrix}, \qquad h^{(1)} = \max(0, z^{(1)}) = \begin{pmatrix} 1.2 \\ 0 \\ 0.3 \end{pmatrix}. \]
+  <p>Output \(\hat y = 0.7 \cdot 1.2 + (-0.5)\cdot 0 + 1.1 \cdot 0.3 + 0.05 = 0.84 + 0.33 + 0.05 = 1.22\). Error \(e = 1.22 - 2 = -0.78\); loss \(\tfrac12 (0.78)^2 = 0.3042\).</p>
+  <p><strong>Backward.</strong> Output delta \(\delta^{(2)} = e = -0.78\). Output-layer gradients: \(\nabla_{w^{(2)}} = \delta^{(2)} h^{(1)} = (-0.936, 0, -0.234)\), \(\partial\ell/\partial b^{(2)} = -0.78\). Passing back: \(w^{(2)}\delta^{(2)} = (-0.546, 0.39, -0.858)\); unit 2 is off (\(z = -0.8\)), so its delta is zeroed: \(\delta^{(1)} = (-0.546, 0, -0.858)\). Hidden-layer gradients \(\nabla_{W^{(1)}} = \delta^{(1)} x^\top\):</p>
+  \[ \nabla_{W^{(1)}}\ell = \begin{pmatrix} -0.546 &amp; 1.092 \\ 0 &amp; 0 \\ -0.858 &amp; 1.716 \end{pmatrix}, \qquad \nabla_{b^{(1)}}\ell = \begin{pmatrix} -0.546 \\ 0 \\ -0.858 \end{pmatrix}. \]
+  <p><strong>Check.</strong> A script beside this chapter perturbs each of the 13 parameters by \(\pm 10^{-6}\) and computes \((\ell(\theta + h) - \ell(\theta - h))/2h\). The largest difference from the backpropagated values is \(4.6 \times 10^{-11}\): the formulas are right.</p>
+  <p><strong>One step of plain gradient descent</strong> with learning rate 0.1 (\(\theta \leftarrow \theta - 0.1\nabla\ell\)) gives new hidden pre-activations \((1.5276, -0.8, 0.8148)\) and a prediction of 2.2557: the loss falls from 0.3042 to 0.0327, but the prediction overshoots the target of 2. Unit 2 does not move at all: it was off, so every gradient touching it was zero. For this input it is "dead"; it would only revive if another training row switched it on.</p>
+  <p><strong>Huber instead.</strong> With target \(y = 3\) the error would be \(-1.78\), beyond \(\delta = 1\); the Huber output delta is \(-1\) instead of \(-1.78\), and every gradient above is scaled by \(1/1.78\) relative to the squared loss. That is all Huber does in this code.</p>
+  </div>
+  <figure class="fig"><svg viewBox="0 0 600 300" role="img" aria-label="The 2-3-1 network of the worked example. Two inputs, 1 and minus 2, feed three hidden ReLU units with pre-activations 1.2, minus 0.8 and 0.3; the second unit is off. The output is 1.22 against a target of 2. Backward deltas are minus 0.546, 0 and minus 0.858 for the hidden units and minus 0.78 at the output.">
+    <g stroke="currentColor" class="mut">
+      <line x1="100" y1="100" x2="290" y2="60"/><line x1="100" y1="100" x2="290" y2="150"/><line x1="100" y1="100" x2="290" y2="240"/>
+      <line x1="100" y1="200" x2="290" y2="60"/><line x1="100" y1="200" x2="290" y2="150"/><line x1="100" y1="200" x2="290" y2="240"/>
+      <line x1="290" y1="150" x2="480" y2="150" stroke-dasharray="4 4"/>
+    </g>
+    <line x1="290" y1="60" x2="480" y2="150" stroke="currentColor"/>
+    <line x1="290" y1="240" x2="480" y2="150" stroke="currentColor"/>
+    <circle cx="100" cy="100" r="26" fill="none" stroke="currentColor"/>
+    <circle cx="100" cy="200" r="26" fill="none" stroke="currentColor"/>
+    <text x="100" y="105" font-size="14" text-anchor="middle">1</text>
+    <text x="100" y="205" font-size="14" text-anchor="middle">−2</text>
+    <text x="100" y="250" font-size="13" text-anchor="middle" class="mut">inputs x</text>
+    <circle cx="290" cy="60" r="26" fill="none" stroke="currentColor"/>
+    <circle cx="290" cy="150" r="26" class="soft" stroke="currentColor"/>
+    <circle cx="290" cy="240" r="26" fill="none" stroke="currentColor"/>
+    <text x="290" y="65" font-size="14" text-anchor="middle">1.2</text>
+    <text x="290" y="155" font-size="14" text-anchor="middle">0</text>
+    <text x="290" y="245" font-size="14" text-anchor="middle">0.3</text>
+    <text x="322" y="40" font-size="13">z 1.2, δ −0.546</text>
+    <text x="322" y="128" font-size="13">z −0.8: off, δ 0</text>
+    <text x="322" y="278" font-size="13">z 0.3, δ −0.858</text>
+    <circle cx="480" cy="150" r="30" fill="none" stroke="currentColor" class="acc" stroke-width="2"/>
+    <text x="480" y="155" font-size="14" text-anchor="middle">1.22</text>
+    <text x="480" y="202" font-size="13" text-anchor="middle">target 2</text>
+    <text x="480" y="220" font-size="13" text-anchor="middle">δ = e = −0.78</text>
+    <text x="180" y="20" font-size="13" class="mut">forward: values in circles</text>
+    <text x="400" y="20" font-size="13" class="mut">backward: δ beside units</text>
+  </svg><figcaption>Figure 8.2. The worked 2-3-1 example. Circles hold activations from the forward pass; labels give each hidden unit's pre-activation and its backpropagated delta. The shaded unit is switched off by its negative pre-activation, so no gradient flows through it (dashed connection).</figcaption></figure>
+
+  <h3 id="ch-08-6">8.6 Optimisers: from plain gradient descent to Adam, and what weight decay means inside Adam</h3>
+  <h4>Gradient descent and mini-batches</h4>
+  <p>With all parameters in one vector \(\theta\) and the average training loss \(J(\theta)\), gradient descent repeats \(\theta \leftarrow \theta - \eta \nabla J(\theta)\) with learning rate \(\eta\). Near a minimum, \(J\) is approximately quadratic with Hessian \(H\); along an eigenvector with eigenvalue \(\lambda\) the error is multiplied by \(1 - \eta\lambda\) per step, so the iteration converges only if \(\eta \lt 2/\lambda_{\max}\) and is slow along directions with small \(\lambda\). That mismatch (badly conditioned \(H\)) is what the refinements below address. <em>Stochastic</em> (mini-batch) gradient descent replaces \(\nabla J\) with the average gradient over a random batch of \(B\) rows, an unbiased but noisy estimate costing \(B/n\) of a full pass. The project uses \(B = 32\); one epoch over the concrete page's 786 training rows is 24 batches of 32 and one of 18, so 25 updates, and 300 epochs are 7,500 updates.</p>
+  <h4>Momentum</h4>
+  <p>Momentum keeps a running sum of past gradients, \(v \leftarrow \beta v + g\), \(\theta \leftarrow \theta - \eta v\), with \(\beta\) typically 0.9. In a direction where the gradient is constant, \(v\) approaches \(g/(1 - \beta)\), a tenfold larger step; in a direction where the gradient flips sign from step to step, the terms cancel. It speeds travel along shallow valleys and damps oscillation across steep ones. The project's code does not use plain momentum; Adam contains it.</p>
+  <h4>Adam, with the bias correction derived</h4>
+  <p>Adam (Kingma and Ba, 2015) keeps, for every parameter, an exponential average of its gradient \(m\) and of its squared gradient \(v\), and scales the step by their ratio. At step \(t\) with gradient \(g_t\):</p>
+  \[ \begin{aligned} m_t &amp;= \beta_1 m_{t-1} + (1 - \beta_1) g_t, &amp; v_t &amp;= \beta_2 v_{t-1} + (1 - \beta_2) g_t^2, \\ \hat m_t &amp;= \frac{m_t}{1 - \beta_1^t}, &amp; \hat v_t &amp;= \frac{v_t}{1 - \beta_2^t}, \\ \theta_t &amp;= \theta_{t-1} - \eta\,\frac{\hat m_t}{\sqrt{\hat v_t} + \epsilon}, \end{aligned} \]
+  <p>with \(\beta_1 = 0.9\), \(\beta_2 = 0.999\), \(\epsilon = 10^{-8}\) in both the JavaScript and the PyTorch code. The <em>bias correction</em> comes from the zero start. Unrolling the recursion from \(m_0 = 0\),</p>
+  \[ m_t = (1 - \beta_1)\sum_{k=1}^{t} \beta_1^{\,t-k} g_k , \qquad \mathbb{E}\, m_t = (1 - \beta_1)\sum_{k=1}^{t}\beta_1^{\,t-k}\, \mathbb{E} g = \big(1 - \beta_1^t\big)\,\mathbb{E} g \]
+  <p>if the gradients have a constant mean (the geometric sum is \((1 - \beta_1^t)/(1 - \beta_1)\)). So \(m_t\) underestimates the mean gradient by the factor \(1 - \beta_1^t\), badly at small \(t\) (it is 0.1 at \(t = 1\)), and dividing by it removes the bias. The same holds for \(v_t\) with \(\beta_2\), where the factor is 0.001 at \(t = 1\) and recovers only after thousands of steps.</p>
+  <p>Two properties follow. At the first step \(\hat m_1 = g_1\) and \(\hat v_1 = g_1^2\), so the update is \(\eta\, g_1/(|g_1| + \epsilon) \approx \eta\,\mathrm{sign}(g_1)\): every parameter with a non-zero gradient moves by almost exactly \(\eta\), whatever the size of its gradient. More generally the step is roughly bounded by \(\eta\) and is invariant to rescaling the loss, which is why one learning rate (0.004 here) works for very different targets once they are standardised.</p>
+  <div class="example"><p class="exh">Worked example: the first Adam step on the 2-3-1 network</p>
+  <p>With \(\eta = 0.01\), each of the nine parameters with a non-zero gradient in section 8.5 moves by 0.01 against the sign of its gradient: \(W^{(1)}\) changes by \(\begin{pmatrix}+0.01 &amp; -0.01 \\ 0 &amp; 0 \\ +0.01 &amp; -0.01\end{pmatrix}\), \(w^{(2)}\) by \((+0.01, 0, +0.01)\), and the active biases by \(+0.01\). The new prediction is 1.3178 and the loss 0.2327. Compare plain gradient descent at \(\eta = 0.1\), which moved the weight with gradient 1.716 by 0.17 and the one with gradient 0.546 by 0.055. Adam treats them alike at the first step.</p>
+  </div>
+  <h4>Weight decay and L2 are the same for gradient descent but not for Adam</h4>
+  <p>An <em>L2 penalty</em> adds \(\frac{\lambda}{2}\|W\|^2\) to the loss, so the gradient gains \(\lambda W\). For plain gradient descent the update becomes \(W \leftarrow (1 - \eta\lambda) W - \eta g\): every step shrinks the weights by a fixed factor, which is what <em>weight decay</em> means, so the two are identical. Inside Adam they differ. If \(\lambda W\) is added to the gradient (coupled L2), it passes through the division by \(\sqrt{\hat v}\): weights with large, noisy gradients are decayed less, weights with small gradients more. <em>Decoupled</em> weight decay (AdamW; Loshchilov and Hutter, 2019) instead applies \(W \leftarrow W - \eta\lambda W\) outside the adaptive scaling. Both project trainers use the coupled form: <code>nn.js</code> line 92 computes <code>grad = g[k] / batchSize + shrink * w[k]</code> before the moment updates, and <code>gpu/bank.py</code> line 71 adds <code>decay * p</code> to the weight gradient. Biases get no decay in either. The option the code calls <code>decay</code> is therefore \(\lambda\) in an L2 penalty on the weights; the grids search it over \(10^{-4}\) to \(3 \times 10^{-2}\) (Chapter 9). Whether decoupled decay would do better here is untested.</p>
+  <h4>The learning-rate schedule</h4>
+  <p>Both trainers lower the rate linearly within a run, \(\eta_e = \eta_0\,(1 - 0.9\, e/E)\) for epoch \(e = 0, \dots, E - 1\) (<code>nn.js</code> line 177, <code>gpu/train_tabular.py</code> line 208): from \(\eta_0\) at the start to about \(0.1\eta_0\) at the end. Smaller late steps reduce the jitter of mini-batch noise around the minimum, a simple form of annealing.</p>
+
+  <h3 id="ch-08-7">8.7 Starting weights: the variance argument behind He initialisation</h3>
+  <p>If the starting weights are too small, signals shrink layer by layer and the gradients vanish; too large, and they explode. The right scale follows from a variance calculation. Take a layer \(z_j = \sum_{i=1}^{n_{\mathrm{in}}} W_{ji} a_i\) with weights drawn independently with mean 0 and variance \(s^2\), independent of the inputs \(a_i\). Then</p>
+  \[ \mathrm{Var}(z_j) = \sum_{i} \mathbb{E}\big[W_{ji}^2\big]\,\mathbb{E}\big[a_i^2\big] = n_{\mathrm{in}}\, s^2\, \mathbb{E}\big[a^2\big]. \]
+  <p>If \(a = \mathrm{ReLU}(z')\) for a previous pre-activation \(z'\) that is symmetric about zero, half of its mass is zeroed and \(\mathbb{E}[a^2] = \tfrac12 \mathrm{Var}(z')\). Hence \(\mathrm{Var}(z) = \tfrac12 n_{\mathrm{in}} s^2\,\mathrm{Var}(z')\), and the variance stays constant through the depth exactly when</p>
+  \[ s^2 = \frac{2}{n_{\mathrm{in}}} \qquad \text{(He initialisation; He et al., 2015).} \]
+  <p>For tanh, which is close to the identity near zero, the same argument gives \(s^2 = 1/n_{\mathrm{in}}\); Glorot and Bengio (2010) averaged the forward and backward conditions to \(s^2 = 2/(n_{\mathrm{in}} + n_{\mathrm{out}})\) (Xavier initialisation). The project uses He-normal weights everywhere: <code>normal() * Math.sqrt(2 / nIn)</code> in <code>nn.js</code> line 34 and <code>torch.randn(...) * math.sqrt(2 / n_in)</code> in <code>gpu/bank.py</code> line 28, with zero biases.</p>
+  <p>A small simulation (ten ReLU layers of width 64, standard-normal inputs; script beside this chapter) shows how sharp the effect is. The mean square of the last layer's pre-activations is 1.88 with He scaling, \(7.7 \times 10^{-4}\) with \(s^2 = 1/n_{\mathrm{in}}\) (each layer halves the signal: \(2^{-10} \approx 10^{-3}\)), and \(7.7 \times 10^{-7}\) with half the He standard deviation. The project's networks have only two hidden layers, so a wrong scale would hurt less, but the derivation costs nothing to follow.</p>
+
+  <h3 id="ch-08-8">8.8 Inputs and targets are standardised on the training rows; transforms handle skew and outliers</h3>
+  <h4>Standardisation</h4>
+  <p>Raw concrete inputs range from about 0.3 (water/binder) to over 1,000 (kg of coarse aggregate per cubic metre). With He-initialised weights, an input of 1,000 would produce pre-activations hundreds of times larger than an input of 0.3, and the gradient for its weights would dominate. Each input column \(j\) is therefore replaced by \((x_j - \mu_j)/\sigma_j\), with the mean \(\mu_j\) and standard deviation \(\sigma_j\) computed on the <em>training rows only</em> (using the test rows would leak their distribution into training; Chapter 5). The target is standardised the same way, \(\tilde y = (y - \bar y)/s_y\), and predictions are mapped back with \(\hat y = \tilde{\hat y}\, s_y + \bar y\). Both trainers divide by \(n\), not \(n - 1\), and replace a zero standard deviation (a constant column) by 1 (<code>nn.js</code> lines 138-146; <code>nnFamily.js</code> lines 112-126; <code>gpu/train_tabular.py</code> <code>Prep</code>). Standardising the target also fixes the meaning of the Huber threshold: \(\delta = 1\) is one standard deviation of the training targets, in whatever units the family uses.</p>
+  <h4>Skewed inputs: log1p, and a bug found in it</h4>
+  <p>Count-like descriptors (numbers of atoms or rings, fingerprint counts) are often heavily right-skewed: most values small, a few huge. Standardising does not fix skew; the few huge values still sit many standard deviations out. The transform \(\log(1 + x)\) compresses the tail while keeping 0 at 0. The GPU trainer has an option <code>log1pAuto</code>, used by the chemistry family, that applies it to every column whose training values are all non-negative and whose training skewness exceeds 1 (<code>gpu/train_tabular.py</code> lines 87-90).</p>
+  <p>The flaw: a column is chosen because its <em>training</em> values are non-negative, but a validation or new row can be negative, and \(\log(1 + x)\) is undefined below \(-1\). Building the surface-tension search, the team found 14 descriptor columns with values below \(-1\) and smoke-test runs with 6 NaN predictions each, raised without an error (LES-024). The fix replaced the transform by a signed version (LES-025):</p>
+<pre><code class="lang-python">    def _log(self, X):
+        # Signed log1p: sign(x) * log1p(|x|). For x &gt;= 0 it is log1p(x) exactly, so every training value (a column is chosen only if
+        # its training minimum is &gt;= 0) and every result trained before this change is unchanged. Plain log1p gave NaN for a new
+        # value below -1 and a very large negative input just above -1; this stays finite and increasing everywhere (LES-024).
+        X = np.array(X, float)
+        v = X[:, self.log1p]
+        X[:, self.log1p] = np.sign(v) * np.log1p(np.abs(v))
+        return X</code></pre>
+  <p class="codesrc">gpu/train_tabular.py, lines 101-108</p>
+  <p>The function \(g(x) = \mathrm{sign}(x)\log(1 + |x|)\) is odd, continuous, strictly increasing and equal to \(\log(1 + x)\) for \(x \ge 0\), so no training value changes and chemistry's stored scores were bit-identical after the fix; on the surface-tension folds, non-finite inputs went from 6 to 0 (LES-025). The lesson is general: a transform chosen by looking at training rows must be defined on every value a new row could bring.</p>
+  <h4>Clipping inputs and clamping outputs</h4>
+  <p><code>inputClip</code> caps every standardised input at \(\pm c\) (3 or 5 in the family defaults). A ReLU network with bounded inputs has bounded outputs, since every unit is a Lipschitz function of its inputs, so a test row with an absurd value in one column cannot drive the linear extrapolation of section 8.1 arbitrarily far. <code>clampOutput</code> goes further and clips the prediction to the range of the training targets \([\min y, \max y]\) (<code>nnFamily.js</code> line 133). That makes the network, like a tree, unable to predict beyond the targets it saw (section 7.10): a safety guard for a page, at the price of the one advantage a network has in extrapolation. The family page marks such a prediction with <code>clamped(row)</code> (lines 183-187) so the visitor can see it.</p>
+
+  <h3 id="ch-08-9">8.9 Overfitting is judged on rows the network never trained on, and choosing anything on those rows spends them</h3>
+  <p>A 2,817-weight network trained on 786 rows can fit noise. The symptom is the classic one: training error keeps falling while error on unseen rows stops falling or rises. Three defences are standard. <em>Regularisation</em> (the L2 penalty of section 8.6) keeps weights small, which keeps the function smooth. <em>Early stopping</em> stops training when the error on a <em>validation set</em> (training rows set aside, not test rows) stops improving; for a quadratic loss it is roughly equivalent to an L2 penalty whose strength falls as training continues. And <em>more data</em>, or fewer, better inputs.</p>
+  <p>The page's network uses only the first: it always trains 300 epochs with decay \(10^{-3}\) and does not stop early. The curve the page draws is the error on the 219 held-out results after every epoch (<code>history</code>, computed by <code>testError</code>), and it is drawn, never used to decide anything during the run, so the curve itself is honest. But the settings were not chosen blind: the README says they were chosen "after seven trial runs scored on the same held-out mixes, so 3.9 MPa is slightly flattering", and other seeds ended between 4.0 and 4.6 MPa. Seven looks at the test set is a mild form of the selection bias that Chapter 6 measures and that cross-fitting removes (Chapter 9). The later comparisons fixed this: the ensemble in <code>research/nn_vs_trees.json</code> was chosen by 3-fold cross-validation on the 786 training rows (4.48 MPa against 4.75 for the trees on the same folds) and then scored once.</p>
+
+  <h3 id="ch-08-10">8.10 Averaging networks that differ only in their seed lowers the variance part of the error</h3>
+  <h4>The variance of an average of correlated models</h4>
+  <p>Train \(M\) networks that differ only in the seed of their random starting weights and data order, and average their predictions at a fixed input: \(\bar f = \frac{1}{M}\sum_{m=1}^M f_m\). Treat each \(f_m\) as a random variable over seeds with variance \(\sigma^2\), and let any two have correlation \(\rho\) (the same for every pair, since the seeds are exchangeable). Then</p>
+  \[ \begin{aligned} \mathrm{Var}(\bar f) &amp;= \frac{1}{M^2}\Big(\sum_{m} \mathrm{Var} f_m + \sum_{m \ne k} \mathrm{Cov}(f_m, f_k)\Big) = \frac{1}{M^2}\Big(M\sigma^2 + M(M - 1)\rho\sigma^2\Big) \\ &amp;= \rho\,\sigma^2 + \frac{1 - \rho}{M}\,\sigma^2 . \end{aligned} \]
+  <p>The first term is the part of the seed-to-seed variation that all members share; no amount of averaging removes it. The second falls as \(1/M\). The mean of \(\bar f\) equals the mean of a single \(f_m\), so averaging leaves the bias untouched. Putting this into the bias-variance decomposition of section 7.5, the expected squared error of an \(M\)-member average is</p>
+  \[ \mathrm{MSE}(M) = \underbrace{\sigma_\varepsilon^2 + \mathrm{bias}^2 + \rho\sigma^2}_{a} + \frac{\overbrace{(1 - \rho)\sigma^2}^{b}}{M}, \]
+  <p>an \(a + b/M\) curve. The ratio \(\mathrm{Var}(\bar f)/\sigma^2\) for a few cases:</p>
+  <div class="tw"><table><thead><tr><th>Correlation \(\rho\)</th><th>\(M = 1\)</th><th>\(M = 5\)</th><th>\(M = 10\)</th><th>\(M \to \infty\)</th></tr></thead><tbody>
+  <tr><td>0 (independent)</td><td class="n">1</td><td class="n">0.20</td><td class="n">0.10</td><td class="n">0</td></tr>
+  <tr><td>0.3</td><td class="n">1</td><td class="n">0.44</td><td class="n">0.37</td><td class="n">0.30</td></tr>
+  <tr><td>0.6</td><td class="n">1</td><td class="n">0.68</td><td class="n">0.64</td><td class="n">0.60</td></tr>
+  <tr><td>0.9</td><td class="n">1</td><td class="n">0.92</td><td class="n">0.91</td><td class="n">0.90</td></tr>
+  </tbody></table></div>
+  <p>Most of the attainable gain comes from the first five members, and going from 5 to 10 recovers \(b/5 - b/10 = b/10\), one eighth of the \(b - b/5 = 4b/5\) gained from 1 to 5. That is the arithmetic DEC-044 used to estimate the value of growing each table family from 5 to 10 seeds (polymers: 22.97 K for one network, 21.96 K for five, so about 0.13 K more for ten), and the smallness of the answer is why DEC-046 switched the growth off before it ever ran (Chapter 9). The formula is for squared error; applying it to MAE, as DEC-044 did, is a heuristic.</p>
+  <h4>What the project measured</h4>
+  <ul>
+    <li><strong>Concrete forecast task</strong> (train on 1-7 days, score 14-28 days; exploratory): one network at a time averages 12.91 MPa on MONITOR, the average of five 6.25 MPa (<code>public/pipeline/index.json</code>, 2026-12-11). Here the seed-to-seed variance is huge, because each network extrapolates in age along its own straight line, and averaging removes much of it. The trees score 12.06; single networks are split, 2 clearly better and 2 clearly worse.</li>
+    <li><strong>Polymers</strong> (glass transition temperature, cross-validated): mean single network 22.97 K, average of five 21.96 K.</li>
+    <li><strong>Concrete page task</strong> (<code>research/nn_vs_trees.json</code>, eight splits by mix): one page network averages 4.29 MPa, an ensemble of five 4.17. The ensemble also used a different design (18 inputs, Huber, decay 0.003), so not all of the gap is averaging.</li>
+  </ul>
+  <p>The lesson the project drew is in LES-010 and DEC-013: because averaging helps any model, "the average of five networks beats one tree model" does not show that a network beats trees. Every verdict now shows each single network against the trees as well.</p>
+  <h4>Blending a network with trees</h4>
+  <p>A <em>blend</em> averages two different kinds of model: \(\hat y_{\mathrm{blend}} = \tfrac12 \hat y_{\mathrm{net}} + \tfrac12 \hat y_{\mathrm{trees}}\), with no fitted weight. Its MAE can never be worse than the average of the two MAEs, by the triangle inequality applied row by row:</p>
+  \[ \big|\hat y_{\mathrm{blend}} - y\big| = \Big|\tfrac12(\hat y_{\mathrm{net}} - y) + \tfrac12(\hat y_{\mathrm{trees}} - y)\Big| \le \tfrac12\big|\hat y_{\mathrm{net}} - y\big| + \tfrac12\big|\hat y_{\mathrm{trees}} - y\big| , \]
+  <p>and averaging over rows gives \(\mathrm{MAE}_{\mathrm{blend}} \le \tfrac12(\mathrm{MAE}_{\mathrm{net}} + \mathrm{MAE}_{\mathrm{trees}})\). Equality holds only where the two errors have the same sign on every row; wherever one model is too high and the other too low, the blend gains. Because networks and trees fail in different ways (straight-line versus flat extrapolation, smooth versus stepped interpolation), their errors are less correlated than two networks' errors, and a blend can beat both. In the 2026-12-11 export it does so on alloys (58.92 against 64.16 and 59.93 HV), polymers (20.20 against 21.96 and 20.77 K), insulators, chemistry and corrosion; on concrete's forecast task it lands between them (8.14 MPa against 6.25 and 12.06), as the bound allows. Because the blend has no fitted weight, there is no selection to be optimistic about (<code>gpu/pipeline/analyze.py</code>, <code>fairness</code>). Several recipes recommend it (Chapter 9).</p>
+
+  <h3 id="ch-08-11">8.11 Reading <code>src/lib/nn.js</code> line by line</h3>
+  <p>Everything above is implemented in one file of 242 lines. The file opens by naming the design the page trains when the switch is on:</p>
+<pre><code class="lang-js">export const PANEL_DESIGN = { features: 'physics', physicsOn: 'base', physics: ['abrams', 'bolomey', 'feret', 'bolomeyAge'], decay: 0.003, loss: 'huber' }</code></pre>
+  <p class="codesrc">src/lib/nn.js, line 9</p>
+  <p>Four extra inputs computed from textbook strength laws, Huber loss and three times the default L2 strength, the winner of the seven-idea tournament in <code>research/physics_inputs.json</code>. With the switch off, the page passes <code>{}</code> and every option takes its default.</p>
+  <h4>A seeded random number generator</h4>
+<pre><code class="lang-js">function seeded(seed) {
+  let a = seed &gt;&gt;&gt; 0
+  return () =&gt; {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a &gt;&gt;&gt; 15), 1 | a)
+    t = (t + Math.imul(t ^ (t &gt;&gt;&gt; 7), 61 | t)) ^ t
+    return ((t ^ (t &gt;&gt;&gt; 14)) &gt;&gt;&gt; 0) / 4294967296
+  }
+}</code></pre>
+  <p class="codesrc">src/lib/nn.js, lines 12-20</p>
+  <p>JavaScript's <code>Math.random</code> cannot be seeded, so the file carries its own generator: a 32-bit state advanced by a fixed odd constant and scrambled by shifts, xors and 32-bit multiplications (<code>Math.imul</code>), the construction known as Mulberry32. <code>&gt;&gt;&gt; 0</code> reinterprets the result as an unsigned 32-bit integer, and division by \(2^{32}\) maps it into \([0, 1)\). Everything random in a run (the starting weights and the shuffle order of every epoch) comes from this one stream, seeded with 11 by default, which is why "every press gives the same run". Its statistical quality is adequate for shuffling and initialisation; it is not meant for anything more.</p>
+  <h4>The network object</h4>
+<pre><code class="lang-js">  constructor(sizes, rand) {
+    this.sizes = sizes
+    this.L = sizes.length - 1
+    const normal = () =&gt; Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand())
+    ...
+    for (let l = 0; l &lt; this.L; l++) {
+      const nIn = sizes[l], nOut = sizes[l + 1]
+      const W = new Float64Array(nIn * nOut)
+      const scale = Math.sqrt(2 / nIn) // He initialisation, suited to ReLU
+      for (let k = 0; k &lt; W.length; k++) W[k] = normal() * scale
+      this.W.push(W); this.b.push(new Float64Array(nOut))
+      ...</code></pre>
+  <p class="codesrc">src/lib/nn.js, lines 24-36</p>
+  <ul>
+    <li><strong>Line 27</strong> turns two uniform numbers into one standard normal by the Box-Muller transform: if \(U_1, U_2\) are uniform on \((0, 1]\), then \(\sqrt{-2\ln U_1}\cos(2\pi U_2)\) is standard normal. Using \(1 - \) <code>rand()</code> keeps the argument of the logarithm in \((0, 1]\), so \(\ln 0\) never occurs. The transform's second normal, \(\sqrt{-2\ln U_1}\sin(2\pi U_2)\), is discarded.</li>
+    <li><strong>Lines 33-35</strong>: each layer's weights are one flat <code>Float64Array</code> of \(n_{\mathrm{in}} n_{\mathrm{out}}\) numbers, with the weight from input \(i\) to output \(j\) at index \(j \cdot n_{\mathrm{in}} + i\): row \(j\) of the matrix \(W\) of section 8.1. They are He-normal (section 8.7); biases start at zero.</li>
+    <li>Lines 37-40 (not shown) allocate, per layer, the gradient accumulators <code>gW</code>, <code>gb</code>, the Adam moments <code>mW</code>, <code>vW</code>, <code>mb</code>, <code>vb</code>, and buffers for the activations and deltas of the latest row. All arithmetic is in 64-bit floats.</li>
+  </ul>
+  <h4>The forward pass</h4>
+<pre><code class="lang-js">  forward(x) {
+    this.acts[0] = x
+    let a = x
+    for (let l = 0; l &lt; this.L; l++) {
+      const nIn = this.sizes[l], nOut = this.sizes[l + 1], W = this.W[l], b = this.b[l], out = this.acts[l + 1]
+      const hidden = l &lt; this.L - 1
+      for (let j = 0; j &lt; nOut; j++) {
+        let s = b[j]
+        const off = j * nIn
+        for (let i = 0; i &lt; nIn; i++) s += W[off + i] * a[i]
+        out[j] = hidden &amp;&amp; s &lt; 0 ? 0 : s
+      }
+      a = out
+    }
+    return a[0]
+  }</code></pre>
+  <p class="codesrc">src/lib/nn.js, lines 46-61</p>
+  <p>This is section 8.1 written as loops: for each unit \(j\), start from the bias, add \(\sum_i W_{ji} a_i\), and apply ReLU unless this is the last layer (<code>hidden</code> is false only for the output). The activations of every layer are stored in <code>this.acts</code>, because backpropagation needs them. The return value is the single output, in standardised units.</p>
+  <h4>Backpropagation</h4>
+<pre><code class="lang-js">  backward(error) {
+    this.deltas[this.L][0] = error
+    for (let l = this.L - 1; l &gt;= 0; l--) {
+      const nIn = this.sizes[l], nOut = this.sizes[l + 1]
+      const a = this.acts[l], W = this.W[l], gW = this.gW[l], gb = this.gb[l]
+      const d = this.deltas[l + 1], dPrev = this.deltas[l]
+      if (l &gt; 0) dPrev.fill(0)
+      for (let j = 0; j &lt; nOut; j++) {
+        const dj = d[j]
+        if (dj === 0) continue
+        gb[j] += dj
+        const off = j * nIn
+        for (let i = 0; i &lt; nIn; i++) {
+          gW[off + i] += dj * a[i]
+          if (l &gt; 0) dPrev[i] += dj * W[off + i]
+        }
+      }
+      if (l &gt; 0) for (let i = 0; i &lt; nIn; i++) if (a[i] &lt;= 0) dPrev[i] = 0 // ReLU passes no gradient when off
+    }
+  }</code></pre>
+  <p class="codesrc">src/lib/nn.js, lines 64-83</p>
+  <ul>
+    <li><strong>Line 65.</strong> The caller passes \(\partial\ell/\partial\hat y\) (the error, or its clip for Huber); it becomes the output delta.</li>
+    <li><strong>Lines 74 and 77.</strong> \(\partial\ell/\partial b_j = \delta_j\) and \(\partial\ell/\partial W_{ji} = \delta_j a_i\), accumulated with <code>+=</code> so that a batch's gradients sum.</li>
+    <li><strong>Line 78.</strong> \(\sum_j W_{ji}\delta_j\), the transpose product of the recursion, built in the same loop. It is skipped for the first layer (<code>l &gt; 0</code>), since no gradient with respect to the inputs is needed.</li>
+    <li><strong>Line 81.</strong> Multiplication by \(\varphi'(z) = \mathbf{1}[z \gt 0]\). It tests the activation \(a = \max(0, z)\) instead of \(z\); \(a \le 0\) exactly when \(z \le 0\), so this is the same mask, with the derivative at exactly zero taken as 0.</li>
+    <li><strong>Line 73.</strong> An optimisation: a unit whose delta is exactly zero (switched off) contributes nothing, so its loop is skipped. With ReLU many deltas are zero.</li>
+  </ul>
+  <h4>The Adam step</h4>
+<pre><code class="lang-js">  step(lr, batchSize, decay) {
+    this.t++
+    const b1 = 0.9, b2 = 0.999, eps = 1e-8
+    const c1 = 1 - b1 ** this.t, c2 = 1 - b2 ** this.t
+    const update = (w, g, m, v, shrink) =&gt; {
+      for (let k = 0; k &lt; w.length; k++) {
+        const grad = g[k] / batchSize + shrink * w[k]
+        m[k] = b1 * m[k] + (1 - b1) * grad
+        v[k] = b2 * v[k] + (1 - b2) * grad * grad
+        w[k] -= (lr * (m[k] / c1)) / (Math.sqrt(v[k] / c2) + eps)
+        g[k] = 0
+      }
+    }
+    for (let l = 0; l &lt; this.L; l++) {
+      update(this.W[l], this.gW[l], this.mW[l], this.vW[l], decay)
+      update(this.b[l], this.gb[l], this.mb[l], this.vb[l], 0)
+    }
+  }</code></pre>
+  <p class="codesrc">src/lib/nn.js, lines 86-103</p>
+  <p>Section 8.6 line for line: <code>c1</code>, <code>c2</code> are the bias corrections \(1 - \beta^t\); line 92 averages the summed gradient over the batch and adds the coupled L2 term; lines 93-95 are Adam's three equations; line 96 zeroes the accumulator for the next batch. Line 101 passes <code>shrink = 0</code> for biases.</p>
+  <h4>Inputs: raw amounts, ln(age), and optionally the textbook laws</h4>
+<pre><code class="lang-js">  const inputs = (row) =&gt; {
+    const base = [...row, Math.log(row[iAge])]
+    if (opts.features !== 'rich' &amp;&amp; opts.features !== 'physics') return base
+    ...
+    const w = row[iW], t = row[iAge], ceq = row[iC] + opts.kSlag * row[iS] + opts.kFly * row[iF]
+    const vBinder = row[iC] / 3.15 + row[iS] / 2.9 + row[iF] / 2.3 // litres of binder solids per cubic metre
+    const fast = Math.exp(0.25 * (1 - Math.sqrt(28 / t))), slow = Math.exp(0.5 * (1 - Math.sqrt(28 / t))) // fib/CEB-FIP hardening curves
+    const laws = {
+      abrams: w / ceq, bolomey: ceq / w, feret: (vBinder / (vBinder + w)) ** 2, paste: (vBinder + w) / 1000, ageCurve: fast,
+      bolomeyAge: (ceq / w) * fast, cementAge: (row[iC] / w) * fast, slagAge: (row[iS] / w) * slow, flyAge: (row[iF] / w) * slow,
+    }
+    return [...(opts.physicsOn === 'base' ? base : rich), ...(opts.physics || Object.keys(laws)).map((name) =&gt; laws[name])]
+  }</code></pre>
+  <p class="codesrc">src/lib/nn.js, lines 117-133 (lines 120-124, the "rich" ratios and a comment, omitted)</p>
+  <p>The default input is the tree model's nine features plus \(\ln(\text{age})\), because strength grows roughly with the logarithm of age (Chapter 2) and a ReLU network builds a logarithm only out of many linear pieces. The physics design adds four laws, all computed from the same amounts: water over "equivalent cement" \(c_{\mathrm{eq}} = C + 0.9\,S + 0.4\,F\) (Abrams), its inverse (Bolomey), Feret's squared ratio of binder volume to binder-plus-water volume (densities 3.15, 2.9 and 2.3 kg/L), and Bolomey's ratio times an exponential age curve of the CEB-FIP form \(\exp\big(s(1 - \sqrt{28/t})\big)\) with \(s = 0.25\). The efficiency factors 0.9 and 0.4 are the project's own assumption, not taken from a paper (<code>research/physics_inputs.json</code>; README). The laws give the network ready-made features that already have the right shape, but not their sign or weight: those must still come from the data.</p>
+  <h4>Scaling and the training loop</h4>
+<pre><code class="lang-js">    runEpochs(count) {
+      for (let c = 0; c &lt; count &amp;&amp; trainer.epoch &lt; opts.epochs; c++) {
+        for (let i = n - 1; i &gt; 0; i--) { // shuffle the rows
+          const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]
+        }
+        const lr = opts.lr * (1 - 0.9 * (trainer.epoch / opts.epochs)) // slow down as it settles
+        let loss = 0
+        for (let start = 0; start &lt; n; start += opts.batch) {
+          const end = Math.min(n, start + opts.batch)
+          for (let k = start; k &lt; end; k++) {
+            const idx = order[k]
+            const error = net.forward(X[idx]) - y[idx]
+            loss += error * error
+            // Huber loss: beyond one standard deviation a miss counts linearly,
+            // so a few odd lab results cannot drag the whole fit.
+            net.backward(opts.loss === 'huber' ? Math.max(-1, Math.min(1, error)) : error)
+          }
+          net.step(lr, end - start, opts.decay)
+        }
+        trainer.epoch++
+        trainer.history.push({ epoch: trainer.epoch, loss: (loss / n) * ySd * ySd, ...testError() })
+      }</code></pre>
+  <p class="codesrc">src/lib/nn.js, lines 172-193</p>
+  <ul>
+    <li><strong>Lines 174-176.</strong> A Fisher-Yates shuffle: for \(i\) from the last index down, swap \(i\) with a uniform random \(j \le i\). Every permutation is equally likely. Each epoch visits the rows in a new order, so the batches differ from epoch to epoch.</li>
+    <li><strong>Line 177.</strong> The linear learning-rate decay of section 8.6, from 0.004 to about 0.0004.</li>
+    <li><strong>Lines 181-188.</strong> Rows are processed one at a time (forward, then backward, accumulating gradients); the step on line 189 averages them. This is mathematically the same as the batched matrix form of section 8.4, just without the matrix library.</li>
+    <li><strong>Line 192.</strong> The recorded training loss is the mean squared error converted back to MPa² (\(\times s_y^2\)), regardless of which loss is being minimised. <code>testError()</code> computes MAE and \(R^2\) on the held-out rows; it uses no random numbers, so measuring the test error does not change the training run.</li>
+  </ul>
+  <p>Lines 138-146 compute the standardisation (section 8.8) from the training rows, and <code>predict(row)</code> (lines 198-200) chains the three steps a new mix needs: build the inputs, standardise them with the training means and deviations, run the network and undo the target scaling.</p>
+  <h4>The ensemble</h4>
+<pre><code class="lang-js">export function createEnsemble(nnData, options = {}) {
+  const { members = 5, seed = 11, ...rest } = options
+  const nets = Array.from({ length: members }, (_, i) =&gt; createTrainer(nnData, { ...rest, seed: seed + 101 * i }))
+  const yt = nnData.test.y, mean = yt.reduce((s, v) =&gt; s + v, 0) / yt.length
+  const predict = (row) =&gt; nets.reduce((s, t) =&gt; s + t.predict(row), 0) / nets.length</code></pre>
+  <p class="codesrc">src/lib/nn.js, lines 208-212</p>
+  <p>Five independent trainers with seeds 11, 112, 213, 314 and 415, averaged. The step of 101 between seeds is a project convention that every family agent and the GPU trainer follow (Chapter 9), so "seed 213" means the same member everywhere. The page itself trains only a single network, because the ensemble takes about 15 seconds in a browser (README).</p>
+
+  <h3 id="ch-08-12">8.12 The page that trains it: <code>NeuralNet.jsx</code>, and the family pages' <code>nnFamily.js</code></h3>
+  <h4>Training on a timer and drawing the curve</h4>
+  <p><code>src/components/NeuralNet.jsx</code> runs the trainer in steps on a timer, not on the screen's frame rate: one epoch per step with a 30 ms pause for the first 24 epochs, so the fast early learning is visible, then four epochs per step with no pause (lines 13-14), "about three seconds on any device". After each step it redraws the learning curve: MAE on the 219 held-out results against the epoch, on a logarithmic epoch axis (line 25, \(x \propto \ln(1 + e)\)), because most of the learning happens in the first few passes. A dashed line marks the trees' 3.29 MPa. The README's account of a run: 15.9 MPa at random weights, 3.9 MPa (\(R^2 = 0.86\)) after 300 passes.</p>
+  <h4>A 90% interval from three extra training runs</h4>
+<pre><code class="lang-js">  const measure = (main, design) =&gt; {
+    const groups = [...new Set(nnData.train.g)].sort((a, b) =&gt; a - b)
+    const foldOf = new Map(groups.map((id, i) =&gt; [id, i % FOLDS]))
+    ...
+      errors.sort((a, b) =&gt; a - b)
+      const halfWidth = errors[Math.min(errors.length - 1, Math.ceil(LEVEL * (errors.length + 1)) - 1)]
+      const inside = nnData.test.X.filter((row, i) =&gt; Math.abs(main.predict(row) - nnData.test.y[i]) &lt;= halfWidth).length</code></pre>
+  <p class="codesrc">src/components/NeuralNet.jsx, lines 111-113 and 135-137</p>
+  <p>The training mixes are dealt into three folds by mix id (every third id), the same design is trained three times leaving one fold out, and the 786 out-of-fold absolute errors are sorted. The half-width is the \(\lceil 0.9(n + 1)\rceil\)-th smallest error, the split-conformal quantile that Chapter 11 derives. The page then reports how often the main network's held-out errors fell inside it: ±11.1 MPa, held 93 times in 100 (README). The interval has the same width for every mix, which the README calls crude: misses are larger for young concrete.</p>
+  <h4>The family pages</h4>
+  <p><code>src/lib/nnFamily.js</code> is the same engine for the other table families. The <code>seeded</code> function and the <code>Mlp</code> class are copied unchanged (lines 6-98); <code>createFamilyTrainer</code> drops the concrete-specific inputs (no ln(age), no laws) and adds four options, documented at its top:</p>
+<pre><code class="lang-js">// Options (the same names the family agents used):
+// hidden, epochs, batch, lr, decay, seed, loss ('squared' | 'huber'),
+// inputClip (0 = off): cap each standardised input at +-inputClip,
+// clampOutput: keep predictions inside the range of training targets,
+// logTarget: fit ln(y) and report exp of the output,
+// trackTest: compute test MAE and R2 after every epoch (draws no random numbers).
+// Inputs and target are standardised with the training rows only (divide by n, sd 0 -&gt; 1).</code></pre>
+  <p class="codesrc">src/lib/nnFamily.js, lines 101-107</p>
+  <p>Each family's settings live in its <code>public/model/&lt;family&gt;/family.json</code>; for instance the alloy hardness network (<code>public/model/materials/family.json</code>) is 32-16 with decay 0.01, <code>inputClip</code> 3 and <code>clampOutput</code> on, and the insulator dielectric-constant network is 64-32, 150 epochs, learning rate 0.002, decay 0.03, Huber. <code>trackTest</code> exists because computing a test error must not consume random numbers, or turning the curve on would change the trained network. DEC-011 records that the browser trainer reproduces each family's original trainer exactly (maximum difference 0), which is what lets a page train a network live and show the same numbers as the family's committed results.</p>
+
+  <h3 id="ch-08-13">8.13 The sweep test: the network learned both trends, and still predicts negative strength at one day</h3>
+  <p>An accurate model can be right for the wrong reasons. The page's <em>sweep test</em> asks whether the trained network reproduces two facts every concrete engineer knows: more water for the same binder lowers strength, and more curing time raises it. <code>src/lib/sweep.js</code> builds the two sweeps:</p>
+<pre><code class="lang-js">export const AGES = [1, 3, 7, 14, 28, 56, 90, 180, 365]
+
+// The same mix with only its water changed, across the water/binder ratios
+// that labs actually tested. Returns null if this mix leaves no room to vary.
+export function waterSteps(mix, space, count = 21) {
+  const binder = mix[0] + mix[1] + mix[2]
+  const lo = Math.max(space.ranges.water[0], space.limits.water_binder_ratio[0] * binder)
+  const hi = Math.min(space.ranges.water[1], space.limits.water_binder_ratio[1] * binder)
+  if (!(hi - lo &gt;= 20)) return null</code></pre>
+  <p class="codesrc">src/lib/sweep.js, lines 4-12</p>
+  <p>The water sweep has 21 steps between the lowest and highest water that keep both the water amount and the water/binder ratio inside what labs tested (<code>public/model/space.json</code>: water 121.75 to 246.95 kg/m³, ratio 0.267 to 0.780); a mix with less than 20 kg of room is skipped. The age sweep visits nine ages from 1 to 365 days. On about 26 tested mixes spread through the dataset, the page (and <code>npm run sweep</code>, which runs the same test outside the browser) counts a mix as right when the prediction at the end of the sweep is on the correct side of the prediction at the start, and records whether the network predicted a negative strength anywhere (<code>NeuralNet.jsx</code>, lines 210-222).</p>
+  <div class="tw"><table><thead><tr><th>Sweep result on 26 mixes</th><th>Network, plain</th><th>Network, with the laws</th><th>Trees</th></tr></thead><tbody>
+  <tr><td>More water lowered strength</td><td class="n">23</td><td class="n">20</td><td class="n">26</td></tr>
+  <tr><td>More age raised strength</td><td class="n">26</td><td class="n">26</td><td class="n">26</td></tr>
+  <tr><td>Mixes with a predicted strength below zero</td><td class="n">6</td><td class="n">3</td><td class="n">0</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">README.md ("How sure is it"); research/physics_inputs.json (browser check, seed 11). The scripts were not re-run for this book.</p>
+  <p>Read it carefully. The sweep test counts only the overall direction from the first to the last step, so the trees' 26 of 26 does not mean they are monotone: the physics probes found the site trees going the wrong way between neighbouring steps in 4% of age sweeps and 12.3% of water steps (Chapter 7, section 7.10). And the laws, which made the network more accurate on 11 of 16 splits, made it get the water direction right on fewer mixes in this one run (20 against 23) while halving the negative predictions. One seed on 26 mixes is a thin basis for either claim.</p>
+  <h4>Why a network can predict negative strength</h4>
+  <p>Nothing in the architecture prevents it. The output is \(\hat y = s_y\,(w^{(3)\top} h^{(2)} + b^{(3)}) + \bar y\), an unbounded linear function of the last hidden layer. At one day, real strengths are small, so the fitted surface must come down steeply as age falls; a piecewise-linear function that is steep in \(\ln(\text{age})\) and also decreasing in water will, for a wet enough mix, continue straight through zero. The loss only penalises the network where there are training targets near the query; it says nothing about physical limits between or beyond them. The README is plain about it: "On 6 mixes the network predicted a strength below zero at one day old, which is impossible; nothing in the network prevents it."</p>
+  <h4>Remedies, none of them in the page's network</h4>
+  <ul>
+    <li><strong>A positive output.</strong> Predict \(\ln y\) and exponentiate (<code>logTarget</code> in <code>nnFamily.js</code>), or pass the output through a softplus \(\log(1 + e^{u})\). Either makes negative strength impossible by construction, and the log version also turns errors into relative errors (section 8.3).</li>
+    <li><strong>Clamp to the training range</strong> (<code>clampOutput</code>): hides the symptom without fixing the shape.</li>
+    <li><strong>Monotone structure.</strong> Constrain the weights so that the output is non-decreasing in age and non-increasing in water (for example non-negative weights on suitably signed inputs, or a penalty on wrong-signed finite differences). Untried here.</li>
+    <li><strong>Better inputs.</strong> The laws halved the negative predictions in the recorded run (6 to 3) and on the page's split over six seeds (4.5 to 2.3 on average; <code>research/physics_inputs.json</code>), without removing them.</li>
+  </ul>
+  <p>The README draws the conclusion at the strength the evidence supports: the network "has picked up both trends from the lab results alone. It does not understand them." Its overall accuracy is a tie with the trees (4.17 against 4.25 MPa over eight splits, 95% interval for the difference \(-0.48\) to \(+0.31\); <code>research/nn_vs_trees.json</code>), so the designer keeps the trees and the page shows the network as a second opinion and a teaching tool. Chapter 9 follows the same networks onto a GPU, where hundreds of settings are tried at once and the comparison with trees is made across nine families.</p>
+
+  <div class="exercises"><h3 id="ch-08-ex">Exercises</h3><ol>
+    <li>Count the weights of the page's network with the textbook laws on (14 inputs, 64-32-1), and of the alloy network (32-16-1) for an input of dimension \(d\). For which \(d\) does the alloy network have as many weights as the page's plain network?
+      <details><summary>Answer</summary>14-64-32-1: \(14\cdot64 + 64 + 64\cdot32 + 32 + 33 = 960 + 2080 + 33 = 3073\). For \(d\)-32-16-1: \(32d + 32 + 512 + 16 + 17 = 32d + 577\). Setting \(32d + 577 = 2817\) gives \(d = 70\).</details></li>
+    <li>Derive \(\delta^{(1)}\) for a network with tanh hidden units in place of ReLU, and evaluate it for the 2-3-1 example (same weights and input, tanh on the hidden layer).
+      <details><summary>Answer</summary>\(\delta^{(1)} = (w^{(2)}\delta^{(2)}) \odot (1 - \tanh^2 z^{(1)})\). With \(z^{(1)} = (1.2, -0.8, 0.3)\): \(h = (0.8337, -0.6640, 0.2913)\), \(\hat y = 0.5836 + 0.3320 + 0.3204 + 0.05 = 1.2860\), \(e = -0.7140\). Then \(w^{(2)} e = (-0.4998, 0.3570, -0.7854)\) and \(1 - h^2 = (0.3050, 0.5591, 0.9151)\), so \(\delta^{(1)} \approx (-0.152, 0.200, -0.719)\). Unlike ReLU, the second unit now passes gradient.</details></li>
+    <li>Show that at Adam's first step every parameter with a non-zero gradient moves by \(\eta |g|/(|g| + \epsilon)\). What happens to a parameter whose gradient is \(10^{-9}\)?
+      <details><summary>Answer</summary>\(m_1 = (1 - \beta_1)g\), \(v_1 = (1 - \beta_2)g^2\), so \(\hat m_1 = g\), \(\hat v_1 = g^2\) and the step is \(\eta g/(|g| + \epsilon)\). For \(|g| = 10^{-9}\) and \(\epsilon = 10^{-8}\), the step is \(\eta \cdot 10^{-9}/(1.1 \times 10^{-8}) \approx 0.09\eta\): \(\epsilon\) stops pure noise from taking full-size steps.</details></li>
+    <li>In plain gradient descent with learning rate \(\eta\), show that an L2 penalty \(\frac{\lambda}{2}\|w\|^2\) is identical to multiplying the weights by \((1 - \eta\lambda)\) each step. Then explain in one sentence why the equivalence fails in Adam.
+      <details><summary>Answer</summary>\(w \leftarrow w - \eta(g + \lambda w) = (1 - \eta\lambda)w - \eta g\). In Adam the \(\lambda w\) term is divided by \(\sqrt{\hat v}\), so the effective shrink factor differs per weight (less shrink where gradients are large), whereas decoupled weight decay shrinks every weight by the same factor.</details></li>
+    <li>Derive the He scale for a layer whose inputs are standardised data (not ReLU outputs). Is <code>nn.js</code>'s first layer then correctly scaled?
+      <details><summary>Answer</summary>For standardised inputs \(\mathbb{E}[x_i^2] = 1\), so \(\mathrm{Var}(z) = n_{\mathrm{in}} s^2\). He's \(s^2 = 2/n_{\mathrm{in}}\) gives \(\mathrm{Var}(z) = 2\) instead of 1. The first layer's pre-activations therefore start with variance about 2, and after ReLU \(\mathbb{E}[a^2] = 1\); later layers then preserve that. It is a mild, harmless factor of 2 at the first layer, consistent with the simulation's mean square of about 1.9.</details></li>
+    <li>Five networks each have MAE-equivalent variance \(\sigma^2\) at an input and pairwise correlation 0.6. How many members does an average need to get its variance within 5% of the floor \(\rho\sigma^2\)?
+      <details><summary>Answer</summary>Need \((1 - \rho)/M \le 0.05\rho\), i.e. \(0.4/M \le 0.03\), \(M \ge 13.3\): 14 members. With \(\rho = 0.6\) five members already give \(0.68\sigma^2\) against a floor of \(0.60\sigma^2\).</details></li>
+    <li>A blend of a network (MAE 6.25) and trees (MAE 12.06) scored 8.14 on the concrete forecast task. What does the triangle-inequality bound allow, and what does the gap between the bound and the result measure?
+      <details><summary>Answer</summary>The bound is \(\mathrm{MAE}_{\mathrm{blend}} \le (6.25 + 12.06)/2 = 9.155\), and the blend is about 1.0 MPa below it. Row by row, \(\tfrac12(|e_n| + |e_t|) - \tfrac12|e_n + e_t|\) is zero where the two errors have the same sign and equals \(\min(|e_n|, |e_t|)\) where they have opposite signs. So the 1.0 MPa gap is the average over all rows of the smaller error on rows where one model was too high and the other too low. Against errors of 6 to 12 MPa that is modest: either such rows are a minority, or on them one of the two models was nearly right. Which of the two cannot be told from the three MAEs alone; it needs the row-level predictions.</details></li>
+    <li>Suggest a change to <code>nn.js</code> of one or two lines that makes negative predictions impossible, and name one thing it would change besides the sign.
+      <details><summary>Answer</summary>Train on \(\ln y\) (standardise \(\ln y\), and return \(\exp(\text{output}\cdot s + m)\) in <code>predictScaled</code>), as <code>nnFamily.js</code>'s <code>logTarget</code> does. Besides positivity, it changes what is minimised (roughly squared relative error, so young, weak concrete gets more weight) and the back-transformed prediction estimates a median rather than a mean; the reported MPa MAE could rise or fall and would have to be re-measured on the same splits.</details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-08-src">Sources for this chapter</h3><ul>
+    <li>Repository: <code>src/lib/nn.js</code>, <code>src/lib/nnFamily.js</code>, <code>src/components/NeuralNet.jsx</code>, <code>src/lib/sweep.js</code>, <code>scripts/sweep.mjs</code> (read, not run), <code>train/export_nn_data.py</code> (read as code), <code>gpu/bank.py</code>, <code>gpu/train_tabular.py</code> (<code>Prep</code>, <code>FAMILY_DEFAULTS</code>), <code>gpu/pipeline/analyze.py</code> (<code>fairness</code>), <code>public/model/space.json</code>, <code>public/pipeline/index.json</code> (generated 2026-12-11), <code>research/nn_vs_trees.json</code>, <code>research/physics_inputs.json</code>, <code>README.md</code> (sections "The neural network you can train on the page", "How sure is it", "Is the network as accurate as the trees?", "Giving it the textbook laws"), <code>docs/DECISIONS.md</code> (DEC-011, DEC-013, DEC-044, DEC-046, LES-010, LES-024, LES-025).</li>
+    <li>The 2-3-1 example, its finite-difference check and the initialisation simulation were computed with scripts in this book's working folder.</li>
+    <li>Rumelhart, D. E., Hinton, G. E. and Williams, R. J. (1986). Learning representations by back-propagating errors. <em>Nature</em> 323, 533-536. <a href="https://doi.org/10.1038/323533a0">doi:10.1038/323533a0</a></li>
+    <li>Cybenko, G. (1989). Approximation by superpositions of a sigmoidal function. <em>Mathematics of Control, Signals and Systems</em> 2, 303-314. <a href="https://doi.org/10.1007/BF02551274">doi:10.1007/BF02551274</a></li>
+    <li>Hornik, K. (1991). Approximation capabilities of multilayer feedforward networks. <em>Neural Networks</em> 4(2), 251-257. <a href="https://doi.org/10.1016/0893-6080(91)90009-T">doi:10.1016/0893-6080(91)90009-T</a></li>
+    <li>Huber, P. J. (1964). Robust estimation of a location parameter. <em>Annals of Mathematical Statistics</em> 35(1), 73-101. <a href="https://doi.org/10.1214/aoms/1177703732">doi:10.1214/aoms/1177703732</a></li>
+    <li>Glorot, X. and Bengio, Y. (2010). Understanding the difficulty of training deep feedforward neural networks. <em>Proceedings of AISTATS</em>, PMLR 9, 249-256. <a href="https://proceedings.mlr.press/v9/glorot10a.html">proceedings.mlr.press/v9/glorot10a.html</a></li>
+    <li>He, K., Zhang, X., Ren, S. and Sun, J. (2015). Delving deep into rectifiers: surpassing human-level performance on ImageNet classification. <em>Proceedings of ICCV</em>, 1026-1034. <a href="https://arxiv.org/abs/1502.01852">arXiv:1502.01852</a></li>
+    <li>Kingma, D. P. and Ba, J. (2015). Adam: a method for stochastic optimization. <em>ICLR</em>. <a href="https://arxiv.org/abs/1412.6980">arXiv:1412.6980</a></li>
+    <li>Loshchilov, I. and Hutter, F. (2019). Decoupled weight decay regularization. <em>ICLR</em>. <a href="https://arxiv.org/abs/1711.05101">arXiv:1711.05101</a></li>
+    <li>Hendrycks, D. and Gimpel, K. (2016). Gaussian error linear units (GELUs). <a href="https://arxiv.org/abs/1606.08415">arXiv:1606.08415</a></li>
+    <li>Box, G. E. P. and Muller, M. E. (1958). A note on the generation of random normal deviates. <em>Annals of Mathematical Statistics</em> 29(2), 610-611. <a href="https://doi.org/10.1214/aoms/1177706645">doi:10.1214/aoms/1177706645</a></li>
+    <li>Goodfellow, I., Bengio, Y. and Courville, A. (2016). <em>Deep Learning</em>, chapters 6-8 (backpropagation, regularisation including early stopping, optimisation). MIT Press. <a href="https://www.deeplearningbook.org/">deeplearningbook.org</a></li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Neuron (unit)</dt><dd>A weighted sum of inputs plus a bias, passed through an activation function.</dd>
+    <dt>Multilayer perceptron</dt><dd>A network of fully connected layers in sequence, each applying a matrix, a bias and an activation.</dd>
+    <dt>ReLU</dt><dd>The activation \(\max(0, z)\), whose derivative is 1 for positive inputs and 0 for negative ones.</dd>
+    <dt>Dead unit</dt><dd>A ReLU unit whose pre-activation is negative for every input it sees, so it passes no gradient and stops learning.</dd>
+    <dt>Huber loss</dt><dd>A loss that is quadratic for errors up to a threshold and linear beyond it; its derivative is the error clipped to the threshold.</dd>
+    <dt>Backpropagation</dt><dd>Computing all weight gradients by passing error signals backwards through the layers with the chain rule.</dd>
+    <dt>Error signal (delta)</dt><dd>The derivative of the loss with respect to a unit's pre-activation.</dd>
+    <dt>Mini-batch</dt><dd>A small random subset of training rows whose averaged gradient drives one optimiser step.</dd>
+    <dt>Momentum</dt><dd>An optimiser that steps along a decaying sum of past gradients instead of the current one.</dd>
+    <dt>Adam</dt><dd>An optimiser that divides a running mean of the gradient by the root of a running mean of its square, with bias correction.</dd>
+    <dt>Bias correction</dt><dd>Dividing Adam's moment averages by \(1 - \beta^t\) to undo their underestimate caused by starting at zero.</dd>
+    <dt>Weight decay</dt><dd>Shrinking weights by a constant factor each step; equal to an L2 penalty for plain gradient descent but not inside Adam.</dd>
+    <dt>He initialisation</dt><dd>Drawing starting weights with variance \(2/n_{\mathrm{in}}\) so that signal variance is preserved through ReLU layers.</dd>
+    <dt>Standardisation</dt><dd>Subtracting the training mean and dividing by the training standard deviation, column by column.</dd>
+    <dt>Signed log1p</dt><dd>The transform \(\mathrm{sign}(x)\log(1 + |x|)\), equal to \(\log(1+x)\) for non-negative values and finite everywhere.</dd>
+    <dt>Early stopping</dt><dd>Ending training when the error on a validation set stops improving.</dd>
+    <dt>Seed ensemble</dt><dd>An average of networks that differ only in the random seed of their initial weights and data order.</dd>
+    <dt>Blend</dt><dd>A fixed half-and-half average of a network's and a tree model's predictions.</dd>
+    <dt>Sweep test</dt><dd>Changing one input of a mix in steps (water or age) and checking that the prediction moves in the physically expected direction.</dd>
+    <dt>Box-Muller transform</dt><dd>A formula that turns two independent uniform random numbers into a standard normal one.</dd>
+  </dl>
+</section>

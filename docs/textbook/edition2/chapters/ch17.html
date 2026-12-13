@@ -1,0 +1,633 @@
+<section class="chapter" id="ch-17" data-part="Part VI Practice">
+  <header class="chhead">
+    <p class="chnum">Chapter 17</p>
+    <h2>The lab pilot</h2>
+    <p class="chlede">Every number in the earlier chapters was measured on data that existed before the model did. This chapter explains why only a prospective test, with predictions sealed before a lab measures anything, can give the project evidence from outside itself, and it takes apart the code in <code>pilot/</code> that seals, scores and judges such a test: the SHA-256 commitment and its salt, the binomial coverage test, the bootstrap comparison against a simple rule, and the two gates.</p>
+  </header>
+
+  <h3 id="ch-17-1">17.1 Only a prediction made before the measurement can be outside evidence</h3>
+  <p>A predictive tool makes one promise: given a recipe or a composition it has not seen, it says roughly what a laboratory will measure. Everything else in this book (grouped splits, cross-fitting, conformal intervals, paired bootstraps) is an attempt to estimate how well that promise is kept, using data that were already sitting in files. Those estimates are useful, and the project has worked hard to make them honest. But they share three weaknesses that no amount of care inside the repository can remove.</p>
+
+  <h4>Weakness 1: every historical test set gets used up</h4>
+  <p>A test set is only a clean test the first time it is scored. The moment a person looks at the score and makes a decision (keeps a model, changes a feature, writes a sentence in the README), the test rows have informed the project, and the next score on them is optimistic in an unknown amount. The repository is unusually explicit about this. The sealed concrete vault of 271 results at 56 to 365 days was opened exactly once, on 2026-11-21 (DEC-006); the pre-registered champion lost to a ridge regression on ln(age), 11.50 against 9.07 MPa RMSE (DEC-008, LES-006); and LES-006 ends with the sentence "The vault is now spent: no untouched concrete rows remain for a later model." The crystal tasks re-score the same held-out test crystals every night, so the nightly export labels them exploratory ("the held-out-systems test crystals were scored in earlier cycles", <code>public/pipeline/index.json</code>), and for the TBmBJ band gap only the first night was a clean test (DEC-022, DEC-024). The nightly report itself closes with the line: "Every number is from historical data or DFT calculations. None of it is a new measurement, so none of it is evidence of a discovery; a sealed set of new measurements is still the missing evidence." (<code>docs/results/20261211T061729Z_nightly_REPORT.md</code>).</p>
+
+  <h4>Weakness 2: the analyst chooses, and choices leak</h4>
+  <p>Between the raw data and a reported number lie dozens of decisions: which rows to drop, how to group, which baseline, which metric, which seed. Gelman and Loken called this the "garden of forking paths": even an analyst who runs only one analysis would have run a different one had the data come out differently, so the reported result is selected. Chapter 6 described the project's defences (pre-registration, the wording rule, cross-fitting). They narrow the garden but cannot close it, because the people who build the model also chose the evaluation after seeing the data's general shape. LES-005 records the clearest case: an audit found the first pre-registration's comparison set missing the strongest baselines, and the second registration "still admits that its comparison set was chosen with the selection-set scores already known".</p>
+
+  <h4>Weakness 3: the tool's own use biases its errors</h4>
+  <p>The concrete designer generates about 12,000 candidate mixes and keeps those whose cautious estimate clears the target, then ranks by CO<sub>2</sub> (README, "What it does"). Selection on predictions creates a winner's curse. Suppose a candidate's prediction is \(\hat y = y + \varepsilon\), where \(y\) is the true strength and \(\varepsilon\) a model error with mean zero over all candidates. If the designer keeps candidates whose \(\hat y\) is high, it preferentially keeps those whose \(\varepsilon\) happens to be positive, so on the kept set the average error is positive: the model is optimistic exactly where it is used. In the extreme where \(N\) candidates have the same true strength and independent Gaussian errors of standard deviation \(\sigma\), the selected maximum has an expected error that grows like \(\sigma\sqrt{2\ln N}\) for large \(N\) (a standard result for the maximum of Gaussians). The README lists this as its first known failure mode: "Ranking by lowest CO2 pulls toward mixes where the model is too optimistic", with the example of a mix predicted at 43 MPa whose nearest tested mix measured 29 MPa. Roadmap step 4 (<code>docs/PRODUCT_AND_COMPANY_ROADMAP.md</code>) adds that nobody has measured how often the 87.7% cautious estimate holds on the low-CO<sub>2</sub> mixes the app actually selects. No historical split answers that question, because historical mixes were not chosen by the tool.</p>
+
+  <h4>What a prospective test adds</h4>
+  <p>A <em>prospective test</em> fixes the predictions before the outcome exists, then compares them with outcomes measured by someone else. It answers all three weaknesses at once. The samples are new, so nothing has been used up. The predictions are frozen and published (as a hash) before measurement, so no forking path after the fact can improve them. And the samples come from the use the tool is meant for: a real lab, its own materials, its own curing room and testing machine, which also exposes <em>domain shift</em>, the change in error when a model trained on one data source meets another (Chapter 20). This is the logic of blind-prediction challenges in engineering and of pre-registered studies in the experimental sciences (Nosek et al. 2018): the strength of a test comes from the fact that the prediction could have failed and nobody could adjust it afterwards.</p>
+  <p>The roadmap states the stakes in one line: "No evidence yet that the tool helps a lab choose better experiments. [Certain]" The pilot protocol in <code>pilot/</code> is the project's instrument for producing that evidence, and its first phase asks a narrower question that has to be answered before the bigger one can be: on samples a lab is already making, are the model's predictions and its 90% intervals as good as the project claims, and is the model at least as good as the simple rule the lab would use anyway?</p>
+
+  <aside class="key"><p>Internal tests estimate how well the model fits the kind of data it was built from. Only a prospective test, sealed before measurement and measured by others, estimates how well it predicts the thing a user will actually do with it. The two numbers can differ, and when they do, the prospective one is the one that counts.</p></aside>
+
+  <h3 id="ch-17-2">17.2 The protocol fixes every step before any batch exists</h3>
+  <p>The pilot's rules live in two places: the protocol document "Lab Pilot: Proposal and Protocol", which <code>pilot/README.md</code> and <code>pilot/pilot_lib.mjs</code> name but which is not in the repository, and the code and README in <code>pilot/</code>, which are. This chapter works only from the files in the repository. The README's opening sentence states the design: "Each batch of predictions is sealed and its SHA-256 hash pushed to this public repository before the lab measures anything. After measuring, the batch is scored by the rules below, which were fixed before any batch exists." DEC-042 records that when the latest rule change was made, "No batch existed (pilot/commitments/ was absent), so nothing is rescored"; as of the latest commit in this checkout the folder <code>pilot/commitments/</code> still does not exist, so no batch has been committed yet.</p>
+
+  <pre class="mermaid">flowchart TB
+  A[Freeze model at a git commit] --&gt; B[Write predictions privately]
+  B --&gt; C[Seal with a random salt]
+  C --&gt; D[Push the commitment only]
+  D --&gt; E[Lab measures]
+  E --&gt; F[Drops and deviations logged]
+  F --&gt; G[Reveal the sealed file]
+  G --&gt; H[Lab checks the hash]
+  H --&gt; I[Score with the committed code]</pre>
+
+  <h4>Step 1: freeze the model</h4>
+  <p>"Note the git commit of the model that makes the predictions. Nothing is retrained during a batch." The commit hash goes into the public commitment as <code>model_commit</code>, and <code>commit_predictions.mjs</code> refuses anything that is not 7 to 40 hexadecimal characters. Freezing matters because the nightly pipeline retrains whatever changed (Chapter 13); without a frozen commit, "the model" would be a moving target and nobody could later reproduce which network or tree made a prediction. The model release contract (<code>docs/MODEL_RELEASE_CONTRACT.md</code>) notes that today the concrete designer's only identifier is a training date plus, since 2026-11-28, the SHA-256 of both model files in the experiment plan; a git commit is the strongest identifier the pilot has until reviewed releases exist.</p>
+
+  <h4>Step 2: write the predictions</h4>
+  <p>One CSV row per sample, copied from <code>pilot/predictions_template.csv</code> into <code>pilot/private/&lt;batch&gt;/predictions.csv</code>. The columns are fixed in code:</p>
+  <pre><code class="lang-js">export const COVERAGE_NOMINAL = 0.9 // the intervals are 90% intervals
+export const COVERAGE_FALSE_FAIL = 0.02 // fail when a calibrated model would show so few hits less than 2% of the time
+export const COVERAGE_MIN_SAMPLES = 8 // fewer measured samples with a validated interval: coverage is not assessable (DEC-042)
+export const COVERAGE_POWER_AT = 0.6 // the output says how often the test catches intervals that truly hold 60%
+export const BOOT_RESAMPLES = 2000
+export const BOOT_SEED = 42
+export const PRED_COLUMNS = ['sample_code', 'arm', 'prediction', 'low90', 'high90', 'rule_prediction', 'outside_training', 'interval_validated', 'note']
+export const MEAS_COLUMNS = ['sample_code', 'measured', 'measured_on', 'method', 'dropped', 'drop_reason']
+export const ARMS = { 1: ['planned'], 2: ['ours', 'lab'] }</code></pre>
+<p class="codesrc">pilot/pilot_lib.mjs, lines 6-14</p>
+  <p>Line by line: the intervals are 90% intervals (<code>COVERAGE_NOMINAL</code>); a batch fails the coverage test when a calibrated model would show so few hits less than 2% of the time (<code>COVERAGE_FALSE_FAIL</code>); fewer than 8 validated samples make coverage "not assessable" (DEC-042); the output reports power at a true coverage of 60%; the bootstrap uses 2,000 resamples with seed 42. <code>PRED_COLUMNS</code> lists what each prediction row must hold:</p>
+  <ul>
+    <li><code>sample_code</code>: the lab's own code, and nothing else. The template's comment says "the lab's code only, no composition". The model needs the composition to predict, but the file that leaves the lab's computer does not.</li>
+    <li><code>arm</code>: <code>planned</code> in phase 1 (samples the lab planned on its own); <code>ours</code> or <code>lab</code> in phase 2 (the tool's shortlist against the lab's).</li>
+    <li><code>prediction</code>, <code>low90</code>, <code>high90</code>: the point prediction and its 90% interval. <code>validatePredictions</code> refuses a row unless <code>low90 &lt;= prediction &lt;= high90</code>.</li>
+    <li><code>rule_prediction</code>: the simple rule's value for the same sample (the template's example is "the Fox equation" for a copolymer glass transition). Section 17.5 explains why this column exists.</li>
+    <li><code>outside_training</code>: <code>yes</code> if the sample is outside the model's training data, "declared now", before anything is measured.</li>
+    <li><code>interval_validated</code>: <code>yes</code> or <code>no</code>, never blank (DEC-042). Section 17.6 explains when a <code>no</code> is allowed.</li>
+    <li><code>note</code>: free text.</li>
+  </ul>
+  <p>The template's example rows begin with <code>EXAMPLE-</code>, and <code>validatePredictions</code> throws on any such code: "template example rows must be removed before committing". A forgotten example row would otherwise enter the batch's count and its hash.</p>
+
+  <h4>Step 3: seal and commit</h4>
+  <p><code>node pilot/commit_predictions.mjs --batch ... --phase 1 --predictions ... --property ... --unit ... --model-commit ...</code> writes two files: <code>predictions.sealed.csv</code> beside the input (private) and <code>pilot/commitments/&lt;batch&gt;.json</code> (public). Only the second is committed and pushed, "before the lab measures", and the lab is sent its link. The README adds an operational detail that shows how the pieces of the project interact: "Do not push while the laptop's nightly is running (01:17 to about 02:00 EST); check the remote with <code>git ls-remote origin main</code>", because the nightly commits its own results and rebases onto the remote (DEC-027). Section 17.3 is about what sealing does.</p>
+
+  <h4>Step 4: the lab measures</h4>
+  <p>The lab "measures as usual" and fills <code>measurements_template.csv</code>: sample code, measured value, date, method, <code>dropped</code>, <code>drop_reason</code>. Two rules protect the batch from being edited by its results. "A sample may be dropped only for a reason the lab states without having seen the predictions, written in <code>drop_reason</code>", and the code refuses a dropped row with no reason. "Any other deviation goes, dated, in <code>pilot/private/&lt;batch&gt;/deviations.md</code> before scoring." The template's example of a legitimate drop is "pan leaked during the run" for a DSC measurement.</p>
+
+  <h4>Step 5: reveal and score</h4>
+  <p>The sealed file is sent to the lab, which recomputes its SHA-256 (<code>Get-FileHash -Algorithm SHA256</code> in PowerShell, <code>shasum -a 256</code> on macOS or Linux) and compares it with the public commitment. Then <code>score_pilot.mjs</code> runs. It refuses in two cases, both checked before a single number is computed:</p>
+  <pre><code class="lang-js">export function scoreBatch(a) {
+  const rec = JSON.parse(readFileSync(a.commitment, 'utf8'))
+  const sealedBytes = readFileSync(a.sealed)
+  const got = sha256(sealedBytes)
+  if (got !== rec.predictions_sha256) {
+    throw new Error(`the sealed predictions do not match the commitment (SHA-256 ${got}, committed ${rec.predictions_sha256}). `
+      + 'Was the file opened and re-saved? Use the copy written by commit_predictions.mjs.')
+  }
+  const now = scoringCodeHashes()
+  const changed = Object.keys(rec.scoring_code_sha256).filter((f) =&gt; rec.scoring_code_sha256[f] !== now[f])
+  if (changed.length &amp;&amp; !a['allow-changed-script']) {
+    throw new Error(`the scoring code changed since the commitment (${changed.join(', ')}). Score with the committed version `
+      + '(git checkout the commit that added the commitment), or pass --allow-changed-script to record it as a deviation.')
+  }
+  const preds = validatePredictions(parseCsv(sealedBytes.toString('utf8')), rec.phase)
+  if (preds.length !== rec.n_samples) throw new Error(`the commitment says ${rec.n_samples} samples, the sealed file has ${preds.length}`)</code></pre>
+<p class="codesrc">pilot/score_pilot.mjs, lines 28-43</p>
+  <p>Lines 30 to 35 hash the sealed bytes exactly as read from disk and compare with <code>predictions_sha256</code> from the commitment; the error message anticipates the commonest accident ("Was the file opened and re-saved?"). Lines 36 to 41 hash the two scoring files as they are now and compare them with the hashes recorded at commit time, so the rules cannot be changed between sealing and scoring without either checking out the old commit or passing <code>--allow-changed-script</code>, which records the change in <code>score.json</code> and prints "DEVIATION" on screen. Line 43 checks the row count against the public commitment. Finally, the output is written with <code>{ flag: 'wx' }</code> (line 85 of the same file), which fails if <code>score.json</code> already exists: a batch is scored once.</p>
+
+  <h4>Where the lab's data live</h4>
+  <p>"Lab data never enters git." The predictions, the sealed file, the measurements, the deviations and the score all live in <code>pilot/private/&lt;batch&gt;/</code>, which <code>.gitignore</code> excludes ("Lab pilot: lab data and sealed predictions never enter git"), or outside the repository. The commit script enforces this rather than trusting it:</p>
+  <pre><code class="lang-js">export function committableInRepo(path) {
+  const rel = relative(REPO, resolve(path))
+  if (rel.startsWith('..') || isAbsolute(rel)) return false // outside the repository (or on another drive)
+  try {
+    execFileSync('git', ['-C', REPO, 'check-ignore', '-q', rel], { stdio: 'ignore' })
+    return false // ignored
+  } catch {
+    return true
+  }
+}
+
+export const scoringCodeHashes = () =&gt; Object.fromEntries(['pilot_lib.mjs', 'score_pilot.mjs'].map((f) =&gt; [f, sha256(readFileSync(join(HERE, f)))]))</code></pre>
+<p class="codesrc">pilot/commit_predictions.mjs, lines 37-48</p>
+  <p><code>committableInRepo</code> computes the path relative to the repository root. If it starts with <code>..</code> or is absolute (another drive on Windows), the file is outside the repository and safe. Otherwise it asks git itself, <code>git check-ignore -q</code>, which exits with status 0 when the path is ignored; <code>execFileSync</code> throws on a non-zero exit, so the <code>catch</code> branch means that git would commit the file, and <code>main</code> then refuses: "is inside the repository and not ignored by git. Put lab files under pilot/private/ or outside the repository." The last test in <code>pilot/pilot.test.mjs</code> runs the script on the tracked template and expects a refusal. Line 48 is the function that records the scoring code's hashes, used both at commit time and at scoring time.</p>
+
+  <h3 id="ch-17-3">17.3 A commitment must bind and hide: SHA-256 and the salt</h3>
+  <p>The pilot needs to publish something before measurement that proves, afterwards, what the predictions were, without revealing them (or anything about the lab's samples) in the meantime. Cryptographers call this a <em>commitment scheme</em> (Brassard, Chaum and Crépeau 1988). It must be <em>binding</em>: after committing, the committer cannot open the commitment to a different message. And it must be <em>hiding</em>: before it is opened, the commitment reveals nothing useful about the message.</p>
+
+  <h4>SHA-256 gives binding</h4>
+  <p>SHA-256 (FIPS 180-4) maps a byte string of any length to a 256-bit digest, printed as 64 hexadecimal characters. It is designed to have three properties. <em>Preimage resistance</em>: given a digest \(h\), finding any \(m\) with \(H(m) = h\) should take about \(2^{256}\) work. <em>Second-preimage resistance</em>: given \(m\), finding \(m' \ne m\) with \(H(m') = H(m)\) should also take about \(2^{256}\). <em>Collision resistance</em>: finding any pair \(m \ne m'\) with equal digests should take about \(2^{128}\) work, by the birthday bound (among \(k\) random 256-bit values the chance of a repeat becomes large when \(k \approx 2^{128}\)). Binding follows from collision resistance: to open one commitment two ways, the committer would need two different files with the same digest. A digest also changes completely when one character changes. Changing one prediction in the invented batch of section 17.7 from 46.0 to 46.1 turns the digest <code>4254145c0d86...</code> into <code>f06b86406551...</code>; there is no "nearby" digest for a nearby file.</p>
+  <pre><code class="lang-js">export const sha256 = (data) =&gt; createHash('sha256').update(data).digest('hex')</code></pre>
+<p class="codesrc">pilot/pilot_lib.mjs, line 16</p>
+  <p>The project uses Node's built-in <code>crypto</code> module; the line returns the hex digest of whatever bytes or string it is given. <code>pilot_lib.mjs</code> has "no dependencies" (README), which matters for a scoring library: anyone can audit 215 lines, and no package update can change the rules silently.</p>
+
+  <h4>Why hashing alone does not hide: the dictionary attack</h4>
+  <p>A hash function is deterministic. If the set of plausible messages is small, an observer can hash every candidate and look for the published digest. This is a <em>dictionary attack</em>, the reason password databases add a random salt to each password before hashing. A predictions file looks large, but its plausible variations are few:</p>
+  <ul>
+    <li>The model is public (the app and the repository are public), and the commitment records the exact <code>model_commit</code>. Given a sample's inputs, anyone can recompute the prediction, the interval and the rule's value to the last digit.</li>
+    <li>The file format is fixed by the template and the code, down to the column order.</li>
+    <li>The only unknown is which samples the lab chose, and labs cast mixes from a small catalogue of standard designs.</li>
+  </ul>
+  <p>An illustration with invented numbers: if a competitor knew that a lab tests 10 of its 50 catalogue mixes, listed in catalogue order, there would be \(\binom{50}{10} = 10{,}272{,}278{,}170\), about \(10^{10}\), candidate files. A modern GPU computes SHA-256 at a rate of the order of \(10^{9}\) to \(10^{10}\) digests per second <span class="unv">[unverified]</span>, so the whole dictionary could be checked in seconds to minutes, and the unsalted digest would reveal exactly which mixes the lab is testing. The digest was supposed to say nothing; without a salt it can say everything.</p>
+
+  <h4>The salt supplies the entropy</h4>
+  <p>The fix is to put unguessable randomness into the committed file. <code>commit_predictions.mjs</code> draws 16 random bytes from the operating system (<code>randomBytes(16)</code>, line 57) and writes them as 32 hexadecimal characters. The salt has \(2^{128} \approx 3.4\times 10^{38}\) possible values, so each candidate file in the dictionary now has \(3.4\times 10^{38}\) possible digests, and checking the 10<sup>10</sup> candidates against all salts would take of the order of \(10^{48}\) hash evaluations: not feasible. Formally, if \(H\) behaves like a random function, the digest of (salt, message) with a uniformly random 128-bit salt is statistically independent of the message unless the salt is guessed, which is the hiding property. When the sealed file is revealed, the salt is revealed with it, so the lab (and anyone) can recompute the digest and check binding.</p>
+  <pre><code class="lang-js">// The sealed file: two comment lines (batch, random salt), then the predictions exactly as written, with LF line endings.
+export function seal(text, batch, salt) {
+  if (!/^[0-9a-f]{32}$/.test(salt)) throw new Error('salt must be 32 hex characters')
+  const body = text.replace(/\r\n?/g, '\n').replace(/\n*$/, '\n')
+  return `# pilot predictions, batch ${batch}\n# salt ${salt}\n${body}`
+}</code></pre>
+<p class="codesrc">pilot/pilot_lib.mjs, lines 104-109</p>
+  <p>Line by line:</p>
+  <ul>
+    <li>Line 106 refuses any salt that is not exactly 32 lower-case hexadecimal characters, so a bug that passed an empty or short salt would stop the commit rather than produce a weak commitment.</li>
+    <li>Line 107 normalises line endings: <code>\r\n</code> (Windows) or a lone <code>\r</code> (old Mac) become <code>\n</code>, and any run of trailing newlines becomes exactly one. The same predictions typed on two operating systems therefore seal to the same bytes.</li>
+    <li>Line 108 prepends two comment lines, <code># pilot predictions, batch &lt;batch&gt;</code> and <code># salt &lt;salt&gt;</code>. Because <code>parseCsv</code> skips lines that begin with <code>#</code>, the sealed file is still a valid predictions file that the scorer reads directly, and the batch name inside it means a sealed file from one batch cannot be passed off as another's.</li>
+  </ul>
+  <p>Normalising line endings before sealing has a consequence after sealing: the digest is of the bytes on disk, so anything that rewrites the file breaks the match. The end-to-end test in <code>pilot/pilot.test.mjs</code> converts the sealed file's line endings to CRLF ("what opening and re-saving can do") and expects the scorer to refuse with "do not match". The README's instruction follows: "Opening and re-saving the file (in Excel, for example) changes the hash, so keep the copy the script wrote."</p>
+
+  <h4>What the public commitment holds, and why no compositions</h4>
+  <pre><code class="lang-js">  const salt = randomBytes(16).toString('hex')
+  const sealed = seal(text, a.batch, salt)
+  const sealedPath = join(dirname(a.predictions), basename(a.predictions).replace(/\.csv$/i, '') + '.sealed.csv')
+  const outDir = a['out-dir'] || join(HERE, 'commitments')
+  const recPath = join(outDir, `${a.batch}.json`)
+  for (const p of [sealedPath, recPath]) if (existsSync(p)) throw new Error(`${p} exists; a batch is committed once (use a new --batch)`)
+  const arms = {}
+  for (const r of rows) arms[r.arm] = (arms[r.arm] || 0) + 1
+  const record = {
+    batch: a.batch, phase: a.phase, property: a.property, unit: a.unit, model_commit: a['model-commit'],
+    predictions_sha256: sha256(sealed), n_samples: rows.length, samples_per_arm: arms,
+    n_flagged_outside_training: rows.filter((r) =&gt; r.outsideTraining).length,
+    n_interval_not_validated: rows.filter((r) =&gt; !r.intervalValidated).length, // scored, but outside the coverage test (DEC-042)
+    scoring_code_sha256: scoringCodeHashes(), created_utc: new Date().toISOString(),
+    note: 'The predictions file stays private until the lab has measured every sample. The lab then recomputes its SHA-256 '
+      + '(PowerShell: Get-FileHash -Algorithm SHA256 &lt;file&gt;; macOS or Linux: shasum -a 256 &lt;file&gt;) and checks it equals predictions_sha256.',
+  }</code></pre>
+<p class="codesrc">pilot/commit_predictions.mjs, lines 57-73</p>
+  <p>The record has: the batch name, phase, property and unit; the model's commit; the sealed file's digest; the number of samples and the count per arm; the number flagged <code>outside_training</code>; the number with <code>interval_validated = no</code>; the SHA-256 of <code>pilot_lib.mjs</code> and <code>score_pilot.mjs</code>; a creation time; and a note telling the lab how to check the hash. It has no sample codes, no compositions, no predictions and no measured values. Three reasons, each from the repository:</p>
+  <ol>
+    <li><strong>The lab's recipes are the lab's.</strong> Mix designs and compositions can be commercially sensitive. The roadmap's data rule for a product is that "customer data is used only under a written agreement that says who owns it and what may be learned from it" (step 11). A public repository is the opposite of such an agreement.</li>
+    <li><strong>The commitment does not need them.</strong> Binding comes from the digest. Anything else in the public file is either needed to interpret the score later (property, unit, model commit, phase) or exists to stop post-hoc changes (the counts and the code hashes).</li>
+    <li><strong>The counts close a loophole.</strong> Because <code>n_flagged_outside_training</code> and <code>n_interval_not_validated</code> are public before measurement, nobody can later relabel an embarrassing sample as "outside training" or "interval not validated": the counts in the sealed file must match the public ones. The README: "The commitment records how many samples of each kind a batch holds, before anything is measured, so neither label can be added after a result is known."</li>
+  </ol>
+  <p>Writing both files with <code>{ flag: 'wx' }</code> (lines 74 and 76) and checking for existing files first (line 62) means a batch name can be committed only once; to change predictions after committing, one must create a new batch, and the old commitment stays public. The test suite checks that a second commit of the same batch is refused.</p>
+
+  <h4>What the commitment cannot prove</h4>
+  <p>A commitment proves which file was committed; it does not by itself prove <em>when</em>. Git commit dates are written by the committer's own computer and can be set to anything. The time that matters is when the commitment became visible to someone else: when the push reached the remote, and above all when the lab received the link. That is why step 3 says "Push it before the lab measures" and "send the lab its link". The lab's own record of receiving the link before measuring is the independent witness. Two further limits: the scheme cannot stop the modellers from committing many batches and reporting only the favourable one (only the public list of commitments, all of which must be scored, prevents that), and it cannot stop a lab from measuring carelessly. Commitments make the bookkeeping honest; they do not make the experiment good.</p>
+
+  <aside class="note"><p>Why not just email the predictions to a trusted third party? That also works, and the protocol document for high-stakes tests recommends "a separate account, machine, or custodian-controlled store" for sealed labels (<code>docs/ISOLATED_MODEL_TRAINING_PROTOCOL.md</code>, section 3). The hash commitment needs no trusted custodian: the public repository is the notary and anyone can check it.</p></aside>
+
+  <h3 id="ch-17-4">17.4 The coverage test is a binomial test with a 2% false-fail rate</h3>
+  <p>A 90% prediction interval makes a frequency claim: over many samples like these, about 9 in 10 measured values fall inside their intervals. Chapter 11 showed how the project builds such intervals by conformal calibration and checks them on held-out rows. The pilot asks whether the claim survives contact with a new lab.</p>
+
+  <h4>The model of a calibrated batch</h4>
+  <p>Let \(n\) be the number of measured, undropped samples whose interval is validated, and let \(I_i = 1\) if sample \(i\)'s measured value lies inside \([\mathrm{low90}_i, \mathrm{high90}_i]\) and 0 otherwise. If the interval is calibrated for samples like these, each \(I_i\) has probability \(p_0 = 0.9\) of being 1. If in addition the samples are independent, the count \(X = \sum_{i=1}^{n} I_i\) follows a binomial distribution:</p>
+  \[ P(X = k) = \binom{n}{k}\, p_0^{\,k}\,(1-p_0)^{\,n-k}, \qquad k = 0, 1, \dots, n, \]
+  <p>where \(\binom{n}{k} = n!/(k!\,(n-k)!)\) counts the ways to choose which \(k\) samples are inside. Its cumulative distribution is \(F(k) = P(X \le k) = \sum_{i=0}^{k} P(X=i)\). A low count is evidence that the interval is too narrow; the question is how low is too low.</p>
+
+  <h4>The decision rule</h4>
+  <p>The protocol fixes a false-fail rate \(\alpha = 0.02\): a calibrated model should fail the test at most 2% of the time. The batch fails when \(X \le k^{*}\), where \(k^{*}\) is the largest count whose cumulative probability under calibration is within that budget:</p>
+  \[ k^{*}(n) = \max\{\, k : F(k) \le \alpha \,\}, \qquad \text{fail if } X \le k^{*}(n). \]
+  <p>Because \(F\) increases with \(k\), the set is an initial segment \(\{0, 1, \dots, k^{*}\}\), and the probability that a calibrated batch fails is exactly \(F(k^{*}) \le \alpha\). The README phrases the rule as "less than 2% of the time"; the code (below) uses "at most" (<code>&lt;= alpha</code>). The two can only differ when some \(F(k)\) equals 0.02 exactly, which happens for none of the batch sizes the pilot can have, so they agree in practice.</p>
+
+  <h4>Working the numbers for n = 8, 10 and 20</h4>
+  <p>For \(n = 10\): \(P(X=10) = 0.9^{10} = 0.3487\); \(P(X=9) = 10 \times 0.9^{9} \times 0.1 = 0.3874\); \(P(X=8) = 45 \times 0.9^{8}\times 0.1^{2} = 0.1937\); \(P(X=7) = 120 \times 0.9^{7}\times 0.1^{3} = 0.0574\); \(P(X=6) = 210\times 0.9^{6}\times 0.1^{4} = 0.0112\); and the counts below 6 add only 0.0016 together. So</p>
+  \[ \begin{aligned} F(6) &amp;= 0.0016 + 0.0112 = 0.0128 \le 0.02, \\ F(7) &amp;= 0.0128 + 0.0574 = 0.0702 \gt 0.02, \end{aligned} \]
+  <p>and \(k^{*}(10) = 6\): with 10 samples, 6 or fewer inside fails. This is exactly the README's "With 10 samples, 6 or fewer fails", and the unit test pins it (<code>assert.equal(coverageFailAtOrBelow(10), 6)</code> and <code>binomCdf(6, 10, 0.9)</code> within 0.001 of 0.0128).</p>
+  <p>The same calculation for the other two sizes the README quotes, computed with a short script in this book's working folder:</p>
+  <div class="tw"><table>
+    <thead><tr><th>n</th><th>\(F(k^{*})\)</th><th>\(F(k^{*}+1)\)</th><th>Fail at or below \(k^{*}\)</th><th>Pass needs at least</th><th>README</th></tr></thead>
+    <tbody>
+      <tr><td class="n">8</td><td class="n">\(F(4) = 0.0050\)</td><td class="n">\(F(5) = 0.0381\)</td><td class="n">4</td><td class="n">5 of 8 (62.5%)</td><td>"with 8, 4 or fewer"</td></tr>
+      <tr><td class="n">10</td><td class="n">\(F(6) = 0.0128\)</td><td class="n">\(F(7) = 0.0702\)</td><td class="n">6</td><td class="n">7 of 10 (70%)</td><td>"6 or fewer fails"</td></tr>
+      <tr><td class="n">20</td><td class="n">\(F(14) = 0.0113\)</td><td class="n">\(F(15) = 0.0432\)</td><td class="n">14</td><td class="n">15 of 20 (75%)</td><td>"with 20, 14 or fewer"</td></tr>
+    </tbody>
+  </table></div>
+  <p>All three agree with the README. Notice two things. First, the real false-fail rate is well below 2% (0.50%, 1.28%, 1.13%): counts are whole numbers, so the test cannot spend its whole budget and is conservative. Second, the pass mark is far below 90%. A batch of 10 with 7 inside passes, although 70% is a long way from 90%, because with 10 samples a calibrated interval shows 7 or fewer inside 7% of the time, and the protocol chose to fail a calibrated model at most 2% of the time.</p>
+
+  <figure class="fig">
+<svg viewBox="0 0 680 330" role="img" aria-label="Binomial probabilities of the number of measured values inside their 90% intervals, for 10 samples, under a calibrated interval and under one that truly holds 60%, with the fail region of 6 or fewer shaded">
+<rect x="70" y="40" width="358" height="230" class="soft"/>
+<text x="78" y="58" font-size="13">fail region: 6 or fewer inside</text>
+<line x1="428" y1="40" x2="428" y2="270" fill="none" stroke="currentColor" stroke-dasharray="5 4" class="acc"/>
+<line x1="70" y1="270" x2="642" y2="270" fill="none" stroke="currentColor"/>
+<line x1="70" y1="270" x2="70" y2="40" fill="none" stroke="currentColor"/>
+<line x1="65" y1="270.0" x2="70" y2="270.0" fill="none" stroke="currentColor"/>
+<text x="62" y="274.0" font-size="13" text-anchor="end">0.0</text>
+<line x1="65" y1="212.5" x2="70" y2="212.5" fill="none" stroke="currentColor"/>
+<text x="62" y="216.5" font-size="13" text-anchor="end">0.1</text>
+<line x1="65" y1="155.0" x2="70" y2="155.0" fill="none" stroke="currentColor"/>
+<text x="62" y="159.0" font-size="13" text-anchor="end">0.2</text>
+<line x1="65" y1="97.5" x2="70" y2="97.5" fill="none" stroke="currentColor"/>
+<text x="62" y="101.5" font-size="13" text-anchor="end">0.3</text>
+<line x1="65" y1="40.0" x2="70" y2="40.0" fill="none" stroke="currentColor"/>
+<text x="62" y="44.0" font-size="13" text-anchor="end">0.4</text>
+<rect x="77.0" y="270.0" width="18" height="0.0" fill="currentColor"/>
+<rect x="97.0" y="269.9" width="18" height="0.1" fill="none" stroke="currentColor" class="mut"/>
+<text x="96.0" y="288" font-size="13" text-anchor="middle">0</text>
+<rect x="129.0" y="270.0" width="18" height="0.0" fill="currentColor"/>
+<rect x="149.0" y="269.1" width="18" height="0.9" fill="none" stroke="currentColor" class="mut"/>
+<text x="148.0" y="288" font-size="13" text-anchor="middle">1</text>
+<rect x="181.0" y="270.0" width="18" height="0.0" fill="currentColor"/>
+<rect x="201.0" y="263.9" width="18" height="6.1" fill="none" stroke="currentColor" class="mut"/>
+<text x="200.0" y="288" font-size="13" text-anchor="middle">2</text>
+<rect x="233.0" y="270.0" width="18" height="0.0" fill="currentColor"/>
+<rect x="253.0" y="245.6" width="18" height="24.4" fill="none" stroke="currentColor" class="mut"/>
+<text x="252.0" y="288" font-size="13" text-anchor="middle">3</text>
+<rect x="285.0" y="269.9" width="18" height="0.1" fill="currentColor"/>
+<rect x="305.0" y="205.9" width="18" height="64.1" fill="none" stroke="currentColor" class="mut"/>
+<text x="304.0" y="288" font-size="13" text-anchor="middle">4</text>
+<rect x="337.0" y="269.1" width="18" height="0.9" fill="currentColor"/>
+<rect x="357.0" y="154.6" width="18" height="115.4" fill="none" stroke="currentColor" class="mut"/>
+<text x="356.0" y="288" font-size="13" text-anchor="middle">5</text>
+<rect x="389.0" y="263.6" width="18" height="6.4" fill="currentColor"/>
+<rect x="409.0" y="125.8" width="18" height="144.2" fill="none" stroke="currentColor" class="mut"/>
+<text x="408.0" y="288" font-size="13" text-anchor="middle">6</text>
+<rect x="441.0" y="237.0" width="18" height="33.0" fill="currentColor"/>
+<rect x="461.0" y="146.4" width="18" height="123.6" fill="none" stroke="currentColor" class="mut"/>
+<text x="460.0" y="288" font-size="13" text-anchor="middle">7</text>
+<rect x="493.0" y="158.6" width="18" height="111.4" fill="currentColor"/>
+<rect x="513.0" y="200.5" width="18" height="69.5" fill="none" stroke="currentColor" class="mut"/>
+<text x="512.0" y="288" font-size="13" text-anchor="middle">8</text>
+<rect x="545.0" y="47.2" width="18" height="222.8" fill="currentColor"/>
+<rect x="565.0" y="246.8" width="18" height="23.2" fill="none" stroke="currentColor" class="mut"/>
+<text x="564.0" y="288" font-size="13" text-anchor="middle">9</text>
+<rect x="597.0" y="69.5" width="18" height="200.5" fill="currentColor"/>
+<rect x="617.0" y="266.5" width="18" height="3.5" fill="none" stroke="currentColor" class="mut"/>
+<text x="616.0" y="288" font-size="13" text-anchor="middle">10</text>
+<text x="356.0" y="310" font-size="13" text-anchor="middle">number of the 10 measured values inside their 90% interval</text>
+<text x="22" y="155.0" font-size="13" text-anchor="middle" transform="rotate(-90 22 155.0)">probability</text>
+<rect x="80" y="68" width="14" height="12" fill="currentColor"/><text x="100" y="79" font-size="13">calibrated, p = 0.9</text>
+<rect x="80" y="88" width="14" height="12" fill="none" stroke="currentColor" class="mut"/><text x="100" y="99" font-size="13">true coverage 0.6</text>
+</svg>
+    <figcaption>The count of measured values inside their 90% intervals in a batch of 10, under a calibrated interval (filled bars, \(p = 0.9\)) and under an interval that truly covers 60% (outlined bars). The shaded region is the fail region \(X \le 6\): it holds 1.3% of the calibrated distribution and 62% of the miscalibrated one. Computed from the binomial formula.</figcaption>
+  </figure>
+
+  <h4>The code</h4>
+  <pre><code class="lang-js">export function binomCdf(k, n, p) {
+  let s = 0
+  for (let i = 0; i &lt;= k; i++) {
+    let c = 1
+    for (let j = 1; j &lt;= i; j++) c = (c * (n - i + j)) / j
+    s += c * p ** i * (1 - p) ** (n - i)
+  }
+  return s
+}
+
+// Fail when the number of measured values inside their 90% interval is at most this. n = 10 -&gt; 6, n = 20 -&gt; 14.
+export function coverageFailAtOrBelow(n, p = COVERAGE_NOMINAL, alpha = COVERAGE_FALSE_FAIL) {
+  let k = -1
+  while (k + 1 &lt; n &amp;&amp; binomCdf(k + 1, n, p) &lt;= alpha) k++
+  return k
+}</code></pre>
+<p class="codesrc">pilot/pilot_lib.mjs, lines 111-126</p>
+  <ul>
+    <li>Lines 112 to 118 sum the binomial probabilities from 0 to \(k\). The inner loop builds \(\binom{n}{i}\) as the product \(\prod_{j=1}^{i} (n-i+j)/j\), which equals \(\frac{(n-i+1)(n-i+2)\cdots n}{1\cdot 2 \cdots i}\). Multiplying and dividing as it goes keeps the numbers small; for the batch sizes of a pilot (tens of samples) floating-point error is negligible.</li>
+    <li>Lines 122 to 125 start with \(k = -1\) ("fail at nothing") and raise \(k\) while the next count's cumulative probability is still within \(\alpha\) and \(k+1 \lt n\). The function returns \(k^{*}\). For \(n = 3\) it returns 0, so one value inside out of three passes: the reason for the minimum sample size below.</li>
+  </ul>
+
+  <h4>Power: how often the test catches a bad interval</h4>
+  <p>A test that never fails is useless, so the other half of the design is <em>power</em>: the probability of failing when the interval is in fact too narrow. The protocol reports power against a true coverage of 60%, an interval that misses four samples in ten instead of one. Under that alternative \(X \sim \mathrm{Binomial}(n, 0.6)\), and the chance of landing in the fail region is \(P_{0.6}(X \le k^{*}(n))\), which the scorer prints as <code>catchChanceIfTrue60</code>:</p>
+  <div class="tw"><table>
+    <thead><tr><th>n</th><th>\(k^{*}\)</th><th>False-fail rate if calibrated</th><th>Catch rate if true coverage is 60%</th></tr></thead>
+    <tbody>
+      <tr><td class="n">3</td><td class="n">0</td><td class="n">0.10%</td><td class="n">6%</td></tr>
+      <tr><td class="n">6</td><td class="n">3</td><td class="n">1.59%</td><td class="n">46%</td></tr>
+      <tr><td class="n">7</td><td class="n">3</td><td class="n">0.27%</td><td class="n">29%</td></tr>
+      <tr><td class="n">8</td><td class="n">4</td><td class="n">0.50%</td><td class="n">41%</td></tr>
+      <tr><td class="n">9</td><td class="n">5</td><td class="n">0.83%</td><td class="n">52%</td></tr>
+      <tr><td class="n">10</td><td class="n">6</td><td class="n">1.28%</td><td class="n">62%</td></tr>
+      <tr><td class="n">12</td><td class="n">7</td><td class="n">0.43%</td><td class="n">56%</td></tr>
+      <tr><td class="n">20</td><td class="n">14</td><td class="n">1.13%</td><td class="n">87%</td></tr>
+      <tr><td class="n">30</td><td class="n">22</td><td class="n">0.78%</td><td class="n">96%</td></tr>
+    </tbody>
+  </table></div>
+  <p>Every figure the README quotes is reproduced: "about 62% of the time" for 10 samples, "87%" for 20, "41%" for 8, and "6 samples: 46%; 7: 29%; 12: 56%". The non-monotone pattern has a simple cause. Going from 6 to 7 samples, \(F(4)\) for \(n = 7\) is 0.0257, just over the 2% budget, so \(k^{*}\) stays at 3: the fail mark stays put while the sample grows, the fail region shrinks as a share of \(n\), and power drops from 46% to 29%. The same happens from 11 to 12. Discreteness makes power a sawtooth, not a smooth curve.</p>
+
+  <h4>Why at least 8 validated samples</h4>
+  <p>DEC-042 set the minimum: with fewer than 8 measured, undropped samples whose interval is validated, coverage is "not assessable" and Gate 1 cannot pass. Its reasons are both in the table. A tiny test can pass almost anything ("with 3 samples, 1 inside would pass", catch rate 6%). And 8 "keeps a batch of 10 scoreable after two drops". The decision row is candid that the number is "a judgment call", and it rejected a minimum of 10 because "one drop would make a 10-sample batch unscoreable". The practical instruction follows: "plan at least 10 <code>yes</code> samples per batch (room for two drops) and add any <code>no</code> samples on top of those."</p>
+
+  <h4>What the coverage test cannot see</h4>
+  <ul>
+    <li><strong>It is one-sided.</strong> It catches intervals that are too narrow, never intervals that are too wide. An interval of ±1,000 MPa passes every coverage test. Width is policed elsewhere: the intervals come from the project's calibrated methods, and a useless width would show in the product, not in this gate.</li>
+    <li><strong>It is marginal.</strong> Passing says the intervals held about as often as claimed on this batch as a whole, not for every kind of sample. Chapter 20 shows how a single width can cover 94% of one subgroup and 81% of another while averaging 88%.</li>
+    <li><strong>It assumes independence.</strong> If several samples share a cement delivery, a curing tank or a testing day, their errors move together, the effective number of independent samples is smaller than \(n\), and the binomial thresholds are too lenient. A lab batch spread over several castings is better than one casting.</li>
+    <li><strong>Its power is modest.</strong> With 10 samples, an interval that really covers 60% still passes 38% of the time. One passing batch is weak evidence of calibration; several batches are stronger.</li>
+  </ul>
+
+  <h3 id="ch-17-5">17.5 The model must not lose to the simple rule</h3>
+  <p>An interval test asks whether the model knows how wrong it is. A second test asks whether it is useful at all: is it more accurate than what the lab would do without it? Every family has a simple rule a practitioner already uses. For copolymer glass transitions, the Fox equation \(1/T_g = w_1/T_{g,1} + w_2/T_{g,2}\); for concrete, Abrams' law, which says strength falls exponentially with the water-to-cement ratio. The pilot requires the rule's prediction for every sample in the sealed file, in <code>rule_prediction</code>, so the rule is fixed before measurement as firmly as the model is.</p>
+  <p>The insistence on a simple, strong baseline is the project's most expensive lesson. When the sealed concrete vault was opened, the champion of an evolutionary search lost to "a linear regression on log(age)" (LES-006); the README's polymer generator says "the page says the network is not shown to beat Fox" (7.0 against 7.5 K on 36 held-out copolymers, one split). DEC-004 makes it a rule: "Beating a simple linear baseline does not count as a result", and the opponent must be the strongest baseline, not the weakest. In the pilot the opponent is the rule the lab would actually use, because the decision the lab faces is "use the tool or keep doing what we do".</p>
+
+  <h4>The statistic</h4>
+  <p>For each scored sample \(i\) with measured value \(y_i\), model prediction \(\hat y_i\) and rule prediction \(r_i\), define the paired difference of absolute errors</p>
+  \[ d_i = |\hat y_i - y_i| - |r_i - y_i|, \qquad \bar d = \frac{1}{n}\sum_{i=1}^{n} d_i = \mathrm{MAE}_{\text{model}} - \mathrm{MAE}_{\text{rule}}. \]
+  <p>Negative \(\bar d\) favours the model. The protocol defines two verdicts. "No worse" means \(\bar d \le 0\), a point estimate, used by Gate 1. "Better than the rule" is claimed only "if the whole 95% interval of that difference is below 0", where the interval comes from a bootstrap. Pairing (computing \(d_i\) per sample before averaging) matters: a sample that is hard for both methods contributes a large error to both MAEs but a small \(d_i\), so the paired comparison removes that shared difficulty and has much less noise than comparing two separate MAEs.</p>
+
+  <h4>The percentile bootstrap</h4>
+  <p>The bootstrap (Efron 1979) estimates the sampling distribution of \(\bar d\) by treating the observed batch as a stand-in for the population. Draw \(n\) indices uniformly with replacement from \(\{1, \dots, n\}\), average the corresponding \(d_i\), and repeat \(B = 2{,}000\) times to get \(\bar d^{*}_{1}, \dots, \bar d^{*}_{B}\). Sort them; the 2.5th and 97.5th percentiles form the 95% percentile interval. If the batch were the population, this distribution would be exactly the distribution of a sample mean; the bootstrap's bet is that the batch resembles the population closely enough.</p>
+  <pre><code class="lang-js">export function mulberry32(seed) {
+  let a = seed &gt;&gt;&gt; 0
+  return () =&gt; {
+    a = (a + 0x6d2b79f5) &gt;&gt;&gt; 0
+    let t = a
+    t = Math.imul(t ^ (t &gt;&gt;&gt; 15), t | 1)
+    t ^= t + Math.imul(t ^ (t &gt;&gt;&gt; 7), t | 61)
+    return ((t ^ (t &gt;&gt;&gt; 14)) &gt;&gt;&gt; 0) / 4294967296
+  }
+}
+
+const mean = (a) =&gt; a.reduce((s, x) =&gt; s + x, 0) / a.length
+const quantile = (sorted, q) =&gt; {
+  const h = (sorted.length - 1) * q, lo = Math.floor(h)
+  return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (h - lo)
+}
+
+// Mean of (errA - errB), with a 95% percentile interval from resampling samples (each sample is independent in a lab batch).
+export function pairedBootstrap(errA, errB, resamples = BOOT_RESAMPLES, seed = BOOT_SEED) {
+  const n = errA.length
+  const d = errA.map((x, i) =&gt; x - errB[i])
+  const rnd = mulberry32(seed)
+  const boots = []
+  for (let r = 0; r &lt; resamples; r++) {
+    let s = 0
+    for (let i = 0; i &lt; n; i++) s += d[Math.floor(rnd() * n)]
+    boots.push(s / n)
+  }
+  boots.sort((x, y) =&gt; x - y)
+  return { diff: mean(d), ci95: [quantile(boots, 0.025), quantile(boots, 0.975)] }
+}</code></pre>
+<p class="codesrc">pilot/pilot_lib.mjs, lines 128-158</p>
+  <ul>
+    <li><code>mulberry32</code> (lines 128 to 137) is a small 32-bit pseudo-random generator: each call adds a constant to the state, scrambles it with shifts, XORs and 32-bit multiplications (<code>Math.imul</code>), and divides by \(2^{32}\) to return a number in \([0, 1)\). It is not cryptographic and does not need to be. What matters is that it is deterministic: seed 42 always gives the same sequence, so anyone who reruns the scorer on the same files gets the same interval to the last digit, and the unit test checks exactly that (<code>assert.deepEqual(r1, r2)</code>). <code>Math.random()</code> would give a different interval on every run, and a borderline "better" claim could appear or vanish by rerunning.</li>
+    <li><code>quantile</code> (lines 140 to 143) is linear interpolation between order statistics: the position is \(h = (B-1)q\), and the value is interpolated between the sorted entries at \(\lfloor h\rfloor\) and \(\lfloor h\rfloor + 1\). For \(B = 2{,}000\) and \(q = 0.025\), \(h = 49.975\), so the lower end is almost exactly the 50th smallest resampled mean.</li>
+    <li><code>pairedBootstrap</code> (lines 146 to 158) forms the differences once (line 148), then for each of 2,000 resamples sums \(n\) randomly chosen differences (line 153, <code>Math.floor(rnd() * n)</code> picks an index), stores the mean, sorts, and returns the observed mean with the 2.5% and 97.5% quantiles.</li>
+  </ul>
+  <p>The comment on line 145 states the resampling unit: "each sample is independent in a lab batch". The nightly pipeline resamples whole groups (mixes, systems, papers) because its rows are not independent (DEC-012); in a pilot, each sample is a separate physical specimen of a distinct mix, so the sample is the unit. If a lab cast the same mix twice in one batch, those two rows would not be independent and the interval would be too narrow; the README's rule of one row per sample code does not by itself prevent that, so a lab batch should not repeat a mix.</p>
+
+  <h4>What 10 samples can claim</h4>
+  <p>The README is blunt: "Only a large advantage over the simple rule clears the 'better' test." The reason is the square root. The bootstrap interval's half-width is roughly \(1.96\, s_d/\sqrt{n}\), where \(s_d\) is the standard deviation of the paired differences. In the invented batch of section 17.7, \(s_d = 2.71\) MPa, so with 9 samples the interval is about ±1.8 MPa wide; to separate an advantage of 0.53 MPa from zero at that spread would take about \(n = (1.96 \times 2.71/0.53)^2 \approx 100\) samples. A pilot of 10 can show that the model is not worse than the rule, or that it is much better; it cannot show that it is slightly better. Also, the percentile bootstrap is known to give intervals that are somewhat too narrow at sample sizes near 10 (a standard result for bootstrap intervals of a mean), which is one more reason to read a single batch's "better" claim cautiously and to repeat batches.</p>
+
+  <h3 id="ch-17-6">17.6 Two gates and the labels that keep them honest</h3>
+  <p>The scoring function turns the sealed predictions and the measurements into verdicts. It is short enough to read whole.</p>
+  <pre><code class="lang-js">export function score(preds, meas, { phase, goal, target, repeatability } = {}) {
+  const byCode = new Map(meas.map((m) =&gt; [m.code, m]))
+  const unknown = meas.filter((m) =&gt; !preds.some((p) =&gt; p.code === m.code)).map((m) =&gt; m.code)
+  if (unknown.length) throw new Error(`measurements for samples with no prediction: ${unknown.join(', ')}`)
+  const notMeasured = preds.filter((p) =&gt; !byCode.has(p.code)).map((p) =&gt; p.code)
+  const dropped = preds.filter((p) =&gt; byCode.get(p.code)?.dropped).map((p) =&gt; ({ code: p.code, reason: byCode.get(p.code).dropReason }))
+  const rows = preds.filter((p) =&gt; byCode.has(p.code) &amp;&amp; !byCode.get(p.code).dropped).map((p) =&gt; {
+    const y = byCode.get(p.code).measured
+    return { ...p, measured: y, inside: p.low90 &lt;= y &amp;&amp; y &lt;= p.high90, errModel: Math.abs(p.prediction - y), errRule: Math.abs(p.rule - y) }
+  })
+  const n = rows.length
+  if (!n) throw new Error('no measured, undropped samples to score')
+  // The coverage test uses only samples whose 90% interval was validated (interval_validated = yes, DEC-042). The others are
+  // scored against the rule like every sample, and their coverage is reported, but they cannot pass or fail the coverage test.
+  const gated = rows.filter((r) =&gt; r.intervalValidated)
+  const nGate = gated.length
+  const inside = gated.filter((r) =&gt; r.inside).length
+  const failAt = coverageFailAtOrBelow(nGate)
+  const assessable = nGate &gt;= COVERAGE_MIN_SAMPLES
+  const part = (f) =&gt; ({ n: rows.filter(f).length, inside: rows.filter((r) =&gt; f(r) &amp;&amp; r.inside).length })
+  const coverage = { n: nGate, inside, failAtOrBelow: failAt, minSamples: COVERAGE_MIN_SAMPLES, assessable,
+    pass: assessable &amp;&amp; inside &gt; failAt,
+    falseFailChanceIfCalibrated: binomCdf(failAt, nGate, COVERAGE_NOMINAL),
+    catchChanceIfTrue60: binomCdf(failAt, nGate, COVERAGE_POWER_AT),
+    notValidated: part((r) =&gt; !r.intervalValidated),
+    flaggedOutsideTraining: part((r) =&gt; r.outsideTraining) }
+  const maeModel = mean(rows.map((r) =&gt; r.errModel)), maeRule = mean(rows.map((r) =&gt; r.errRule))
+  const boot = pairedBootstrap(rows.map((r) =&gt; r.errModel), rows.map((r) =&gt; r.errRule))
+  const vsRule = { maeModel, maeRule, diff: boot.diff, ci95: boot.ci95, notWorse: boot.diff &lt;= 0, betterClaim: boot.ci95[1] &lt; 0 }
+  const out = { phase, n_predicted: preds.length, n_scored: n, notMeasured, dropped, coverage, vsRule, rows }
+  if (phase === 1) {
+    // Worse than the rule fails on all scored samples; otherwise too few validated intervals leave the gate undecided, not passed.
+    const status = !vsRule.notWorse ? 'fail' : !assessable ? 'not assessable' : coverage.pass ? 'pass' : 'fail'
+    const cov = assessable ? `${inside} of ${nGate} validated intervals hold the measured value (fail at ${failAt} or fewer)`
+      : `only ${nGate} measured samples have a validated interval, the coverage test needs ${COVERAGE_MIN_SAMPLES}`
+    out.gate1 = { pass: status === 'pass', status,
+      why: `${cov}; model MAE ${maeModel.toFixed(3)} vs rule ${maeRule.toFixed(3)} on all ${n} scored samples` }
+  }</code></pre>
+<p class="codesrc">pilot/pilot_lib.mjs, lines 160-197</p>
+  <h4>Line by line</h4>
+  <ul>
+    <li>Line 161 indexes measurements by sample code. Lines 162 to 163 refuse a measurement whose code has no prediction: a lab cannot add a sample after the fact.</li>
+    <li>Line 164 lists predicted samples that were never measured; line 165 lists dropped ones with their reasons. Both appear in the output, so silence about a sample is impossible.</li>
+    <li>Lines 166 to 169 build the scored rows: measured and not dropped. "Inside" is inclusive (<code>low90 &lt;= y &amp;&amp; y &lt;= high90</code>), and both absolute errors are stored.</li>
+    <li>Lines 174 to 178 apply DEC-042: only rows with <code>intervalValidated</code> enter the coverage count; <code>failAt</code> comes from the binomial rule for that count; coverage is assessable only with at least 8 such rows.</li>
+    <li>Line 179 defines <code>part</code>, a helper that counts rows and hits within a subset. Lines 184 and 185 use it to report coverage separately for not-validated rows and for rows flagged <code>outside_training</code>.</li>
+    <li>Lines 186 to 188 compute the two MAEs on <em>all</em> scored rows, validated or not, and the bootstrap comparison. <code>betterClaim</code> requires the upper end of the 95% interval below zero.</li>
+    <li>Line 192 is Gate 1 in one expression: worse than the rule means <code>fail</code>, whatever the coverage; otherwise too few validated samples means <code>not assessable</code>; otherwise the coverage test decides. Lines 193 to 196 write the reason in words, which <code>score_pilot.mjs</code> prints.</li>
+  </ul>
+
+  <h4>Gate 1 (phase 1)</h4>
+  <p>From the README's table: "Fails when the model is worse than the rule (all scored samples). Otherwise it is not assessable when coverage is not assessable, and passes or fails with coverage. 'Not assessable' is not a pass: the batch is repeated with more samples." The order matters. Losing to the rule is decisive even on a small batch, because the point estimate already says the tool would not have helped; a coverage verdict needs enough samples to mean something. Note what Gate 1 does not require: it does not require the "better" claim. A model that ties the rule and has honest intervals passes phase 1, because phase 1 asks whether the model is trustworthy, not whether it wins.</p>
+
+  <h4>Gate 2 (phase 2)</h4>
+  <pre><code class="lang-js">  if (phase === 2) {
+    if (!['max', 'min'].includes(goal)) throw new Error('phase 2 needs --goal max or --goal min')
+    if (!Number.isFinite(target) || !Number.isFinite(repeatability) || repeatability &lt; 0) throw new Error('phase 2 needs --target and --repeatability (&gt;= 0)')
+    const better = (a, b) =&gt; (goal === 'max' ? a &gt; b : a &lt; b)
+    const meets = (y) =&gt; (goal === 'max' ? y &gt;= target : y &lt;= target)
+    const arm = (name) =&gt; {
+      const ys = rows.filter((r) =&gt; r.arm === name).map((r) =&gt; r.measured)
+      if (!ys.length) throw new Error(`phase 2: no scored samples in arm ${name}`)
+      return { n: ys.length, best: ys.reduce((b, y) =&gt; (better(y, b) ? y : b)), hits: ys.filter(meets).length }
+    }
+    const ours = arm('ours'), lab = arm('lab')
+    const ok = goal === 'max' ? ours.best &gt;= lab.best - repeatability : ours.best &lt;= lab.best + repeatability
+    out.gate2 = { goal, target, repeatability, ours, lab, pass: ok,
+      why: `our best ${ours.best} vs the lab's best ${lab.best} (${goal}, repeatability ${repeatability}); hits ${ours.hits} vs ${lab.hits}`,
+      note: 'Gate 2 also needs the lab to want to continue; this script cannot record that.' }
+  }</code></pre>
+<p class="codesrc">pilot/pilot_lib.mjs, lines 198-213</p>
+  <p>Phase 2 compares two arms: samples chosen from the tool's shortlist (<code>ours</code>) and samples the lab would have chosen anyway (<code>lab</code>). Three numbers are fixed at kickoff and passed on the command line: the goal (<code>max</code> or <code>min</code>), the target value, and the method's repeatability. For each arm the function finds the best measured value and the number of hits on target. The gate passes when "our best measured sample is at least as good as the lab's best, within the method's repeatability": for a maximisation goal, \(\max(\text{ours}) \ge \max(\text{lab}) - \text{repeatability}\). The repeatability allowance is the scientific core: two specimens of the same mix differ by the test's own scatter, so "as good as" must be measured in that unit. The unit test makes it concrete: best values 104 and 105 with repeatability 2 pass (104 ≥ 103), with repeatability 0.5 fail. The README adds a condition no code can check: the lab must want to continue. And it states the limit: "Phase 2's 5 against 5 is a sanity check, not proof."</p>
+
+  <h4>The label interval_validated (DEC-040, DEC-041, DEC-042)</h4>
+  <p>Three decisions made on 2026-12-10 produced the pilot's most careful rule. They are worth following in order, because together they show how the project handles a known weakness without hiding it.</p>
+  <p><strong>DEC-040</strong> adopted an outside-training rule for the two surfactant families (pCMC and surface tension at the CMC): a compound is outside the training data "when fewer than 2 measurement-reference groups have measured that property for a compound with count-Morgan Tanimoto similarity of at least 0.5". The rule was fixed and committed before it was evaluated (a5edd64), with two criteria: the nightly trees' out-of-fold error must be clearly higher on flagged rows, and 5 to 50% of rows must be flagged. Both held. Surface tension: 15.6% flagged, 8.24 against 4.22 mN/m, difference +4.02, 95% interval +0.36 to +7.98. pCMC: 14.3% flagged, 0.690 against 0.499, +0.190, +0.062 to +0.344. The same check exposed the calibration problem: "The nightly's single 90% interval under-covers flagged rows: 70% against 94% for surface tension, and 82% against 91% for pCMC."</p>
+  <p><strong>DEC-041</strong> tested the obvious fix, a split interval with its own width for flagged and unflagged rows, under a rule written first (986138a): each stratum must cover at least 85%, and neither may be clearly below 90%. pCMC passed (89.5% flagged, 89.8% unflagged, widths ±1.41 and ±1.18 against the single ±1.24). Surface tension failed by a tenth of a point: 84.9% on flagged rows against the required 0.85. "The rule decides, also on a 0.1-point miss." So pCMC samples get the split widths, and surface-tension samples get the single ±10.2 mN/m, with flagged ones "marked NOT VALIDATED (68% held in cross-validation)". DEC-041 also computed what this would mean for the pilot: "For a 10-sample batch of flagged compounds, the chance of failing the pilot's coverage gate from calibration alone is 39% (surface tension, single) and 2% (pCMC, split)." These are binomial tail probabilities: \(P(X \le 6)\) for \(X \sim \mathrm{Binomial}(10, 0.684)\) is 0.39, and for coverage 0.895 it is 0.015. The 0.684 is the single interval's coverage on flagged surface-tension rows from the split-interval check; 0.895 is the split interval's on flagged pCMC rows.</p>
+  <p><strong>DEC-042</strong> resolved what DEC-041 left open: what the pilot does with samples whose interval is known not to hold. Three options were on the table, and the rejected ones teach as much as the chosen one.</p>
+  <ul>
+    <li><em>Leave flagged surface-tension samples out of batches</em>: rejected, "it removes the hardest and most useful cases from the error comparison". A lab most needs to know whether the model helps on unfamiliar compounds.</li>
+    <li><em>Count them in the coverage test like any other sample</em>: rejected, because "a known gap would decide the gate": a batch of such samples fails 39% of the time with nothing else wrong.</li>
+    <li><em>Leave every outside_training sample out of the coverage test</em>: rejected, because the flagged pCMC intervals passed their check, and "for the other families the flag is a judgment with no rule behind it, so hard samples could be taken out of the test by choice".</li>
+  </ul>
+  <p>The chosen rule: a sample whose 90% interval is not validated "is still predicted, sealed and scored against the simple rule, but it is left out of the coverage test, and its coverage is reported separately" (DEC-042). A <code>no</code> is allowed only where a recorded decision says the interval does not hold for that kind of sample; today there is exactly one such case. The code enforces the "never blank" part strictly:</p>
+  <pre><code class="lang-js">const yes = (v) =&gt; ['yes', 'y', 'true', '1'].includes(String(v).trim().toLowerCase())
+// Strict: a blank or unknown value is refused, so no sample enters the coverage test by default.
+const yesNo = (v, what) =&gt; {
+  const x = String(v).trim().toLowerCase()
+  if (x === 'yes' || x === 'no') return x === 'yes'
+  throw new Error(`${what}: must be yes or no, got "${v}"`)
+}</code></pre>
+<p class="codesrc">pilot/pilot_lib.mjs, lines 57-63</p>
+  <p><code>yes</code> (line 57) is lenient, accepting <code>y</code>, <code>true</code> or <code>1</code>, and is used for <code>outside_training</code> and <code>dropped</code>. <code>yesNo</code> (lines 59 to 63) accepts only <code>yes</code> or <code>no</code> and throws otherwise. The comment on line 58 gives the reason: "a blank or unknown value is refused, so no sample enters the coverage test by default." A lenient parser would have turned a forgotten cell into a silent decision.</p>
+  <p>The label <code>outside_training</code> has a different role. It does not change which test a sample enters; it is declared before measurement so that the scorer can report how the flagged samples fared (the <code>flaggedOutsideTraining</code> line of the output). That turns the flag itself into a prospective test: if flagged samples really are harder, a pilot will show larger errors and lower coverage on them, measured on data nobody has seen.</p>
+
+  <h4>Drops and deviations</h4>
+  <p>Every real experiment loses samples: a cylinder cracks while being capped, a DSC pan leaks. If dropping were free, a lab or a modeller could drop the samples that came out badly. The protocol's defences:</p>
+  <pre><code class="lang-js">export function validateMeasurements(parsed) {
+  const missing = MEAS_COLUMNS.filter((c) =&gt; !parsed.header.includes(c))
+  if (missing.length) throw new Error(`measurements: missing columns ${missing.join(', ')}`)
+  const seen = new Set()
+  return parsed.records.map((r, i) =&gt; {
+    const at = `measurements row ${i + 2} (${r.sample_code || 'no code'})`
+    if (!r.sample_code) throw new Error(`${at}: empty sample_code`)
+    if (seen.has(r.sample_code)) throw new Error(`${at}: duplicate sample_code`)
+    seen.add(r.sample_code)
+    const dropped = yes(r.dropped)
+    if (dropped &amp;&amp; !r.drop_reason) throw new Error(`${at}: a dropped sample needs a drop_reason`)
+    return { code: r.sample_code, measured: dropped &amp;&amp; r.measured === '' ? null : num(r.measured, `${at} measured`), dropped,
+      dropReason: r.drop_reason, measuredOn: r.measured_on, method: r.method }
+  })
+}</code></pre>
+<p class="codesrc">pilot/pilot_lib.mjs, lines 88-102</p>
+  <ul>
+    <li>A dropped sample must carry a <code>drop_reason</code> (line 98), and the README requires that the reason be stated "without having seen the predictions". The lab cannot see the predictions before the reveal, because only the hash is public, so a drop decided before the reveal cannot have been chosen by looking at errors.</li>
+    <li>A dropped sample may have an empty measured value (line 99); a kept one must have a number.</li>
+    <li>Dropped and unmeasured samples are listed by name in <code>score.json</code>.</li>
+    <li>Any other departure from the protocol goes into a dated <code>deviations.md</code> "before scoring", which the scorer copies whole into the output with <code>--deviations</code>. The record of what went differently cannot be separated from the score.</li>
+  </ul>
+  <p>The test suite (<code>pilot/pilot.test.mjs</code>, 13 tests per DEC-042) covers each of these: the CSV parser with quotes and CRLF; the thresholds for 10 and 20; refusal of inverted intervals, duplicate codes, example rows and wrong arms; a drop without a reason; bootstrap determinism; Gate 1 at 7 and 6 inside; dropped and unmeasured samples; Gate 2; the strict yes/no; unvalidated samples counted against the rule but not in coverage; the minimum of 8; an end-to-end commit, score and refused re-saved file; and the refusal to seal a file git would commit.</p>
+
+  <h3 id="ch-17-7">17.7 Worked example: scoring an invented batch</h3>
+  <div class="example"><p class="exh">Worked example: a phase 1 concrete batch (every number in this example is INVENTED)</p>
+  <p>Nothing in this example is a measurement, a prediction of the project's model, or a result. The ten mixes, the predictions, the interval half-width, the rule's constants and the measured strengths were made up to show how the scorer works. The scoring itself was done by importing the repository's own <code>pilot/pilot_lib.mjs</code> (read only) into a small script in this book's working folder, so every derived number below is what the real code produces for these invented inputs.</p>
+  <p><strong>The set-up (invented).</strong> A lab is about to cast ten mixes it had planned anyway, coded LAB-01 to LAB-10, with water-to-binder ratios from 0.35 to 0.60, and will crush cylinders at 28 days. The simple rule is Abrams' law with constants the lab fitted to its own past results, \(f_{28} = A / B^{w/b}\), here invented as \(A = 100\) MPa and \(B = 8\). The model's 90% interval is taken as the prediction ±7.5 MPa (invented). LAB-05, with a superplasticizer dose above the training data's range (invented), is declared <code>outside_training = yes</code> before sealing. All intervals are <code>interval_validated = yes</code>, since no recorded decision says the concrete interval fails for any kind of mix.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Sample</th><th>w/b</th><th>Prediction</th><th>low90</th><th>high90</th><th>Rule (Abrams)</th><th>Outside training</th></tr></thead>
+    <tbody>
+      <tr><td>LAB-01</td><td class="n">0.40</td><td class="n">46.0</td><td class="n">38.5</td><td class="n">53.5</td><td class="n">43.5</td><td>no</td></tr>
+      <tr><td>LAB-02</td><td class="n">0.45</td><td class="n">41.2</td><td class="n">33.7</td><td class="n">48.7</td><td class="n">39.2</td><td>no</td></tr>
+      <tr><td>LAB-03</td><td class="n">0.50</td><td class="n">30.4</td><td class="n">22.9</td><td class="n">37.9</td><td class="n">35.4</td><td>no</td></tr>
+      <tr><td>LAB-04</td><td class="n">0.55</td><td class="n">33.0</td><td class="n">25.5</td><td class="n">40.5</td><td class="n">31.9</td><td>no</td></tr>
+      <tr><td>LAB-05</td><td class="n">0.35</td><td class="n">52.3</td><td class="n">44.8</td><td class="n">59.8</td><td class="n">48.3</td><td>yes</td></tr>
+      <tr><td>LAB-06</td><td class="n">0.48</td><td class="n">37.5</td><td class="n">30.0</td><td class="n">45.0</td><td class="n">36.9</td><td>no</td></tr>
+      <tr><td>LAB-07</td><td class="n">0.60</td><td class="n">22.8</td><td class="n">15.3</td><td class="n">30.3</td><td class="n">28.7</td><td>no</td></tr>
+      <tr><td>LAB-08</td><td class="n">0.42</td><td class="n">42.7</td><td class="n">35.2</td><td class="n">50.2</td><td class="n">41.8</td><td>no</td></tr>
+      <tr><td>LAB-09</td><td class="n">0.52</td><td class="n">35.1</td><td class="n">27.6</td><td class="n">42.6</td><td class="n">33.9</td><td>no</td></tr>
+      <tr><td>LAB-10</td><td class="n">0.58</td><td class="n">29.0</td><td class="n">21.5</td><td class="n">36.5</td><td class="n">29.9</td><td>no</td></tr>
+    </tbody>
+  </table></div>
+  <p>Check one rule value by hand: for \(w/b = 0.40\), \(8^{0.40} = e^{0.40 \ln 8} = e^{0.8318} = 2.297\), and \(100/2.297 = 43.5\) MPa.</p>
+  <p><strong>Sealing.</strong> <code>seal()</code> prepends <code># pilot predictions, batch DEMO-invented-b1</code> and a salt line. For a reproducible example a visible demonstration salt of 32 hex characters (<code>0123456789abcdef0123456789abcdef</code>) was used; the real script draws 16 random bytes and must never be given a predictable salt. The sealed file's SHA-256 is <code>4254145c0d86bc91c3c8d43eda70165c0e3521442c638480461d598df219e3b0</code>. A public record in the format of <code>commit_predictions.mjs</code> would then read (the batch name, model commit and time are invented; the two scoring-code digests are the real SHA-256 of <code>pilot/pilot_lib.mjs</code> and <code>pilot/score_pilot.mjs</code> in the checkout this chapter was written from, and they change whenever either file changes):</p>
+  <pre><code class="lang-json">{
+ "batch": "DEMO-invented-b1",
+ "phase": 1,
+ "property": "compressive strength, 28 d cylinders",
+ "unit": "MPa",
+ "model_commit": "1234abc",
+ "predictions_sha256": "4254145c0d86bc91c3c8d43eda70165c0e3521442c638480461d598df219e3b0",
+ "n_samples": 10,
+ "samples_per_arm": { "planned": 10 },
+ "n_flagged_outside_training": 1,
+ "n_interval_not_validated": 0,
+ "scoring_code_sha256": {
+  "pilot_lib.mjs": "37eb4a5864decdc4d410df87025cff3ccafb55ea99c1399b4a544cb63172c13f",
+  "score_pilot.mjs": "eae1605c92d79e6f1d01d66e549e2ed07f38a9abd4518228554d3bc429fc01e2"
+ },
+ "created_utc": "2027-01-27T15:04:00.000Z",
+ "note": "..."
+}</code></pre>
+  <p><strong>Measurement (invented).</strong> Nine cylinders were crushed. LAB-08 was dropped with the reason "end capping failed before loading", stated before the reveal.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Sample</th><th>Measured</th><th>Inside?</th><th>|model error|</th><th>|rule error|</th><th>\(d_i\)</th></tr></thead>
+    <tbody>
+      <tr><td>LAB-01</td><td class="n">47.8</td><td>yes</td><td class="n">1.80</td><td class="n">4.30</td><td class="n">−2.50</td></tr>
+      <tr><td>LAB-02</td><td class="n">38.9</td><td>yes</td><td class="n">2.30</td><td class="n">0.30</td><td class="n">+2.00</td></tr>
+      <tr><td>LAB-03</td><td class="n">29.1</td><td>yes</td><td class="n">1.30</td><td class="n">6.30</td><td class="n">−5.00</td></tr>
+      <tr><td>LAB-04</td><td class="n">34.6</td><td>yes</td><td class="n">1.60</td><td class="n">2.70</td><td class="n">−1.10</td></tr>
+      <tr><td>LAB-05</td><td class="n">43.9</td><td>no (below 44.8)</td><td class="n">8.40</td><td class="n">4.40</td><td class="n">+4.00</td></tr>
+      <tr><td>LAB-06</td><td class="n">36.2</td><td>yes</td><td class="n">1.30</td><td class="n">0.70</td><td class="n">+0.60</td></tr>
+      <tr><td>LAB-07</td><td class="n">24.5</td><td>yes</td><td class="n">1.70</td><td class="n">4.20</td><td class="n">−2.50</td></tr>
+      <tr><td>LAB-08</td><td>dropped</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+      <tr><td>LAB-09</td><td class="n">43.4</td><td>no (above 42.6)</td><td class="n">8.30</td><td class="n">9.50</td><td class="n">−1.20</td></tr>
+      <tr><td>LAB-10</td><td class="n">30.8</td><td>yes</td><td class="n">1.80</td><td class="n">0.90</td><td class="n">+0.90</td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>Coverage.</strong> \(n = 9\) validated, scored samples, 7 inside. For \(n = 9\): \(F(5) = 0.0083 \le 0.02\) and \(F(6) = 0.0530 \gt 0.02\), so the batch fails at 5 or fewer. 7 \(\gt\) 5: <strong>pass</strong>. The scorer adds that a calibrated interval fails this test 0.83% of the time and one with true coverage 60% fails it 52% of the time. Separately: the one sample flagged outside training (LAB-05) was outside its interval, 0 of 1, reported and not tested.</p>
+  <p><strong>Error against the rule.</strong> Model MAE \(= 28.5/9 = 3.167\) MPa; rule MAE \(= 33.3/9 = 3.700\) MPa; \(\bar d = -0.533\) MPa. The seeded bootstrap (2,000 resamples, seed 42) gives a 95% interval of −2.122 to +1.134 MPa. The model is "no worse" (\(\bar d \le 0\)), but the interval crosses zero: <strong>no claim that the model is better than the rule</strong>.</p>
+  <p><strong>Gate 1.</strong> Not worse than the rule, coverage assessable (9 ≥ 8) and passed: <strong>PASS</strong>, with the scorer's reason "7 of 9 validated intervals hold the measured value (fail at 5 or fewer); model MAE 3.167 vs rule 3.700 on all 9 scored samples".</p>
+  <p><strong>What a pass means here.</strong> It means the model survived one honest chance to fail. It does not mean the model beats Abrams' law (the interval allows the rule to be 1.1 MPa better), and it does not mean the intervals are calibrated (a 60% interval would pass this test about half the time). The paired differences have standard deviation 2.71 MPa; demonstrating a 0.53 MPa advantage at that spread would need about 100 samples.</p>
+  <p><strong>The same batch, cheated (to show what the rules prevent).</strong> Suppose that after the reveal someone "dropped" LAB-05 and LAB-09, the two misses, as "suspect specimens". Rescored with the same code: model MAE 1.686, rule MAE 2.771, difference −1.086 with interval −2.772 to +0.600, and coverage 7 of 7. The model looks twice as good. But only 7 validated samples remain, so coverage is "not assessable" and Gate 1 reads <strong>not assessable</strong>, not pass. The minimum of 8 blunts this particular cheat, and the real defence is earlier: a drop must be stated "without having seen the predictions", and a drop made after the reveal would have to go in the dated deviation log that the score quotes whole.</p>
+  </div>
+
+  <h3 id="ch-17-8">17.8 The planned first pilot is concrete, with Abrams' law as the rule</h3>
+  <p>Which family goes first is a practical choice. The roadmap argues for concrete: "It has a designer with a cautious estimate, measured strength data, and a lab test that is routine. The alloy, corrosion and solid-electrolyte pages also propose candidates, but [Likely] checking one of those (a melt, an exposure test, a synthesis) costs a lab more time and money than casting and crushing cylinders." (<code>docs/PRODUCT_AND_COMPANY_ROADMAP.md</code>, step 2). The planned design, as far as the repository's documents and code determine it:</p>
+  <ul>
+    <li><strong>Phase 1 first, on mixes the lab is already casting.</strong> Ten to fifteen mixes the lab has planned for its own reasons, arm <code>planned</code>. Nothing extra is cast for the project, which makes the first ask of a lab small. The roadmap frames 10 to 15 mixes per list as the honest size of a first pilot: "a demonstration and an estimate, not proof". Section 17.4 shows what that size buys: with 10 validated samples the coverage test fails a calibrated model about 1.3% of the time and catches a 60% interval about 62% of the time; with 15 the catch rate is 78% (\(k^{*}(15) = 10\)).</li>
+    <li><strong>Abrams' law as the simple rule.</strong> Strength falls with the water-to-cement ratio, \(f = A/B^{w/c}\), with \(A\) and \(B\) fitted to the lab's own earlier results; it is the rule a concrete technologist would reach for first, and the project already uses Abrams' water-to-equivalent-cement ratio as one of its "textbook strength laws" (README, "Giving it the textbook laws"). The repository does not record which form of the rule, which cement-equivalence factors for slag and fly ash, or which past results the constants are fitted on; those must be fixed at kickoff, before sealing, like the phase 2 goal, target and repeatability. The pilot's protocol document, which would hold them, is not in the repository, so this chapter cannot check its wording.</li>
+    <li><strong>Data that never enter git or any web API.</strong> The lab's mix designs stay in <code>pilot/private/</code> (ignored by git) or outside the repository, and the commit script refuses anything else (section 17.2). Predictions should be made with the app running locally: <code>docs/LOCAL_APP.md</code> states that the local copy "makes no network request other than to <code>127.0.0.1</code>", whereas the hosted page's "Ping server for a new batch" sends the request to a server function (<code>api/design.js</code>). For a pilot, the second path must not be used.</li>
+    <li><strong>A 28-day cure sets the clock.</strong> "A 28-day cure makes each round five to six weeks" (roadmap). Phase 2 therefore comes months after phase 1, not days.</li>
+  </ul>
+
+  <h4>Questions to settle before the first concrete batch is sealed</h4>
+  <ol>
+    <li><strong>Which 90% interval?</strong> The pilot needs a two-sided interval (<code>low90</code>, <code>high90</code>). The concrete designer's trees ship an expected-strength model and a cautious 10th-percentile model whose measured coverage is 87.7% (<code>public/model/metrics.json</code>), a one-sided bound. The page's network has a two-sided ±11.1 MPa interval that held for 93 in 100 held-out results, but it is not the designer's model. The repository does not yet say which interval the concrete pilot will seal, or how it was validated; that choice belongs in the protocol before kickoff, and if no validated two-sided interval exists for the chosen model, DEC-042's logic would argue for writing that down rather than sealing an untested one as validated.</li>
+    <li><strong>Which mixes are outside training?</strong> For concrete there is no rule like DEC-040's; DEC-042 notes that for families other than surfactants "the flag is a judgment with no rule behind it". Mixes with ingredients the model cannot represent (air entrainment, silica fume, a different cement type; Chapter 20) should be flagged before sealing, and a lab whose batch is mostly such mixes is testing the model outside its data, which is worth knowing but should be declared.</li>
+    <li><strong>What is one sample?</strong> One mix tested at one age, reported as the mean of the lab's usual number of cylinders. Each mix should appear once per batch, because the bootstrap treats rows as independent.</li>
+    <li><strong>Who holds the link?</strong> The lab should receive the commitment link before casting and keep the message: it is the only independent evidence of when the commitment existed.</li>
+  </ol>
+
+  <aside class="warn"><p>The pilot measures the model at one lab, on one property, with that lab's materials. The roadmap: "Do not claim more than was tested. One property, one material class and one lab's protocol support exactly that." A passing first batch is the beginning of outside evidence, not the end of it.</p></aside>
+
+  <h3 id="ch-17-9">17.9 What the pilot cannot show, and what would make it stronger</h3>
+  <p>Read the protocol's limits as carefully as its rules.</p>
+  <ul>
+    <li><strong>Phase 1 is not the product question.</strong> It checks predictions on mixes the lab chose. The product claim is that the tool's choices are better (fewer trial batches to a passing mix, lower CO<sub>2</sub>), which only phase 2 begins to test, and the roadmap's sizing shows how far a first pilot is from settling it: "With 10 mixes per list, 9 passing has a 95% interval of 60% to 98%. Telling 60% from 90% needs about 31 mixes per list, and 70% from 90% about 62 (two-sided 5% test, 80% power)." Those figures can be reproduced. A Wilson score interval for 9 of 10 is 0.596 to 0.982. The usual sample-size formula for comparing two proportions \(p_1\) and \(p_2\), \(n = \big(z_{\alpha/2}\sqrt{2\bar p\bar q} + z_{\beta}\sqrt{p_1q_1 + p_2q_2}\big)^2/(p_1-p_2)^2\) with \(\bar p = (p_1+p_2)/2\), \(q = 1-p\), \(z_{\alpha/2} = 1.96\) and \(z_\beta = 0.84\), gives 31.5 for 0.6 against 0.9 and 61.6 for 0.7 against 0.9.</li>
+    <li><strong>The selection effect is untested in phase 1.</strong> Section 17.1's winner's curse acts on the tool's own picks. Phase 1 samples are the lab's picks, so a phase 1 pass says nothing about coverage on selected candidates (roadmap step 4).</li>
+    <li><strong>Blinding is partial.</strong> The model is public, so a lab could compute predictions itself before measuring. The protocol does not depend on the lab's ignorance: the measurements are physical, and the drops are constrained by stated reasons. But a lab that is keen for the tool to succeed should not run it on its own samples before crushing them.</li>
+    <li><strong>One batch is one draw.</strong> Power at \(n = 10\) is 62% against a badly miscalibrated interval. Repeated batches, all committed publicly and all scored, are what turn a pilot into evidence; the public list of commitments is what stops a favourable batch from being reported alone.</li>
+  </ul>
+  <p>What the pilot does guarantee is narrower and more valuable than a large claim: whatever the result, it will be a result the project could not have tuned, scored by rules fixed before any data existed, on measurements made by someone else. That is the kind of evidence the rest of this book could not produce.</p>
+
+  <div class="exercises"><h3 id="ch-17-ex">Exercises</h3><ol>
+    <li>Compute \(k^{*}(n)\) for \(n = 15\) with \(\alpha = 0.02\) and \(p_0 = 0.9\), and the catch rate at a true coverage of 0.6. <details><summary>Answer</summary>\(F(10) = 0.0127 \le 0.02\) and \(F(11) = 0.0556 \gt 0.02\), so \(k^{*} = 10\): 10 or fewer inside out of 15 fails, 11 passes. The catch rate is \(P_{0.6}(X \le 10) = 0.78\).</details></li>
+    <li>Why does the power of the coverage test fall from 46% at \(n = 6\) to 29% at \(n = 7\)? <details><summary>Answer</summary>The fail mark stays at \(k^{*} = 3\) for both sizes, because for \(n = 7\), \(F(4) = 0.0257\) exceeds the 2% budget. With one more sample and the same mark, the fail region \(X \le 3\) covers a smaller share of the distribution under 60% coverage (the expected count rises from 3.6 to 4.2), so power drops. Discrete counts make power a sawtooth in \(n\).</details></li>
+    <li>A colleague proposes hashing each prediction row separately and publishing the ten digests, "so the lab can check each sample on its own". What goes wrong? <details><summary>Answer</summary>Each row has a tiny plausible space (a sample code the lab knows, and values the public model at the recorded commit reproduces), so an unsalted per-row digest can be brute-forced and reveals each sample's inputs or predictions. Salting each row separately would restore hiding, but it also publishes the row count per digest and invites partial reveals. One salted digest of the whole file is simpler and binds the batch as a unit.</details></li>
+    <li>In the invented batch of section 17.7, recompute the model and rule MAEs if LAB-08 had been measured at 41.0 MPa, and say whether coverage and Gate 1 change. <details><summary>Answer</summary>LAB-08's interval is 35.2 to 50.2, so 41.0 is inside: 8 of 10 inside, \(k^{*}(10) = 6\), pass. Model error \(|42.7 - 41.0| = 1.7\), rule error \(|41.8 - 41.0| = 0.8\). Model MAE \(= (28.5 + 1.7)/10 = 3.02\); rule MAE \(= (33.3 + 0.8)/10 = 3.41\); \(\bar d = -0.39\). The model is still no worse, so Gate 1 still passes; the bootstrap interval (which needs the code to compute exactly) will still cross zero.</details></li>
+    <li>Explain why <code>yesNo</code> refuses a blank <code>interval_validated</code> while <code>yes</code> accepts a blank <code>outside_training</code> as "no". <details><summary>Answer</summary>A blank <code>interval_validated</code> treated as "yes" would put a sample into the coverage test by default, and treated as "no" would take it out by default; either way a forgotten cell would decide which test a sample enters. DEC-042 requires the label to be a deliberate, recorded choice. <code>outside_training</code> changes no test, only a reported subset, so a default of "no" cannot alter a verdict.</details></li>
+    <li>A model has true coverage 0.80 on a lab's samples. What is the chance it fails the coverage test in a batch of 10? In a batch of 20? <details><summary>Answer</summary>\(P(X \le 6)\) for \(\mathrm{Binomial}(10, 0.8)\) is about 0.12; \(P(X \le 14)\) for \(\mathrm{Binomial}(20, 0.8)\) is about 0.20. A moderately miscalibrated interval usually passes small batches; only repeated batches would reveal it.</details></li>
+    <li>Why is the rule's prediction sealed in the same file as the model's, rather than computed after the measurements arrive? <details><summary>Answer</summary>Because the rule has free choices too: which form of Abrams' law, which constants, which cement-equivalence factors. Computed afterwards, those choices could drift (even unintentionally) toward a weaker rule, flattering the model. Sealing fixes the opponent as firmly as the model, the same principle as pre-registering baselines (LES-005).</details></li>
+    <li>The scorer refuses when the scoring code changed after the commitment. Give one legitimate reason the code might change between sealing and scoring, and what the protocol says to do. <details><summary>Answer</summary>A bug fix or a rule change for future batches (as DEC-042 changed <code>pilot_lib.mjs</code>). The batch should be scored with the code it was sealed under (check out the commit that added the commitment); if it must be scored with new code, <code>--allow-changed-script</code> records the change as a deviation in <code>score.json</code>.</details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-17-src">Sources for this chapter</h3><ul>
+    <li><code>pilot/README.md</code> (protocol steps, the rules table, "What 10 samples can show", file list)</li>
+    <li><code>pilot/pilot_lib.mjs</code>, <code>pilot/commit_predictions.mjs</code>, <code>pilot/score_pilot.mjs</code>, <code>pilot/pilot.test.mjs</code>, <code>pilot/predictions_template.csv</code>, <code>pilot/measurements_template.csv</code></li>
+    <li><code>docs/DECISIONS.md</code>: DEC-004, DEC-006, DEC-008, DEC-012, DEC-022, DEC-024, DEC-027, DEC-040, DEC-041, DEC-042; LES-005, LES-006</li>
+    <li><code>gpu/README.md</code>, sections "Outside-training rule for the surfactant families" and "Split 90% interval for the surfactant families"</li>
+    <li><code>docs/PRODUCT_AND_COMPANY_ROADMAP.md</code> (steps 2, 4 and 11; pilot sizing)</li>
+    <li><code>docs/LOCAL_APP.md</code> (offline use, no network requests); <code>docs/MODEL_RELEASE_CONTRACT.md</code>; <code>docs/ISOLATED_MODEL_TRAINING_PROTOCOL.md</code> section 3</li>
+    <li><code>README.md</code> ("What it does", "Known failure modes", "Giving it the textbook laws"); <code>public/model/metrics.json</code>; <code>docs/results/20261211T061729Z_nightly_REPORT.md</code>; <code>public/pipeline/index.json</code></li>
+    <li>Binomial thresholds, power, the invented batch and the sample-size checks: computed for this chapter with small scripts that import <code>pilot/pilot_lib.mjs</code> read-only; no repository file was changed.</li>
+    <li>NIST, FIPS PUB 180-4, Secure Hash Standard (2015). <a href="https://doi.org/10.6028/NIST.FIPS.180-4">doi:10.6028/NIST.FIPS.180-4</a></li>
+    <li>G. Brassard, D. Chaum, C. Crépeau, "Minimum disclosure proofs of knowledge", J. Comput. Syst. Sci. 37(2), 156-189 (1988). <a href="https://doi.org/10.1016/0022-0000(88)90005-0">doi:10.1016/0022-0000(88)90005-0</a></li>
+    <li>B. Efron, "Bootstrap methods: another look at the jackknife", Ann. Statist. 7(1), 1-26 (1979). <a href="https://doi.org/10.1214/aos/1176344552">doi:10.1214/aos/1176344552</a></li>
+    <li>E. B. Wilson, "Probable inference, the law of succession, and statistical inference", J. Am. Stat. Assoc. 22, 209-212 (1927). <a href="https://doi.org/10.1080/01621459.1927.10502953">doi:10.1080/01621459.1927.10502953</a></li>
+    <li>B. A. Nosek, C. R. Ebersole, A. C. DeHaven, D. T. Mellor, "The preregistration revolution", PNAS 115(11), 2600-2606 (2018). <a href="https://doi.org/10.1073/pnas.1708274114">doi:10.1073/pnas.1708274114</a></li>
+    <li>A. Gelman, E. Loken, "The statistical crisis in science", American Scientist 102(6), 460 (2014). <a href="https://doi.org/10.1511/2014.111.460">doi:10.1511/2014.111.460</a></li>
+    <li>D. A. Abrams, "Design of concrete mixtures", Bulletin 1, Structural Materials Research Laboratory, Lewis Institute, Chicago (1918).</li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Prospective test</dt><dd>A test in which predictions are fixed and published before the outcomes they predict exist.</dd>
+    <dt>Commitment scheme</dt><dd>A way to publish a value that binds the publisher to a message without revealing it until it is opened.</dd>
+    <dt>Binding</dt><dd>The property that a commitment cannot later be opened to a different message.</dd>
+    <dt>Hiding</dt><dd>The property that a commitment reveals nothing useful about its message before it is opened.</dd>
+    <dt>SHA-256</dt><dd>A cryptographic hash function that maps any byte string to a 256-bit digest, designed to make preimages and collisions infeasible to find.</dd>
+    <dt>Salt</dt><dd>Random data added to a message before hashing so that the digest of a guessable message cannot be found by trying candidates.</dd>
+    <dt>Dictionary attack</dt><dd>Recovering a hashed message by hashing every plausible candidate and comparing digests.</dd>
+    <dt>Winner's curse</dt><dd>The optimistic bias of predictions on items selected because their predictions were high.</dd>
+    <dt>Coverage test</dt><dd>The pilot's binomial test that fails a batch when too few measured values fall inside their 90% intervals.</dd>
+    <dt>False-fail rate</dt><dd>The probability that a correctly calibrated model fails a test; 2% at most in the pilot.</dd>
+    <dt>Power</dt><dd>The probability that a test fails a model that is in fact wrong in a stated way.</dd>
+    <dt>Percentile bootstrap</dt><dd>A confidence interval formed from the percentiles of a statistic recomputed on many resamples drawn with replacement.</dd>
+    <dt>Simple rule</dt><dd>The baseline prediction a practitioner would use without the tool, such as Abrams' law or the Fox equation, sealed with the model's predictions.</dd>
+    <dt>Gate 1</dt><dd>The phase 1 verdict: fail if the model is worse than the rule, otherwise pass or fail on coverage, or not assessable with fewer than 8 validated samples.</dd>
+    <dt>Gate 2</dt><dd>The phase 2 verdict: the tool's best measured sample must match the lab's best within the method's repeatability.</dd>
+    <dt>interval_validated</dt><dd>A sealed yes/no label saying whether a sample's 90% interval has passed a recorded check; "no" samples stay out of the coverage test.</dd>
+    <dt>outside_training</dt><dd>A sealed label declaring, before measurement, that a sample lies outside what the model was trained on.</dd>
+    <dt>Deviation log</dt><dd>A dated record of departures from the protocol, written before scoring and quoted whole in the score.</dd>
+    <dt>Repeatability</dt><dd>The scatter between repeated measurements of the same sample by the same method, used as the tolerance in Gate 2.</dd>
+    <dt>Domain shift</dt><dd>The change in a model's error when it is applied to data from a different source than it was trained on.</dd>
+  </dl>
+</section>

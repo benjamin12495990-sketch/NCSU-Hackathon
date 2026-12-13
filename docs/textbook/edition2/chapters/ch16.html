@@ -1,0 +1,885 @@
+<section class="chapter" id="ch-16" data-part="Part V Software">
+  <header class="chhead">
+    <p class="chnum">Chapter 16</p>
+    <h2>3D graphics and visualisation</h2>
+    <p class="chlede">The app draws seven kinds of 3D picture: a cubic metre of concrete as particles, alloy blocks on FCC and BCC lattices, crystal unit cells, electrolyte and insulator cells with swapped sites, polymer segments as balls and sticks, and a corroding plate. It also draws its 2D charts by hand in SVG. This chapter explains the three.js basics they rest on, the geometry each one computes (fractional coordinates, lattice constants, bond sticks, camera framing), how they stay fast and accessible, and, just as important, what each picture does not show.</p>
+  </header>
+
+  <h3 id="ch-16-1">16.1 Every picture is an illustration, and its caption says how far to trust it</h3>
+  <p>A 3D view of a predicted material is persuasive in a way a number is not, and that is a risk. The project's ground rule DEC-002, "every number is labelled for what it is", extends to pictures: each 3D view carries a caption that states what is to scale and what is not. The concrete stage says "Particle sizes and positions are not to scale." The crystal viewer says atom positions and the cell are to scale "as stored for this crystal in JARVIS-DFT" but "Sphere sizes are not atomic radii, no bonds are drawn". The insulator cell is the parent's calculated structure "not relaxed for" the new element, and "whether [the compound] keeps this structure, or is stable at all, is not checked". The polymer segment is "one low-energy conformer of this piece alone in vacuum ... the network does not use this geometry". The corrosion plate assumes "uniform corrosion of the top face at a constant rate" and warns that pitting "can perforate a plate far sooner than this".</p>
+  <div class="tw"><table>
+    <thead><tr><th>View</th><th>Component and geometry module</th><th>To scale</th><th>Not to scale or not shown</th></tr></thead>
+    <tbody>
+      <tr><td>Concrete mix</td><td><code>MixStage.jsx</code>, <code>particles.js</code></td><td>Particle counts follow volume shares</td><td>Particle sizes and positions</td></tr>
+      <tr><td>Crystal unit cell</td><td><code>sim/CrystalViewer.jsx</code>, <code>sim/crystalCell.js</code></td><td>Cell and atom positions</td><td>Sphere sizes, bonds; colours per crystal</td></tr>
+      <tr><td>Alloy block</td><td><code>AlloyResult.jsx</code>, <code>alloyLattice.js</code></td><td>Lattice type by the VEC rule, cell size estimated</td><td>Ordering, other phases; arrangement is random</td></tr>
+      <tr><td>Electrolyte cell</td><td><code>sim/ElectrolyteStructure.jsx</code>, <code>electrolyteCell.js</code></td><td>Measured parent structure</td><td>Relaxation after the nudge; whether the phase forms</td></tr>
+      <tr><td>Insulator cell</td><td><code>InsulatorStructure.jsx</code>, <code>insulatorStructure.js</code></td><td>Parent's DFT structure, scaled to guessed volume</td><td>Relaxation; whether the structure is kept</td></tr>
+      <tr><td>Polymer segment</td><td><code>PolymerChains.jsx</code>, <code>MoleculeViewer.jsx</code>, <code>moleculeModel.js</code></td><td>Atom positions of one conformer</td><td>The material: long chains, packing, motion</td></tr>
+      <tr><td>Corrosion plate</td><td><code>sim/CorrosionPlate.jsx</code>, <code>corrosionPlate.js</code></td><td>Thickness lost, rate × years</td><td>Localised corrosion, changing rates</td></tr>
+    </tbody>
+  </table></div>
+  <p>A pattern runs through the files: the geometry is computed in a plain module with no React and no three.js ("so it can be checked alone"), which has a test file, and a React component turns that geometry into a WebGL scene. The geometry is where correctness lives; the component is where performance and accessibility live.</p>
+
+  <h3 id="ch-16-2">16.2 three.js in one page: scene, camera, renderer, meshes, lights and a loop</h3>
+  <p><em>WebGL</em> is the browser's interface to the graphics processor (GPU): it draws triangles, nothing more. three.js is a library that builds the usual 3D concepts on top of it. Seven are enough for this app.</p>
+  <ul>
+    <li><strong>Scene</strong>: a tree of objects, each with a position, rotation and scale relative to its parent. A <code>Group</code> is an empty node used to move several objects together.</li>
+    <li><strong>Geometry</strong>: the triangles of a shape, stored in GPU buffers. <code>SphereGeometry(1, 24, 16)</code> is a unit sphere cut into 24 slices around and 16 bands from pole to pole; three.js builds two triangles per quad except one at each pole, so \(24 \times (2 \times 16 - 2) = 720\) triangles.</li>
+    <li><strong>Material</strong>: how a surface responds to light. <code>MeshStandardMaterial</code> is a physically based model with a base <code>color</code>, a <code>roughness</code> (0 mirror, 1 matte) and a <code>metalness</code>; <code>LineBasicMaterial</code> draws unlit lines.</li>
+    <li><strong>Mesh</strong>: a geometry plus a material placed in the scene. One mesh is normally one <em>draw call</em>, one command from the CPU to the GPU. Draw calls, not triangles, are usually the first limit in a browser.</li>
+    <li><strong>Lights</strong>: <code>HemisphereLight(sky, ground, intensity)</code> lights every surface with a blend from a sky colour (facing up) to a ground colour (facing down), a cheap stand-in for light bouncing around a room; <code>DirectionalLight</code> is a distant sun that gives shading and a sense of shape.</li>
+    <li><strong>Camera</strong>: <code>PerspectiveCamera(fov, aspect, near, far)</code>, described below.</li>
+    <li><strong>Renderer</strong>: <code>WebGLRenderer</code> owns the canvas and the WebGL context; <code>renderer.render(scene, camera)</code> draws one frame. A <em>render loop</em> calls it again on each display refresh through <code>requestAnimationFrame</code>.</li>
+  </ul>
+  <h4>The perspective camera, as mathematics</h4>
+  <p>A perspective camera is a pinhole. Put the camera at the origin looking down its negative \(z\) axis; a point at camera coordinates \((X, Y, Z)\) with \(Z \lt 0\) projects to the image plane at</p>
+  \[ x_{\text{ndc}} = \frac{X}{-Z \tan(\theta_h/2)}, \qquad y_{\text{ndc}} = \frac{Y}{-Z \tan(\theta_v/2)}, \]
+  <p>where \(\theta_v\) is the vertical field of view (the <code>fov</code> argument, in degrees), \(\theta_h\) the horizontal one, and "ndc" (normalised device coordinates) means the visible window spans \(-1\) to \(1\) in both directions. The two fields of view are tied by the aspect ratio \(A = \text{width}/\text{height}\):</p>
+  \[ \tan(\theta_h/2) = A \tan(\theta_v/2) \quad\Longleftrightarrow\quad \theta_h = 2\arctan\!\big(A\tan(\theta_v/2)\big). \]
+  <p>A point is visible when \(|x_{\text{ndc}}| \le 1\) and \(|y_{\text{ndc}}| \le 1\) and its depth lies between <code>near</code> and <code>far</code>. three.js encodes this in a \(4 \times 4\) projection matrix; whenever the aspect, near or far change, <code>camera.updateProjectionMatrix()</code> must be called, which every resize handler in the app does.</p>
+  <h4>Object placement as a matrix</h4>
+  <p>Every object's placement is a <em>model matrix</em> \(M = T R S\) in homogeneous coordinates: first scale by \(S = \operatorname{diag}(s_x, s_y, s_z, 1)\), then rotate by \(R\), then translate by \(T\). A vertex \(v\) of the unit sphere ends up at \(M v\). <code>Matrix4.compose(position, quaternion, scale)</code> builds exactly this product; the app uses it for every instanced sphere and stick. Rotations are stored as unit <em>quaternions</em> \(q = (\cos\frac{\psi}{2},\ \hat{n}\sin\frac{\psi}{2})\), a rotation by angle \(\psi\) about unit axis \(\hat{n}\), which compose without the gimbal lock of Euler angles.</p>
+  <h4>OrbitControls</h4>
+  <p>All views use three.js's <code>OrbitControls</code>: dragging moves the camera on a sphere around a target point. Every view turns zoom and pan off (the mouse wheel keeps scrolling the page; the crystal and molecule viewers offer + and − buttons instead), turns damping on (motion eases out after release, applied in <code>controls.update()</code> every frame), and turns slow automatic rotation on unless the visitor's system asks for reduced motion.</p>
+
+  <h3 id="ch-16-3">16.3 The concrete stage turns volume shares into 216 particles</h3>
+  <p>The stage under the concrete result shows "one cubic metre of the chosen mix" as a 6 × 6 × 6 cube of particles, coloured by ingredient. The only quantity in it is the number of particles of each colour, which follows each ingredient's share of the mix's volume (mass divided by density, the same volumes the designer uses, Chapter 15).</p>
+  <h4>Apportioning 216 sites: the largest-remainder method</h4>
+  <pre><code class="lang-js">export function buildParticles(mix, factors, ingredients) {
+  const sites = SIDE ** 3
+  const volumes = ingredients.map((name, i) =&gt; mix[i] / factors[name].density_kg_m3)
+  const total = volumes.reduce((s, v) =&gt; s + v, 0)
+
+  // Largest-remainder rounding, so the counts add up to exactly `sites` and
+  // any ingredient that is present gets at least one particle.
+  const exact = volumes.map((v) =&gt; (v / total) * sites)
+  const counts = exact.map((e, i) =&gt; (volumes[i] &gt; 0 ? Math.max(1, Math.floor(e)) : 0))
+  const order = exact.map((e, i) =&gt; [e - Math.floor(e), i]).sort((a, b) =&gt; b[0] - a[0])
+  let spare = sites - counts.reduce((s, c) =&gt; s + c, 0)
+  for (let k = 0; spare &gt; 0; k = (k + 1) % order.length) {
+    if (volumes[order[k][1]] &gt; 0) { counts[order[k][1]]++; spare-- }
+  }
+  for (let k = 0; spare &lt; 0; k = (k + 1) % counts.length) {
+    const biggest = counts.indexOf(Math.max(...counts))
+    counts[biggest]--; spare++
+  }</code></pre>
+<p class="codesrc">src/lib/particles.js, lines 31-48</p>
+  <p>Rounding each share to the nearest whole particle does not, in general, give a total of exactly 216. The <em>largest-remainder method</em> (Hamilton's method, used for allocating parliamentary seats) does: give each ingredient the floor of its exact quota \(e_i = 216\,V_i/\sum V\), then hand the remaining particles one at a time to the ingredients with the largest fractional parts \(e_i - \lfloor e_i \rfloor\). Here one rule is added: an ingredient that is present gets at least one particle, so 4 kg of superplasticizer does not vanish from the picture. If that rule pushes the total over 216, the second loop takes particles back from the largest count.</p>
+  <div class="example"><p class="exh">Worked example: the particles of two mixes</p>
+    <p>For the illustrative parent of Chapter 15, \((300, 100, 0, 180, 5, 950, 800)\) kg/m³, the exact quotas are cement 21.19, slag 7.72, fly ash 0, water 40.04, superplasticizer 1.03, coarse 78.86 and fine 67.16. Floors: 21, 7, 0, 40, 1, 78, 67, total 214; two spare particles go to the largest remainders, coarse (0.86) and slag (0.72). Result: 21, 8, 0, 40, 1, 79, 67. Cement is 21 of the 216 particles (9.8% of the volume) but, at 0.82 kg CO<sub>2</sub>e per kg, 74.6% of the mix's CO<sub>2</sub>: the picture makes the point that a small volume does most of the damage.</p>
+    <p>For its child \((189, 155, 0, 152, 4.3, 1015, 855)\) the quotas are 13.34, 11.97, 0, 33.81, 0.89, 84.23, 71.76. Superplasticizer's floor is 0, raised to 1 by the "present" rule; the other floors give a total of 213, so three spares remain, and they go to the largest remainders: slag (0.97), superplasticizer (0.89) and water (0.81). Superplasticizer ends with 2 particles for an exact share of 0.89. I ran <code>buildParticles</code> on both mixes to confirm these counts.</p>
+  </div>
+  <aside class="warn"><p>The child shows a small flaw. An ingredient raised to its minimum of one particle still competes for spare particles with its full fractional remainder (here 0.89), although it has already received more than its quota. A corrected rule would compute remainders as \(e_i - c_i\) after the minimum is applied, which would give the third spare particle to fine aggregate (remainder 0.76) and leave superplasticizer at 1. The error is one particle of 216 and the caption already says the picture is an illustration, but it is a real off-by-one in the apportionment.</p></aside>
+  <h4>Positions: a jittered grid shuffled the same way for every mix</h4>
+  <pre><code class="lang-js">  // The same sites are shuffled the same way for every mix, so switching
+  // between two mixes changes only the particles whose ingredient changed.
+  const rand = seeded(20261120)
+  const positions = []
+  const half = (SIDE - 1) / 2
+  for (let x = 0; x &lt; SIDE; x++)
+    for (let y = 0; y &lt; SIDE; y++)
+      for (let z = 0; z &lt; SIDE; z++)
+        positions.push([x - half + (rand() - 0.5) * 0.3, y - half + (rand() - 0.5) * 0.3, z - half + (rand() - 0.5) * 0.3])
+  for (let i = positions.length - 1; i &gt; 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    ;[positions[i], positions[j]] = [positions[j], positions[i]]
+  }
+
+  const particles = []
+  ingredients.forEach((name, i) =&gt; {
+    for (let c = 0; c &lt; counts[i]; c++) {
+      particles.push({ name, pos: positions[particles.length], ...LOOK[name] })
+    }
+  })</code></pre>
+<p class="codesrc">src/lib/particles.js, lines 50-69</p>
+  <p>Sites are the 216 points of a 6 × 6 × 6 grid centred on the origin (\(\text{half} = 2.5\), so coordinates run from −2.5 to 2.5), each nudged by up to ±0.15 in each direction so the packing does not look crystalline. The list is then shuffled with the Fisher-Yates algorithm: for \(i\) from the end down to 1, swap element \(i\) with a uniformly chosen element \(j \le i\), which gives every permutation the same probability. The seed is fixed (20261120), so every mix gets the same shuffled list of sites, and ingredients fill it in a fixed order. When the visitor switches between two mixes, a site keeps its ingredient unless the counts before it changed, so the picture changes only where the recipe did, "so switching between two mixes changes only the particles whose ingredient changed".</p>
+  <h4>The scene</h4>
+  <pre><code class="lang-js">  useEffect(() =&gt; {
+    const mount = mountRef.current
+    let renderer
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    } catch {
+      setFailed(true) // no WebGL on this device; the rest of the page still works
+      return
+    }
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    mount.appendChild(renderer.domElement)
+
+    const scene = new THREE.Scene()
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100)
+    camera.position.set(11, 7, 14.5)
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xb9c0d4, 1.5))
+    const sun = new THREE.DirectionalLight(0xffffff, 2.2)
+    sun.position.set(4, 9, 7)
+    scene.add(sun)
+
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableZoom = false
+    controls.enablePan = false
+    controls.enableDamping = true
+    controls.autoRotate = !still
+    controls.autoRotateSpeed = 1.2
+
+    const sphere = new THREE.SphereGeometry(1, 24, 16)
+    const materials = new Map()
+    materialsRef.current = materials
+    for (const { name, color } of model.legend) {
+      const hot = name === highlight
+      materials.set(
+        name,
+        new THREE.MeshStandardMaterial({
+          color,
+          roughness: name === 'water' ? 0.15 : 0.55,
+          metalness: 0.05,
+          transparent: name === 'water',
+          opacity: name === 'water' ? 0.75 : 1,
+          emissive: hot ? 0x2f56c8 : 0x000000,
+          emissiveIntensity: hot ? 0.22 : 0,
+        }),
+      )
+    }</code></pre>
+<p class="codesrc">src/components/MixStage.jsx, lines 22-67</p>
+  <p>Notes on the choices. The renderer is created in <code>try</code>: if the browser has WebGL turned off, the constructor throws and the page shows a sentence instead. <code>alpha: true</code> makes the canvas background transparent so the page's own (themed) background shows through. The pixel ratio is capped at 2: on a phone with a device pixel ratio of 3 or 4, rendering at full resolution would multiply the pixels to shade by up to 4 (\(4^2/2^2\)) for a difference few people can see. The camera's 35° field of view is narrow, like a short telephoto lens, which flattens perspective distortion of the cube. Water's material is transparent with low roughness (0.15) so it reads as liquid. The highlighted ingredient (cement by default) gets a blue emissive glow.</p>
+  <pre><code class="lang-js">    // Each particle starts scattered on a big sphere and flies to its site.
+    const count = model.particles.length
+    const meshes = model.particles.map((p, i) =&gt; {
+      const mesh = new THREE.Mesh(sphere, materials.get(p.name))
+      const a = i * 2.399963 // golden angle spreads the start points evenly
+      const y = 1 - (2 * (i + 0.5)) / count
+      const ring = Math.sqrt(1 - y * y)
+      mesh.userData = {
+        from: new THREE.Vector3(Math.cos(a) * ring, y, Math.sin(a) * ring).multiplyScalar(16),
+        to: new THREE.Vector3(...p.pos),
+        radius: p.radius,
+        hot: p.name === highlight,
+      }
+      scene.add(mesh)
+      return mesh
+    })</code></pre>
+<p class="codesrc">src/components/MixStage.jsx, lines 69-84</p>
+  <p>Each particle starts on a sphere of radius 16 and flies to its site. The start points use the <em>Fibonacci sphere</em> construction: for \(N\) points, point \(i\) has height \(y_i = 1 - 2(i + 0.5)/N\), ring radius \(\sqrt{1 - y_i^{2}}\), and azimuth \(i\,\gamma\) with the golden angle</p>
+  \[ \gamma = \pi\,(3 - \sqrt{5}) \approx 2.39996 \ \text{rad} \approx 137.5^\circ . \]
+  <p>Equal steps in \(y\) give equal areas on a sphere (Archimedes' hat-box theorem: the area of a spherical zone depends only on its height), and the golden angle, the "most irrational" rotation, keeps successive points from lining up in spirals. The result is a nearly uniform spray of start points with no clumping.</p>
+  <pre><code class="lang-js">    const start = performance.now()
+    const gap = 0.006
+    let frame
+    const tick = (now) =&gt; {
+      if (busy.training) { // let the neural network train; resume drawing afterwards
+        frame = requestAnimationFrame(tick)
+        return
+      }
+      const t = (now - start) / 1000
+      for (let i = 0; i &lt; meshes.length; i++) {
+        const { from, to, radius, hot } = meshes[i].userData
+        const p = still ? 1 : Math.min(1, Math.max(0, (t - i * gap) / 0.9))
+        const ease = 1 - (1 - p) ** 3
+        meshes[i].position.lerpVectors(from, to, ease)
+        const pulse = hot &amp;&amp; !still ? 1 + 0.16 * Math.sin(t * 4.5) : 1
+        meshes[i].scale.setScalar(radius * ease * pulse)
+      }
+      const settle = count * gap + 0.7
+      boxMaterial.opacity = still ? 0.45 : 0.45 * Math.min(1, Math.max(0, (t - settle) / 0.5))
+      controls.update()
+      renderer.render(scene, camera)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)</code></pre>
+<p class="codesrc">src/components/MixStage.jsx, lines 102-125</p>
+  <p>Particle \(i\) starts moving \(0.006\,i\) seconds after the stage appears and takes 0.9 s, so the 216 particles arrive over about \(216 \times 0.006 + 0.9 = 2.2\) s (<code>docs/DEMO.md</code> warns a presenter that the box "flies in over about two seconds, probably before you have scrolled to it", and that clicking another result card and back rebuilds it). Its progress \(p \in [0, 1]\) is shaped by the <em>ease-out cubic</em> \(e(p) = 1 - (1 - p)^{3}\), whose derivative \(3(1-p)^2\) is 3 at the start and 0 at the end: a fast launch and a gentle landing. Position is the linear interpolation \(\text{from} + e(p)(\text{to} - \text{from})\) (<code>lerpVectors</code>) and the radius grows with \(e(p)\), so particles appear from nothing. The highlighted ingredient pulses at \(1 + 0.16\sin(4.5t)\), a period of \(2\pi/4.5 = 1.4\) s. The box outline fades in over half a second once the last particle has settled. With reduced motion requested, \(p = 1\) at once: the picture is complete and still, apart from dragging.</p>
+  <p>The check <code>if (busy.training)</code> is a cooperative pause: while the concrete page's neural network trains in the same browser thread (Chapter 9), the stage skips its work but keeps its loop alive, so training gets the CPU and the picture resumes afterwards.</p>
+  <pre><code class="lang-js">    return () =&gt; {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      controls.dispose()
+      sphere.dispose()
+      boxGeometry.dispose()
+      boxMaterial.dispose()
+      for (const material of materials.values()) material.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss()
+      renderer.domElement.remove()
+    }
+  }, [model, highlight])
+
+  // Recolour in place when the theme changes (and after a rebuild), so toggling
+  // does not replay the fly-in.
+  useEffect(() =&gt; {
+    for (const [name, material] of materialsRef.current) material.color.set(ingredientColor(name, theme))
+  }, [theme, model, highlight])</code></pre>
+<p class="codesrc">src/components/MixStage.jsx, lines 127-145</p>
+  <p>Cleanup frees everything the effect created: the animation frame, the resize observer, the controls' event listeners, the geometries and materials (GPU buffers that JavaScript's garbage collector cannot see), the renderer and, with <code>forceContextLoss()</code>, the WebGL context itself. Browsers allow only a limited number of live WebGL contexts per page (often 16 <span class="unv">[unverified]</span>) and drop the oldest beyond that, so releasing contexts explicitly matters on a page where the stage is rebuilt for every new mix. The second effect recolours the existing materials when the theme changes, so toggling dark mode does not replay the fly-in.</p>
+  <aside class="note"><p><strong>Performance of this stage.</strong> It draws 216 separate meshes that share one geometry: 216 draw calls and \(216 \times 720 = 155{,}520\) triangles per frame, every frame, because the loop always renders (to animate the fly-in and the auto-rotation). It has no <code>IntersectionObserver</code>, so it keeps drawing when scrolled out of view. The later viewers (section 16.5) use instancing, render only when something changed, and stop when off screen. For 216 spheres the simple approach is fast enough on ordinary hardware; it is the one view that would need rework to scale.</p></aside>
+
+  <h3 id="ch-16-4">16.4 Crystal geometry: from fractional to Cartesian coordinates</h3>
+  <p>A crystal is a pattern repeated in three directions. Its <em>unit cell</em> is a parallelepiped spanned by three lattice vectors \(\mathbf{a}, \mathbf{b}, \mathbf{c}\), and every atom is given by <em>fractional coordinates</em> \(\mathbf{f} = (f_1, f_2, f_3)\), its position in units of those vectors:</p>
+  \[ \mathbf{r} = f_1\,\mathbf{a} + f_2\,\mathbf{b} + f_3\,\mathbf{c} = L^{\mathsf{T}}\mathbf{f}, \qquad L = \begin{pmatrix} \mathbf{a}^{\mathsf{T}} \\ \mathbf{b}^{\mathsf{T}} \\ \mathbf{c}^{\mathsf{T}} \end{pmatrix}, \]
+  <p>with \(L\) the <em>lattice matrix</em> whose rows are the three vectors (in ångström) and \(\mathbf{r}\) the Cartesian position. Fractional coordinates in \([0, 1)\) are inside the cell; adding an integer vector \((n_1, n_2, n_3)\) moves to the same site in a neighbouring cell. Structure files store \(L\) and \(\mathbf{f}\) because fractional coordinates express the symmetry directly and do not change when the cell is uniformly scaled, which section 16.8 uses. The export format in <code>public/pipeline/structures.json</code> (read through <code>src/components/sim/crystalCell.js</code>) is <code>{ formula, L, X, E }</code>: the lattice rows, the fractional coordinates and the element of each atom.</p>
+  <pre><code class="lang-js">export function cellModel(cell) {
+  if (!validCell(cell)) return null
+  const [a, b, c] = cell.L
+  const mid = [0, 1, 2].map((k) =&gt; (a[k] + b[k] + c[k]) / 2)
+  const cart = (f) =&gt; [0, 1, 2].map((k) =&gt; f[0] * a[k] + f[1] * b[k] + f[2] * c[k])
+  const centred = (f) =&gt; cart(f).map((v, k) =&gt; v - mid[k])
+
+  const index = new Map()
+  const elements = []
+  const frac = cell.X.map((x) =&gt; x.map((v) =&gt; v - Math.floor(v)))
+  frac.forEach((f, i) =&gt; {
+    const el = String(cell.E[i])
+    if (!index.has(el)) {
+      index.set(el, elements.length)
+      elements.push({ el, slot: elements.length % PALETTE_SIZE, n: 0, positions: [] })
+    }
+    const e = elements[index.get(el)]
+    e.n++
+    const shifts = f.map((v) =&gt; (v &lt; EDGE ? [0, 1] : v &gt; 1 - EDGE ? [0, -1] : [0]))
+    for (const sx of shifts[0]) for (const sy of shifts[1]) for (const sz of shifts[2]) e.positions.push(centred([f[0] + sx, f[1] + sy, f[2] + sz]))
+  })</code></pre>
+<p class="codesrc">src/components/sim/crystalCell.js, lines 39-59</p>
+  <p>Line by line: <code>mid</code> is \((\mathbf{a} + \mathbf{b} + \mathbf{c})/2\), the Cartesian centre of the cell, subtracted so the cell turns about its own middle. <code>cart</code> is exactly \(L^{\mathsf{T}}\mathbf{f}\) written out per component \(k\): \(r_k = f_1 a_k + f_2 b_k + f_3 c_k\). Each fractional coordinate is wrapped into \([0, 1)\) with \(v - \lfloor v \rfloor\). Then the <em>face copies</em>: an atom on a face of the cell (fractional coordinate within \(10^{-3}\) of 0 or 1) belongs equally to the neighbouring cell, and a picture of one cell looks wrong without it on the opposite face too. For each coordinate near 0, the shifts are \(\{0, +1\}\); near 1, \(\{0, -1\}\); otherwise \(\{0\}\). The triple loop takes every combination, so an atom on an edge is drawn 4 times and one on a corner 8 times. The caption reports both numbers ("<code>drawn</code> spheres for <code>atoms</code> atoms").</p>
+  <div class="example"><p class="exh">Worked example: a hexagonal cell</p>
+    <p>Take a hexagonal cell with \(\mathbf{a} = (3, 0, 0)\), \(\mathbf{b} = (-1.5, 2.598, 0)\) (length 3, at 120° to \(\mathbf{a}\)) and \(\mathbf{c} = (0, 0, 5)\), with atom A at \((0, 0, 0)\) and atom B at \((\tfrac13, \tfrac23, \tfrac12)\).</p>
+    <p>B's Cartesian position: \(\tfrac13(3, 0, 0) + \tfrac23(-1.5, 2.598, 0) + \tfrac12(0, 0, 5) = (1 - 1,\ 1.732,\ 2.5) = (0, 1.732, 2.5)\). The centre is \(\text{mid} = (0.75, 1.299, 2.5)\), so B is drawn at \((-0.75, 0.433, 0)\). A sits at a corner: all three coordinates are 0, each gets shifts \(\{0, 1\}\), and A is drawn 8 times, once at each corner. The cell model holds 9 spheres for 2 atoms.</p>
+    <p>The cell's volume is the scalar triple product \(V = \mathbf{a}\cdot(\mathbf{b}\times\mathbf{c}) = \det L\). Here \(\mathbf{b}\times\mathbf{c} = (2.598 \times 5,\ 1.5 \times 5,\ 0) = (12.99, 7.5, 0)\) and \(V = 3 \times 12.99 = 38.97\) Å³, which agrees with the hexagonal formula \(\tfrac{\sqrt3}{2}a^{2}c = 0.866 \times 9 \times 5\). I checked the drawn positions by running <code>cellModel</code> on this cell.</p>
+  </div>
+  <p><code>cellSummary</code> recovers the conventional cell parameters from \(L\): lengths \(a = |\mathbf{a}|\) and so on, and angles by the dot product, \(\alpha = \arccos\frac{\mathbf{b}\cdot\mathbf{c}}{|\mathbf{b}||\mathbf{c}|}\), \(\beta\) between \(\mathbf{a}\) and \(\mathbf{c}\), \(\gamma\) between \(\mathbf{a}\) and \(\mathbf{b}\). The cosine is clipped to \([-1, 1]\) before <code>Math.acos</code>, because rounding can push a dot product of parallel vectors to 1.0000000002 and <code>acos</code> would return <code>NaN</code>.</p>
+  <h4>One sphere size, from the shortest distance in the crystal</h4>
+  <pre><code class="lang-js">  // Shortest distance between two atoms of the crystal: every pair in the cell, against the 27 neighbouring copies of the second one.
+  const pos = frac.map(cart)
+  const moves = []
+  for (let i = -1; i &lt;= 1; i++) for (let j = -1; j &lt;= 1; j++) for (let k = -1; k &lt;= 1; k++) moves.push([i, j, k, ...cart([i, j, k])])
+  let nearest = Infinity
+  for (let i = 0; i &lt; pos.length; i++) {
+    for (let j = i; j &lt; pos.length; j++) {
+      for (const m of moves) {
+        if (i === j &amp;&amp; m[0] === 0 &amp;&amp; m[1] === 0 &amp;&amp; m[2] === 0) continue
+        const d = Math.hypot(pos[j][0] + m[3] - pos[i][0], pos[j][1] + m[4] - pos[i][1], pos[j][2] + m[5] - pos[i][2])
+        if (d &lt; nearest) nearest = d
+      }
+    }
+  }
+
+  const corners = []
+  for (let i = 0; i &lt;= 1; i++) for (let j = 0; j &lt;= 1; j++) for (let k = 0; k &lt;= 1; k++) corners.push([i, j, k])
+  const edges = []
+  for (let p = 0; p &lt; 8; p++) {
+    for (let q = p + 1; q &lt; 8; q++) {
+      const differ = [0, 1, 2].filter((k) =&gt; corners[p][k] !== corners[q][k]).length
+      if (differ === 1) edges.push(...centred(corners[p]), ...centred(corners[q]))
+    }
+  }
+  const half = Math.max(...corners.map((f) =&gt; Math.hypot(...centred(f))))
+  const atomRadius = Number.isFinite(nearest) &amp;&amp; nearest &gt; 0 ? Math.min(0.45 * nearest, Math.max(0.3 * nearest, 0.06 * half)) : 0.12 * half
+  return {
+    elements, edges, atomRadius, radius: half + atomRadius, nearest: Number.isFinite(nearest) ? nearest : null,
+    atoms: cell.E.length, drawn: elements.reduce((s, e) =&gt; s + e.positions.length, 0),
+  }</code></pre>
+<p class="codesrc">src/components/sim/crystalCell.js, lines 61-90</p>
+  <p>Spheres must not overlap or the structure becomes an unreadable blob. The viewer uses one radius for all atoms, a share of the shortest interatomic distance \(d_{\min}\). Because the crystal repeats, the nearest neighbour of an atom may be in the next cell, so the loop compares every pair \((i, j)\) of atoms in the cell, including an atom with its own copies, against all 27 translations \((n_1, n_2, n_3) \in \{-1, 0, 1\}^3\) of the second atom (the zero translation is skipped for \(i = j\)). This is the <em>minimum-image</em> idea: for most cells the nearest copy is within one cell. It is not guaranteed for very skewed cells, where a reduced cell (Niggli or Delaunay reduction) would be needed first; the code does not reduce cells, a limitation that matters only for unusual exports. The radius rule is</p>
+  \[ r_{\text{atom}} = \min\!\big(0.45\,d_{\min},\ \max(0.3\,d_{\min},\ 0.06\,h)\big), \]
+  <p>with \(h\) the largest distance from the centre to a corner. Spheres are at most 0.45 of the shortest distance (two of them cannot touch, since \(0.45 + 0.45 \lt 1\)), at least 0.3 of it, and within that band 6% of the cell's half-diagonal, so atoms in a large cell are not drawn as specks. The 12 edges are found as the pairs of the 8 corners that differ in exactly one fractional coordinate. The drawing radius <code>half + atomRadius</code> bounds everything drawn and is used to frame the camera. In the hexagonal example \(d_{\min} = 3.0\) Å (A to its copy along \(\mathbf{a}\)), \(h = 3.61\) Å, and \(r_{\text{atom}} = \min(1.35, \max(0.9, 0.22)) = 0.9\) Å.</p>
+
+  <h3 id="ch-16-5">16.5 The crystal viewer: instancing, framing and drawing only when needed</h3>
+  <p><code>src/components/sim/CrystalViewer.jsx</code> is the most refined of the viewers, and the alloy, electrolyte and insulator pictures all reuse it. Its header lists the design: three.js "is fetched only when this component first mounts, so it stays out of the page's main bundle", the stage "is built once and reused as the visitor picks other crystals; everything is disposed on unmount", and "No colour is written in this file".</p>
+  <h4>Instancing</h4>
+  <pre><code class="lang-js">  // Every sphere at its place, at `scale` of its full size (the short grow-in when a crystal is picked).
+  const place = (scale) =&gt; {
+    size.setScalar(atomRadius * scale)
+    for (const mesh of meshes) {
+      mesh.userData.positions.forEach((p, i) =&gt; {
+        matrix.compose(at.set(p[0], p[1], p[2]), turn, size)
+        mesh.setMatrixAt(i, matrix)
+      })
+      mesh.instanceMatrix.needsUpdate = true
+    }
+  }</code></pre>
+<p class="codesrc">src/components/sim/CrystalViewer.jsx, lines 83-93</p>
+  <pre><code class="lang-js">    setModel(model) {
+      clear()
+      if (model) {
+        radius = model.radius
+        atomRadius = model.atomRadius
+        group = new THREE.Group()
+        group.rotation.x = -Math.PI / 2 // crystal z (the c axis of most cells) points up on the screen
+        for (const e of model.elements) {
+          const mesh = new THREE.InstancedMesh(sphere, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.05 }), e.positions.length)
+          mesh.userData.positions = e.positions
+          mesh.userData.slot = e.slot
+          paint(mesh)
+          mesh.frustumCulled = false
+          meshes.push(mesh)
+          group.add(mesh)
+        }
+        lineGeometry = new THREE.BufferGeometry()
+        lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(model.edges, 3))
+        group.add(new THREE.LineSegments(lineGeometry, lineMaterial))
+        scene.add(group)
+        intro = still ? null : performance.now()
+        place(still ? 1 : 0.25)
+        zoom = 1
+        frameCamera()
+      }
+      dirty = true
+    },</code></pre>
+<p class="codesrc">src/components/sim/CrystalViewer.jsx, lines 168-194</p>
+  <p>An <code>InstancedMesh</code> draws one geometry many times in a single draw call, each copy with its own model matrix stored in a GPU buffer. The viewer makes one instanced mesh per element (all atoms of one element share a colour), so a cell with three elements and 200 atoms costs three draw calls instead of 200. <code>place(scale)</code> writes each copy's matrix with <code>compose(position, rotation, size)</code>: the rotation <code>turn</code> is the identity quaternion (spheres need none) and the size is the atom radius times a grow-in factor. After writing, <code>instanceMatrix.needsUpdate = true</code> tells three.js to upload the buffer. <code>frustumCulled = false</code> disables three.js's test of whether the object's bounding sphere is in view, because for instanced meshes that test uses the bounds of the base geometry, not of all the copies, and would wrongly hide atoms (a known three.js pitfall).</p>
+  <p>When a crystal is picked the spheres grow from a quarter to full size over 420 ms with the same ease-out cubic as the concrete stage: <code>place(0.25 + 0.75 * (1 - (1 - p) ** 3))</code>. The group is rotated by \(-\pi/2\) about \(x\) so that the crystal's \(z\) axis, the \(c\) axis of most cells, points up the screen; three.js's convention is \(y\) up.</p>
+  <h4>Framing any cell: the fit distance</h4>
+  <pre><code class="lang-js">  // Camera distance at which the whole cell fits the canvas, whatever its shape.
+  const fitDistance = () =&gt; {
+    const v = (FOV * Math.PI) / 180
+    const h = 2 * Math.atan(Math.tan(v / 2) * camera.aspect)
+    return (radius / Math.sin(Math.min(v, h) / 2)) * 1.04
+  }
+  const frameCamera = () =&gt; {
+    const d = fitDistance()
+    camera.near = d / 50
+    camera.far = d * 20
+    camera.position.sub(controls.target).setLength(d * zoom).add(controls.target)
+    camera.updateProjectionMatrix()
+    dirty = true
+  }</code></pre>
+<p class="codesrc">src/components/sim/CrystalViewer.jsx, lines 95-108</p>
+  <p>Everything drawn lies inside a sphere of radius \(R\) about the origin. A camera at distance \(d\) sees that sphere exactly fill a cone of half-angle \(\theta/2\) when the line of sight tangent to the sphere makes angle \(\theta/2\) with the centre line. The tangent point, the sphere's centre and the camera form a right triangle with hypotenuse \(d\) and opposite side \(R\), so</p>
+  \[ \sin\frac{\theta}{2} = \frac{R}{d} \quad\Longrightarrow\quad d = \frac{R}{\sin(\theta/2)} . \]
+  <p>(Using \(\tan\) instead of \(\sin\) is a common mistake; it fits a flat disc, not a sphere, and clips the sphere's edge.) The limiting angle is the smaller of the vertical and horizontal fields of view, so <code>h = 2 * atan(tan(v / 2) * aspect)</code> computes \(\theta_h\) from section 16.2 and <code>Math.min(v, h)</code> picks the tighter one, and 4% margin is added. With \(\theta_v = 35°\): on a landscape canvas the vertical view limits and \(d = 3.46R\); on a portrait phone canvas with aspect 0.6, \(\theta_h = 21.4°\) and \(d = 5.60R\). The near and far clipping planes are set relative to \(d\) (\(d/50\) and \(20d\)), which keeps depth precision good for a 3 Å cell and a 30 Å block alike; fixed values such as 0.1 and 1,000 would waste most of the depth buffer's resolution.</p>
+  <h4>Render on demand, and not off screen</h4>
+  <pre><code class="lang-js">  const tick = (now) =&gt; {
+    frame = requestAnimationFrame(tick)
+    let growing = false
+    if (intro !== null) {
+      const p = Math.min(1, Math.max(0, (now - intro) / INTRO_MS))
+      place(0.25 + 0.75 * (1 - (1 - p) ** 3))
+      if (p &gt;= 1) intro = null
+      growing = true
+    }
+    const moved = controls.update()
+    if (moved || growing || dirty) {
+      renderer.render(scene, camera)
+      dirty = false
+    }
+  }
+  const run = () =&gt; {
+    if (!frame &amp;&amp; onScreen) frame = requestAnimationFrame(tick)
+  }
+  const pause = () =&gt; {
+    cancelAnimationFrame(frame)
+    frame = 0
+  }
+
+  const resize = () =&gt; {
+    const { clientWidth: w, clientHeight: h } = mount
+    if (!w || !h) return
+    renderer.setSize(w, h)
+    camera.aspect = w / h
+    frameCamera()
+    renderer.render(scene, camera) // resizing clears the canvas, so draw at once instead of flashing empty for a frame
+    dirty = false
+  }
+  const resizeWatch = new ResizeObserver(resize)
+  resizeWatch.observe(mount)
+  resize()
+  // Nothing is drawn while the stage is scrolled off the screen.
+  const screenWatch = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) =&gt; {
+    onScreen = entries.some((e) =&gt; e.isIntersecting)
+    if (onScreen) { dirty = true; run() } else pause()
+  })
+  screenWatch?.observe(mount)
+  run()</code></pre>
+<p class="codesrc">src/components/sim/CrystalViewer.jsx, lines 123-164</p>
+  <p>The loop still runs every display frame, but it only calls <code>render</code> when something changed: <code>controls.update()</code> returns true when the camera moved (auto-rotation, damping or a drag), <code>growing</code> during the grow-in, and <code>dirty</code> after any explicit change (new crystal, colours, zoom, resize). A still picture costs almost nothing. One caveat: while "Turn slowly" is on, the camera moves every frame, so every frame renders; the saving comes once the visitor grabs the picture (which stops the turning, via the <code>start</code> event) or has asked for reduced motion.</p>
+  <p>An <code>IntersectionObserver</code> reports whether the canvas is visible in the viewport. Off screen, the loop is cancelled entirely; back on screen, it restarts and draws once. A <code>ResizeObserver</code> re-frames the camera when the canvas changes size and redraws at once, because resizing a WebGL canvas clears it and would otherwise flash empty for a frame.</p>
+  <h4>Colours from CSS, and keyboard control</h4>
+  <pre><code class="lang-js">// The colours the stage needs, read from the CSS variables in force on the viewer's own element (so a theme can change any of them).
+function readColors(el) {
+  const css = getComputedStyle(el)
+  const get = (name) =&gt; css.getPropertyValue(name).trim()
+  const line = get('--muted')
+  return { line, ground: get('--cv-ground'), elements: Array.from({ length: PALETTE_SIZE }, (_, i) =&gt; get(`--cv-el-${i + 1}`) || line) }
+}</code></pre>
+<p class="codesrc">src/components/sim/CrystalViewer.jsx, lines 21-27</p>
+  <p>Eight element colours are CSS custom properties <code>--cv-el-1</code> to <code>--cv-el-8</code> in <code>CrystalViewer.css</code>, along with the ground colour of the hemisphere light; the cell edges use the page's <code>--muted</code>. <code>getComputedStyle</code> reads their current values from the viewer's own element, and an effect re-reads them whenever <code>useTheme()</code> reports a change. Elements get colour slots in order of first appearance in the cell, so the legend under the picture is the only key; the caption calls the palette colour-blind-safe and says colours repeat beyond eight elements. The lamp is attached to the camera (<code>camera.add(lamp)</code>) so the lit side always faces the viewer whichever way the cell is turned.</p>
+  <pre><code class="lang-js">    // Arrow keys: move the camera around the cell by these angles (radians).
+    nudge(dTheta, dPhi) {
+      orbit.setFromVector3(at.copy(camera.position).sub(controls.target))
+      orbit.theta += dTheta
+      orbit.phi = Math.min(Math.PI - 0.05, Math.max(0.05, orbit.phi + dPhi))
+      camera.position.setFromSpherical(orbit).add(controls.target)
+      camera.lookAt(controls.target)
+      dirty = true
+    },</code></pre>
+<p class="codesrc">src/components/sim/CrystalViewer.jsx, lines 206-214</p>
+  <p>The arrow keys turn the camera through spherical coordinates: <code>Spherical</code> holds radius, polar angle \(\phi\) from the up axis, and azimuth \(\theta\). Left and right change \(\theta\) by 0.16 rad (about 9°), up and down change \(\phi\), clamped to \([0.05, \pi - 0.05]\): at exactly \(\phi = 0\) the camera would look straight down the up axis and its orientation would be undefined (the "look-at" construction needs an up vector not parallel to the view). The canvas wrapper has <code>role="img"</code>, <code>tabIndex={0}</code> once ready, and an <code>aria-label</code> computed from the model (section 16.13). The + and − keys zoom by a factor of 0.85 per press, within 0.45 to 1.7 times the fitted distance.</p>
+  <h4>Loading three.js on demand</h4>
+  <pre><code class="lang-js">  // Fetch three.js and build the stage once; free everything when the viewer leaves the page.
+  useEffect(() =&gt; {
+    const mount = mountRef.current
+    let gone = false
+    let stage = null
+    const start = async () =&gt; {
+      let THREE, OrbitControls
+      try {
+        [THREE, { OrbitControls }] = await Promise.all([import('three'), import('three/examples/jsm/controls/OrbitControls.js')])
+      } catch {
+        if (!gone) setStatus('failed')
+        return
+      }
+      if (gone) return
+      try {
+        stage = createStage(THREE, OrbitControls, mount, { still: reducedMotion(), onGrab: () =&gt; setTurning(false) })
+      } catch {
+        setStatus('nowebgl') // no WebGL on this device; the legend and the cell's numbers below still show
+        return
+      }
+      stageRef.current = stage
+      setStatus('ready')
+    }
+    start()
+    return () =&gt; {
+      gone = true
+      stageRef.current = null
+      stage?.dispose()
+    }
+  }, [])</code></pre>
+<p class="codesrc">src/components/sim/CrystalViewer.jsx, lines 258-287</p>
+  <p>The effect has an empty dependency list, so it runs once per mount. Both modules are imported in parallel; if either fails (a network error), the status becomes <code>failed</code>; if the renderer cannot be created, <code>nowebgl</code>. The flag <code>gone</code> handles a race: if the component unmounts while the imports are still downloading, the effect's cleanup sets <code>gone</code>, and the late continuation returns without building a stage nobody would dispose. In every non-ready state, the legend and the cell's numbers still render below the canvas.</p>
+
+  <h3 id="ch-16-6">16.6 Alloy blocks: a random solid solution on a lattice chosen by a rule</h3>
+  <p>The alloy generator predicts hardness, not structure. To give its candidates a picture, <code>src/lib/alloyLattice.js</code> chooses a lattice by an empirical rule, estimates the cell size from atomic radii, and assigns atoms to sites at random. Its header says each step's source and limits.</p>
+  <h4>Which lattice: the valence electron concentration rule</h4>
+  <p>The <em>valence electron concentration</em> is the composition-weighted mean of the elements' valence electron counts, \(\text{VEC} = \sum_j x_j\,\text{VEC}_j\). Guo, Ng, Lu and Liu (2011) found that high-entropy alloys with \(\text{VEC} \ge 8.0\) form face-centred cubic (FCC) solid solutions, those with \(\text{VEC} \lt 6.87\) body-centred cubic (BCC), and those in between a mixture:</p>
+  <pre><code class="lang-js">export function vecPhase(vec) {
+  if (vec &gt;= VEC_FCC) return 'FCC'
+  if (vec &lt; VEC_BCC) return 'BCC'
+  return 'FCC+BCC'
+}</code></pre>
+<p class="codesrc">src/lib/alloyLattice.js, lines 26-30</p>
+  <p>With the usual valence counts (Al 3, Ti 4, Cr 6, Fe 8, Co 9, Ni 10), equiatomic CoCrFeNi has \(\text{VEC} = (9 + 6 + 8 + 10)/4 = 8.25\), FCC; equiatomic AlCoCrFeNi has \((3 + 9 + 6 + 8 + 10)/5 = 7.2\), in the two-phase band. Both are checked in <code>src/lib/alloyLattice.test.mjs</code>, and the page measures the rule against the structures the source papers reported (<code>vecRuleCheck</code>; one test is titled "counted, never FCC for BCC on this data", and the card states the count of agreements). The README's top candidate for a 400 HV target, Al8.6 Co17.6 Cr17.2 Fe14.4 Ni23.0 Ti19.2 (predicted 752 HV), has \(\text{VEC} = 0.086 \cdot 3 + 0.176 \cdot 9 + 0.172 \cdot 6 + 0.144 \cdot 8 + 0.230 \cdot 10 + 0.192 \cdot 4 = 7.09\) with those counts, also two-phase. For such a candidate the card in <code>src/components/AlloyResult.jsx</code> offers FCC and BCC buttons and draws one lattice at a time, starting with the one the nearest tested alloy was reported with (BCC if it was reported with BCC and without FCC), else FCC. The app takes valence counts and radii from the element table that ships with its alloy data, not from the numbers above.</p>
+  <h4>How big a cell: hard spheres in contact</h4>
+  <figure class="fig"><svg viewBox="0 0 540 270" role="img" aria-label="Hard-sphere contact in FCC and BCC: in FCC four radii span a face diagonal of length root two times a; in BCC four radii span the body diagonal of length root three times a">
+    <defs>
+      <clipPath id="ch16-fcc"><rect x="40" y="30" width="200" height="200"/></clipPath>
+      <clipPath id="ch16-bcc"><rect x="300" y="60" width="200" height="141.4"/></clipPath>
+    </defs>
+    <g clip-path="url(#ch16-fcc)">
+      <circle cx="40" cy="30" r="70.7" class="soft" stroke="currentColor"/>
+      <circle cx="240" cy="30" r="70.7" class="soft" stroke="currentColor"/>
+      <circle cx="40" cy="230" r="70.7" class="soft" stroke="currentColor"/>
+      <circle cx="240" cy="230" r="70.7" class="soft" stroke="currentColor"/>
+      <circle cx="140" cy="130" r="70.7" class="soft" stroke="currentColor"/>
+    </g>
+    <rect x="40" y="30" width="200" height="200" fill="none" stroke="currentColor"/>
+    <line x1="40" y1="30" x2="240" y2="230" class="acc" stroke="currentColor" stroke-width="2.5"/>
+    <text x="140" y="252" font-size="14" text-anchor="middle" fill="currentColor">FCC cube face, side a</text>
+    <text x="140" y="268" font-size="13" text-anchor="middle" class="mut" fill="currentColor">face diagonal √2·a = 4r</text>
+    <g clip-path="url(#ch16-bcc)">
+      <circle cx="300" cy="60" r="61.2" class="soft" stroke="currentColor"/>
+      <circle cx="500" cy="60" r="61.2" class="soft" stroke="currentColor"/>
+      <circle cx="300" cy="201.4" r="61.2" class="soft" stroke="currentColor"/>
+      <circle cx="500" cy="201.4" r="61.2" class="soft" stroke="currentColor"/>
+      <circle cx="400" cy="130.7" r="61.2" class="soft" stroke="currentColor"/>
+    </g>
+    <rect x="300" y="60" width="200" height="141.4" fill="none" stroke="currentColor"/>
+    <line x1="300" y1="60" x2="500" y2="201.4" class="acc" stroke="currentColor" stroke-width="2.5"/>
+    <text x="400" y="230" font-size="14" text-anchor="middle" fill="currentColor">BCC diagonal plane, √2·a by a</text>
+    <text x="400" y="248" font-size="13" text-anchor="middle" class="mut" fill="currentColor">body diagonal √3·a = 4r</text>
+  </svg><figcaption>Where hard spheres touch. Left: an FCC cube face with atoms at the corners and the face centre; they touch along the face diagonal. Right: the BCC plane through two opposite cube edges, with the body-centre atom; they touch along the body diagonal.</figcaption></figure>
+  <p>Model each atom as a hard sphere of radius \(r\). In FCC the atoms touch along a face diagonal, which holds one radius from each corner atom and the full diameter of the face-centre atom: \(\sqrt{2}\,a = 4r\). In BCC they touch along the body diagonal through the centre atom: \(\sqrt{3}\,a = 4r\). Hence</p>
+  \[ a_{\text{FCC}} = 2\sqrt{2}\,r, \qquad a_{\text{BCC}} = \frac{4r}{\sqrt{3}} . \]
+  <pre><code class="lang-js">export const latticeConstant = (phase, radiusPm) =&gt; (phase === 'BCC' ? (4 * radiusPm) / Math.sqrt(3) : 2 * Math.SQRT2 * radiusPm) / 100</code></pre>
+<p class="codesrc">src/lib/alloyLattice.js, line 66</p>
+  <p>The radius is the composition-weighted mean metallic radius in picometres, and dividing by 100 converts to ångström. The test checks the estimate against a measured value: for CoCrFeNi with radii 125.1, 124.9, 124.1 and 124.6 pm, \(\bar{r} = 124.675\) pm and \(a = 2\sqrt2 \times 124.675 / 100 = 3.526\) Å, 1.2% below the literature value of about 3.57 Å quoted in the test (which allows 2%). The cell is "estimated ... Not measured", and real alloys can deviate more where atoms of very different size distort the lattice.</p>
+  <h4>Which atom where</h4>
+  <pre><code class="lang-js">export function alloyBlock(frac, table, phase, key = '') {
+  const b = BLOCK[phase]
+  if (!b) throw new Error(`unknown lattice ${phase}`)
+  const sitesFrac = []
+  for (let i = 0; i &lt; b.n; i++) for (let j = 0; j &lt; b.n; j++) for (let k = 0; k &lt; b.n; k++) {
+    for (const p of b.basis) sitesFrac.push([(i + p[0]) / b.n, (j + p[1]) / b.n, (k + p[2]) / b.n])
+  }
+  const rand = rng(hash(`${key}|${phase}`))
+  for (let i = sitesFrac.length - 1; i &gt; 0; i--) { const j = Math.floor(rand() * (i + 1)); [sitesFrac[i], sitesFrac[j]] = [sitesFrac[j], sitesFrac[i]] }
+  const { counts, maxErrPct } = siteCounts(frac, sitesFrac.length)
+  const E = []
+  for (const [el, n] of Object.entries(counts)) for (let i = 0; i &lt; n; i++) E.push(el)
+  const rPm = radiusOf(frac, table)
+  const a = latticeConstant(phase, rPm)
+  const side = a * b.n
+  return {
+    formula: key, L: [[side, 0, 0], [0, side, 0], [0, 0, side]], X: sitesFrac, E,
+    phase, cells: b.n, sites: sitesFrac.length, a, radiusPm: rPm, counts, maxErrPct,
+  }
+}</code></pre>
+<p class="codesrc">src/lib/alloyLattice.js, lines 103-122</p>
+  <p>The block is \(n \times n \times n\) conventional cells: 3 × 3 × 3 FCC cells with 4 basis atoms each (108 sites) or 4 × 4 × 4 BCC cells with 2 each (128 sites), so both have about a hundred atoms. Site fractional coordinates are \((i + p_1, j + p_2, k + p_3)/n\) for cell indices \(i, j, k\) and basis position \(\mathbf{p}\); the block's lattice matrix is \(L = \operatorname{diag}(na, na, na)\), and the crystal viewer draws it like any cell, with <code>showLattice={false}</code> hiding the cell-edge sentence. The sites are shuffled with a generator seeded by an FNV-1a hash of the composition string, so one candidate always looks the same while different candidates look different. FNV-1a starts from the offset basis 2166136261, and for each character xors it in and multiplies by the prime 16777619 modulo \(2^{32}\); it is fast and spreads similar strings to unrelated seeds. Element counts come from <code>siteCounts</code>, the same largest-remainder method as the concrete particles (ties alphabetical).</p>
+  <div class="example"><p class="exh">Worked example: equiatomic AlCoCrFeNi on both lattices</p>
+    <p>FCC, 108 sites: each of 5 elements has quota 21.6; floors 21 each, total 105; 3 spare sites; all remainders are 0.6, ties go alphabetically, so Al, Co and Cr get 22 and Fe and Ni get 21. The largest error is \(|21/108 - 0.2| = 0.56\) atomic percent. BCC, 128 sites: quota 25.6; floors 25, three spare; Al, Co, Cr 26, Fe and Ni 25; largest error \(|25/128 - 0.2| = 0.47\) at.%. The page reports this <code>maxErrPct</code>, so the picture's composition error is stated, not hidden. (Computed with <code>siteCounts</code>.)</p>
+  </div>
+  <p>The header names what the picture cannot show: "That is a random solid solution; real alloys can order (B2, L1₂) or form other phases (Laves, sigma), which it does not show."</p>
+
+  <h3 id="ch-16-7">16.7 Electrolyte cells: disordered sites filled in proportion, then nudged</h3>
+  <p>The electrolyte generator (Chapter 15) proposes composition nudges of measured lithium conductors. <code>src/lib/electrolyteCell.js</code> draws the measured starting crystal from the OBELiX structure files (exported to <code>public/model/electrolytes/structures.json</code>) with the nudge applied. Two problems arise.</p>
+  <p><strong>Disorder.</strong> Many fast ion conductors have partly occupied sites: a lithium site 63% filled, or a site shared half and half by Ge and P. A picture needs one atom or none per site. The file groups positions with the same occupancy signature and fills each group in proportion:</p>
+  <pre><code class="lang-js">// One atom or none per position: { X, E, groups } where groups describes each disordered group for the caption:
+// { parts: [{ el, occ }], sites, drawn: { el: n }, empty }.
+export function orderedCell(s) {
+  const P = s.P ?? []
+  const keep = s.E.map(() =&gt; true)
+  const E = [...s.E]
+  const bySig = new Map()
+  P.forEach((sig, i) =&gt; { if (sig) { if (!bySig.has(sig)) bySig.set(sig, []); bySig.get(sig).push(i) } })
+  const rand = rng(hash(`${s.f}|${s.sg}|${s.X.length}`))
+  const groups = []
+  for (const [sig, idx] of [...bySig].sort((a, b) =&gt; (a[0] &lt; b[0] ? -1 : 1))) {
+    const parts = sig.split('|').map((t) =&gt; { const [el, o] = t.split(':'); return { el, occ: Number(o) } })
+    const exact = parts.map((p) =&gt; p.occ * idx.length)
+    const total = Math.min(idx.length, Math.round(exact.reduce((a, b) =&gt; a + b, 0)))
+    const counts = apportion(exact, total)
+    const order = shuffle([...idx], rand)
+    let at = 0
+    const drawn = {}
+    parts.forEach((p, k) =&gt; { for (let n = 0; n &lt; counts[k]; n++) E[order[at++]] = p.el; drawn[p.el] = counts[k] })
+    for (; at &lt; order.length; at++) keep[order[at]] = false
+    groups.push({ parts, sites: idx.length, drawn, empty: idx.length - total })
+  }
+  return { X: s.X.filter((_, i) =&gt; keep[i]), E: E.filter((_, i) =&gt; keep[i]), groups }
+}</code></pre>
+<p class="codesrc">src/lib/electrolyteCell.js, lines 77-100</p>
+  <p>The file's own example: of 32 Li positions at occupancy 0.63, \(0.63 \times 32 = 20.2\), so 20 get an atom and 12 stay empty; of 4 positions shared Ge 0.5 and P 0.5, 2 get Ge and 2 get P. Which positions is random with a seed from the structure, so one crystal always looks the same. The drawn cell then "has the composition of the structure file (to within one atom per group), which drawing every position full would not".</p>
+  <p><strong>The nudge.</strong> A swap relabels every atom of the old element; a move relabels the nearest whole number of them, chosen at random with a seed from the candidate:</p>
+  <pre><code class="lang-js">export function nudgedCell(s, how, key = '') {
+  const o = orderedCell(s)
+  const E = [...o.E]
+  const fromSites = E.map((e, i) =&gt; (how &amp;&amp; e === how.from ? i : -1)).filter((i) =&gt; i &gt;= 0)
+  const atomsInCell = E.length
+  let pick = []
+  let wanted = 0
+  if (how?.kind === 'swap') {
+    pick = fromSites
+    wanted = fromSites.length
+  } else if (how?.kind === 'move') {
+    wanted = how.share * atomsInCell
+    const k = Math.min(fromSites.length, Math.round(wanted))
+    pick = shuffle([...fromSites], rng(hash(`${key}|${how.from}|${how.to}`))).slice(0, k).sort((a, b) =&gt; a - b)
+  }
+  const label = how ? changedLabel(how.from, how.to) : null
+  for (const i of pick) E[i] = label</code></pre>
+<p class="codesrc">src/lib/electrolyteCell.js, lines 108-124</p>
+  <p>Moving 3% of all atoms in a cell of 100 drawn atoms relabels 3 atoms; in a cell of 40 it asks for 1.2 and relabels 1, so small cells show nudges coarsely, and the function returns the exact <code>wanted</code> count so the caption can say so. The changed atoms are labelled "to (replaces from)", which the legend shows as a separate element with its own colour. Cell and positions are kept: "the usual first guess for a substitution and ... not checked here (a real substitution relaxes the cell, and may not form this phase at all)". When the starting composition has no structure, <code>nearestWithStructure</code> finds the nearest measured composition that has one, by \(L_1\) distance \(d = \sum_j |x_j - y_j|\) over atom fractions, and reports the share of atoms that differ, \(d/2\) (moving a share \(s\) of atoms from one element to another changes two fractions by \(s\) each, so \(d = 2s\)). <code>src/components/sim/ElectrolyteStructure.jsx</code> then flags the picture as "a different composition", states that share, and does not draw the nudge on the stand-in.</p>
+
+  <h3 id="ch-16-8">16.8 Insulator cells: a parent structure relabelled and scaled to a guessed volume</h3>
+  <p>The insulator generator makes compounds by one same-group swap of a parent (Chapter 15) and guesses their volume. <code>src/lib/insulatorStructure.js</code> builds the picture from the parent's Materials Project structure. The structures (696 of the 726 parents a candidate can come from, per the README) are split into 8 chunk files so a card downloads one small file; the chunk is chosen by FNV-1a of the parent's id modulo 8, the same function in the exporter and the page, so they always agree. The component keeps chunks already read in a module-level map and cancels an outdated fetch with an <code>AbortController</code> when the visitor steps to another candidate.</p>
+  <pre><code class="lang-js">// Signed volume of a cell whose lattice vectors are the rows of L.
+export function cellVolume(L) {
+  const [a, b, c] = L
+  return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+}</code></pre>
+<p class="codesrc">src/lib/insulatorStructure.js, lines 32-36</p>
+  <pre><code class="lang-js">// The candidate's cell: the stored structure s ({ id, sg, L, X, E }: lattice rows in angstrom, fractional coordinates, elements) with
+// c.to on every c.from site, and the lattice scaled uniformly so the volume is the designer's guess, c.volume. That guess is the
+// parent's volume in the dielectric data times c.scale; Materials Project's current structure was relaxed again since then (a newer
+// functional for many), so its own volume differs a little and the factor is taken from it, not from c.scale alone.
+// Returns { L, X, E, swapped (indices of the changed sites), factor (length scale), volume, storedVolume }.
+export function candidateCell(s, c) {
+  const storedVolume = Math.abs(cellVolume(s.L))
+  const factor = Math.cbrt(c.volume / storedVolume)
+  const L = s.L.map((row) =&gt; row.map((v) =&gt; v * factor))
+  const swapped = []
+  const E = s.E.map((e, i) =&gt; {
+    if (e !== c.from) return e
+    swapped.push(i)
+    return c.to
+  })
+  return { L, X: s.X, E, swapped, factor, volume: Math.abs(cellVolume(L)), storedVolume }
+}
+
+export const swapLabel = (c) =&gt; `${c.to} (in place of ${c.from})`
+
+// The cell as CrystalViewer.jsx takes it ({ formula, L, X, E }). The swapped-in atoms carry swapLabel as their element, so the legend
+// names them, and come first, so they get the viewer's first colour (--cv-el-1, the blue nearest the page's accent).
+export function viewerCell(built, c) {
+  const changed = new Set(built.swapped)
+  const order = [...built.swapped, ...built.E.map((_, i) =&gt; i).filter((i) =&gt; !changed.has(i))]
+  const label = swapLabel(c)
+  return { formula: c.formula, L: built.L, X: order.map((i) =&gt; built.X[i]), E: order.map((i) =&gt; (changed.has(i) ? label : built.E[i])) }
+}</code></pre>
+<p class="codesrc">src/lib/insulatorStructure.js, lines 58-85</p>
+  <p>Scaling a cell uniformly by a length factor \(\lambda\) multiplies every lattice vector by \(\lambda\) and the volume by \(\lambda^{3}\), and leaves fractional coordinates unchanged (this is why structures are stored fractionally). To reach the guessed volume \(V_{\text{guess}}\) from the stored structure's volume \(V_{\text{stored}}\),</p>
+  \[ \lambda = \left(\frac{V_{\text{guess}}}{V_{\text{stored}}}\right)^{1/3}, \qquad L' = \lambda L . \]
+  <p>The stored volume is computed from the structure itself, \(|\det L|\), not taken from the dielectric dataset, because Materials Project's current structure "was relaxed again since then (a newer functional for many), so its own volume differs a little". For the test case BaO to SrO, Chapter 15's volume rule gives \(V_{\text{guess}}/V_{\text{parent}} = 0.801\), so \(\lambda = 0.929\) if the stored and dataset volumes agree: every edge shrinks by 7%. <code>viewerCell</code> then reorders the atoms so the swapped ones come first, without moving any, so they get the viewer's first colour slot (the blue nearest the page's accent) and the legend names them "Sr (in place of Ba)". The caption states, in both display modes, that nothing is relaxed and that whether the compound keeps this structure is not known.</p>
+
+  <h3 id="ch-16-9">16.9 Molecules: balls and sticks from covalent radii</h3>
+  <p>The polymer result card shows the two monomers of a designed copolymer as short chain segments: three repeat units, head to tail, ends capped with hydrogen, one low-energy conformer computed offline with RDKit (ETKDG embedding and an MMFF94 or UFF force field, per <code>src/components/PolymerChains.jsx</code>). The file (about 1 MB) is fetched once, when the first card needs it. <code>src/lib/moleculeModel.js</code> turns a segment into balls and sticks.</p>
+  <h4>Balls</h4>
+  <p>Each atom is a sphere of radius \(\max(0.17,\ 0.4\,r_{\text{cov}})\) Å, with \(r_{\text{cov}}\) the covalent radius (Cordero et al. 2008: H 0.31, C 0.76, N 0.71, O 0.66 Å, and so on). Since a bond length is roughly the sum of the two covalent radii, spheres at 0.4 of them fill about 40% of each bond and leave the middle for the stick; the 0.17 Å floor keeps hydrogens visible next to the sticks. Colours are CSS variables <code>--mv-el-C</code> and so on, set in <code>src/components/MoleculeViewer.css</code> "after the usual CPK/Jmol convention (carbon grey, oxygen red, nitrogen blue, chlorine green, ...), so a chemist reads them without the legend", each darkened or lightened until it shows on the theme's card (hydrogen, white in Jmol, is light grey on the light theme).</p>
+  <h4>Sticks: one per single bond, two per double, three per triple</h4>
+  <pre><code class="lang-js">// A direction at right angles to the bond i-j, in the plane of a third atom bonded to i or j (so the two sticks of a C=O lie in the
+// plane of its carbon's other bonds, as they are drawn on paper). `prefer` picks the third atom: for an aromatic bond, a ring
+// neighbour, so the inner stick falls inside the ring.
+function sideways(pos, nbrs, i, j, prefer) {
+  const v = unit(sub(pos[j], pos[i]))
+  const pick = (a, b) =&gt; nbrs[a].filter(([k, o]) =&gt; k !== b &amp;&amp; prefer(o)).map(([k]) =&gt; k)
+  for (const [from, k] of [...pick(i, j).map((k) =&gt; [i, k]), ...pick(j, i).map((k) =&gt; [j, k])]) {
+    const w = sub(pos[k], pos[from])
+    const perp = add(w, v, -dot(w, v))
+    if (Math.hypot(...perp) &gt; 1e-3) return unit(perp)
+  }
+  if (prefer !== anyOrder) return sideways(pos, nbrs, i, j, anyOrder)
+  // A straight run (O=C=O, C#N with nothing else bonded): any right angle will do.
+  return unit(cross(v, Math.abs(v[0]) &lt; 0.9 ? [1, 0, 0] : [0, 1, 0]))
+}
+const anyOrder = () =&gt; true
+const aromatic = (o) =&gt; o === 1.5</code></pre>
+<p class="codesrc">src/lib/moleculeModel.js, lines 66-82</p>
+  <p>A double bond is drawn as two parallel sticks offset sideways. Which sideways? Chemists draw a C=O in the plane of the carbon's other bonds, so <code>sideways</code> finds a direction perpendicular to the bond and lying in the plane of a third bonded atom. With \(\hat{v}\) the unit bond vector from atom \(i\) to \(j\) and \(\mathbf{w}\) the vector from \(i\) (or \(j\)) to a third atom \(k\), one step of <em>Gram-Schmidt</em> orthogonalisation removes the component of \(\mathbf{w}\) along \(\hat{v}\):</p>
+  \[ \mathbf{p} = \mathbf{w} - (\mathbf{w}\cdot\hat{v})\,\hat{v}, \qquad \hat{s} = \mathbf{p}/|\mathbf{p}| . \]
+  <p>\(\hat{s}\) is perpendicular to the bond and in the plane of \(i\), \(j\) and \(k\). If \(|\mathbf{p}|\) is tiny the third atom is collinear and the next candidate is tried; for an aromatic bond the third atom is preferably a ring neighbour (another aromatic bond), so the inner stick falls inside the ring. If nothing works (a straight O=C=O or C≡N with nothing else bonded), any perpendicular will do: the cross product of \(\hat{v}\) with whichever of the \(x\) or \(y\) axes is not nearly parallel to it.</p>
+  <pre><code class="lang-js">  const sticks = []
+  for (const [i, j, o] of list) {
+    const a = pos[i], b = pos[j]
+    if (o === 1) {
+      sticks.push({ from: a, to: b, radius: STICK })
+    } else if (o === 2) {
+      const s = sideways(pos, nbrs, i, j, anyOrder)
+      for (const k of [-0.5, 0.5]) sticks.push({ from: add(a, s, k * GAP * 1.6), to: add(b, s, k * GAP * 1.6), radius: STICK * 0.62 })
+    } else if (o === 3) {
+      const s = sideways(pos, nbrs, i, j, anyOrder)
+      for (const k of [-1, 0, 1]) sticks.push({ from: add(a, s, k * GAP * 1.25), to: add(b, s, k * GAP * 1.25), radius: STICK * 0.5 })
+    } else {
+      sticks.push({ from: a, to: b, radius: STICK })
+      const s = sideways(pos, nbrs, i, j, aromatic)
+      const v = sub(b, a)
+      const trim = (1 - INNER) / 2
+      sticks.push({ from: add(add(a, v, trim), s, GAP * 1.3), to: add(add(b, v, -trim), s, GAP * 1.3), radius: STICK * 0.45 })
+    }
+  }</code></pre>
+<p class="codesrc">src/lib/moleculeModel.js, lines 107-125</p>
+  <p>The offsets are symmetric about the bond line (\(\pm 0.5 \times 1.6\,g\) for double, \(-1.25g, 0, +1.25g\) for triple, with \(g = 0.11\) Å) and the sticks thinner (0.62 and 0.5 of a single stick's 0.075 Å radius) so they fit inside the balls. An aromatic bond is a full stick plus a thin inner one, shortened to 62% of the bond and pushed 0.143 Å toward the ring's inside: the usual drawing of a delocalised ring.</p>
+  <h4>Placing a stick: a rotation that takes one vector to another</h4>
+  <pre><code class="lang-js">        sticks = new THREE.InstancedMesh(rod, stickMaterial, Math.max(1, model.sticks.length))
+        sticks.count = model.sticks.length
+        model.sticks.forEach((s, i) =&gt; {
+          dir.set(s.to[0] - s.from[0], s.to[1] - s.from[1], s.to[2] - s.from[2])
+          const length = dir.length()
+          turn.setFromUnitVectors(yAxis, dir.normalize())
+          at.set((s.from[0] + s.to[0]) / 2, (s.from[1] + s.to[1]) / 2, (s.from[2] + s.to[2]) / 2)
+          matrix.compose(at, turn, size.set(s.radius, length, s.radius))
+          sticks.setMatrixAt(i, matrix)
+        })</code></pre>
+<p class="codesrc">src/components/MoleculeViewer.jsx, lines 167-176</p>
+  <p>Every stick is an instance of one open cylinder <code>CylinderGeometry(1, 1, 1, 12, 1, true)</code>: radius 1, height 1, centred on the origin, along the \(y\) axis, with open ends hidden inside the balls. To place a stick from \(\mathbf{p}_1\) to \(\mathbf{p}_2\): its centre is the midpoint, its scale is \((\rho, \ell, \rho)\) with \(\rho\) the stick radius and \(\ell = |\mathbf{p}_2 - \mathbf{p}_1|\) the length (only \(y\) is stretched), and its rotation takes the unit \(y\) axis \(\hat{y}\) to the bond direction \(\hat{u}\). <code>Quaternion.setFromUnitVectors(ŷ, û)</code> builds the shortest such rotation: axis \(\hat{y} \times \hat{u}\), angle \(\arccos(\hat{y}\cdot\hat{u})\). Using half-angle identities it can be written without trigonometry as</p>
+  \[ q = \operatorname{normalise}\big(1 + \hat{y}\cdot\hat{u},\ \ \hat{y}\times\hat{u}\big), \]
+  <p>with the special case \(\hat{u} = -\hat{y}\) (opposite vectors, where \(1 + \hat{y}\cdot\hat{u} = 0\)) handled by choosing any perpendicular axis. All sticks share one instanced mesh, so the whole skeleton is one draw call.</p>
+  <h4>Framing a turning molecule exactly</h4>
+  <pre><code class="lang-js">// Camera distance at which every sphere stays on the canvas however far the molecule has turned about the vertical (y) axis, seen
+// from a camera raised by `tilt` (radians) above the horizontal and looking at the origin, with a vertical field of view of fovDeg
+// and width / height `aspect`. Exact for a pinhole camera at each of TURNS angles of turn (the sphere's radius is added to its
+// distance from the centre line of the view, a slight over-estimate), so the picture fills the canvas without being cut off.
+const TURNS = 36
+export function frameDistance(model, fovDeg, aspect, tilt = 0) {
+  const tv = Math.tan((fovDeg * Math.PI) / 360)
+  const th = tv * aspect
+  const ct = Math.cos(tilt), st = Math.sin(tilt)
+  let d = 0
+  for (const e of model.elements) for (const [x, y, z] of e.positions) {
+    const r = Math.hypot(x, z), a0 = Math.atan2(x, z)
+    for (let k = 0; k &lt; TURNS; k++) {
+      const phi = a0 + (2 * Math.PI * k) / TURNS
+      const across = r * Math.sin(phi), toward = r * Math.cos(phi) // sideways on the screen, and towards the camera's side
+      const depthGain = y * st + toward * ct // how much nearer the camera this atom is than the centre of the view
+      const up = y * ct - toward * st
+      d = Math.max(d, (Math.abs(across) + e.radius) / th + depthGain, (Math.abs(up) + e.radius) / tv + depthGain)
+    }
+  }
+  return d
+}</code></pre>
+<p class="codesrc">src/lib/moleculeModel.js, lines 130-151</p>
+  <p>A long chain segment turning about the vertical axis is wide in one view and narrow a quarter turn later. A bounding sphere would leave it small on screen most of the time. <code>frameDistance</code> instead computes, for each atom and each of 36 turn angles, how far the camera must be so that the atom's sphere stays inside the field of view, and takes the maximum. For an atom at horizontal radius \(r = \sqrt{x^2 + z^2}\) and turn angle \(\varphi\), its sideways offset is \(r\sin\varphi\) and its offset toward the camera's side \(r\cos\varphi\); with the camera raised by the tilt angle \(t\), the atom is nearer to the camera by \(\delta = y\sin t + r\cos\varphi\cos t\) and its height on screen is \(y\cos t - r\cos\varphi\sin t\). A pinhole camera at distance \(D\) shows it inside the view when \((|\text{offset}| + \rho)/(D - \delta) \le \tan(\theta/2)\), which rearranges to \(D \ge (|\text{offset}| + \rho)/\tan(\theta/2) + \delta\): the two terms inside <code>Math.max</code>, for the horizontal and vertical directions. The tilt comes from the starting view direction <code>VIEW = [0, 0.3, 1]</code>: \(t = \arctan(0.3/1) = 16.7°\). The comment calls the result exact at the 36 angles and a slight over-estimate because the sphere's radius is added to the offset rather than to the true angular size.</p>
+
+  <h3 id="ch-16-10">16.10 The corrosion plate is a bar chart drawn in 3D, to scale</h3>
+  <pre><code class="lang-js">// What the corrosion page's 3D plate shows: the thickness a plate loses over a service life at the predicted rate and at the cautious
+// upper estimate. Rate x years, nothing more: uniform corrosion on one face at a constant rate, which the caption states. Pure, and
+// checked by corrosionPlate.test.mjs.
+//   predLog  the model's prediction, log10(mm/yr);  hw  the 90% half-width in log10 units (the page's cautious estimate is predLog + hw)
+
+export const THICKNESS = { min: 0.5, max: 50, start: 6 } // mm
+export const YEARS = { min: 1, max: 100, start: 10 }
+
+export function plateLoss(predLog, hw, years, thickness) {
+  const rate = 10 ** predLog
+  const rateHi = 10 ** (predLog + hw)
+  const loss = rate * years
+  const lossHi = rateHi * years
+  return {
+    rate, rateHi, loss, lossHi, years, thickness,
+    left: Math.max(0, thickness - loss), // metal left at the predicted rate
+    leftHi: Math.max(0, thickness - lossHi), // metal left at the cautious upper estimate
+    through: loss &gt;= thickness, throughHi: lossHi &gt;= thickness,
+    yearsThrough: thickness / rate, yearsThroughHi: thickness / rateHi, // years until the plate is eaten through
+  }
+}</code></pre>
+<p class="codesrc">src/lib/corrosionPlate.js, lines 1-21</p>
+  <p>The corrosion model predicts \(z = \log_{10}\) of the rate in mm per year with a 90% half-width \(h\) in log units (Chapter 15). Under the stated assumptions (uniform corrosion of one face at a constant rate) the thickness lost in \(Y\) years is rate times years, at the predicted and at the cautious upper rate:</p>
+  \[ \Delta = 10^{z}\,Y, \qquad \Delta_{\text{hi}} = 10^{z + h}\,Y, \qquad Y_{\text{through}} = \frac{t_0}{10^{z}} , \]
+  <p>with \(t_0\) the plate thickness and \(Y_{\text{through}}\) the years to perforation.</p>
+  <div class="example"><p class="exh">Worked example: a 6 mm plate for 10 years</p>
+    <p>Suppose \(z = -1\) (0.1 mm/yr) and \(h = 0.5\). Then \(10^{z+h} = 10^{-0.5} = 0.316\) mm/yr. Over 10 years the plate loses 1 mm at the predicted rate and 3.16 mm at the cautious rate, leaving 5 mm and 2.84 mm of the original 6 mm. It would be eaten through after 60 years at the predicted rate and after about 19 at the cautious one. (The repository's test, <code>src/lib/corrosionPlate.test.mjs</code>, uses the same plate and years with \(h = 1\): losses of 1 and 10 mm, so the cautious estimate eats through the 6 mm plate.)</p>
+  </div>
+  <pre><code class="lang-js">    setColors({ metal, risk, line }) { mats.metal.color.set(metal); mats.risk.color.set(risk); mats.line.color.set(line) },
+    // Heights in mm: left (metal left at the cautious estimate), mid (metal left at the prediction), top (the original thickness).
+    setPlate({ low, mid, top }) {
+      clear()
+      const box = (y0, y1, mat) =&gt; {
+        if (y1 - y0 &lt;= 1e-6) return
+        const m = new THREE.Mesh(new THREE.BoxGeometry(W, y1 - y0, D), mat)
+        m.position.y = (y0 + y1) / 2 - top / 2
+        group.add(m)
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), mats.line)
+        e.position.copy(m.position)
+        group.add(e)
+      }
+      box(0, low, mats.metal)
+      box(low, mid, mats.risk)
+      const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, top, D)), mats.line)
+      group.add(outline)
+      controls.target.set(0, 0, 0)
+    },</code></pre>
+<p class="codesrc">src/components/sim/CorrosionPlate.jsx, lines 56-74</p>
+  <p>The scene is boxes of the plate's real footprint (40 mm by 28 mm) and real thickness, stacked on a common base, each with its edges outlined: a solid metal box from 0 to the thickness left at the cautious rate, a translucent "at risk" box from there to the thickness left at the predicted rate, and an outline of the original plate. Heights are in millimetres, so the picture is to scale. <code>BoxGeometry</code> is centred on its origin, so each box is moved up by its mid-height minus half the original thickness, which centres the whole stack on the orbit target. A box thinner than \(10^{-6}\) mm is not drawn (a plate eaten through has no solid part). Every change of thickness or years rebuilds the boxes; <code>clear()</code> disposes the old geometries first.</p>
+  <aside class="note"><p>This view is the simplest of the seven and its stage is the least optimised: its loop calls <code>render</code> every frame with no on-demand flag and no <code>IntersectionObserver</code>, and its <code>dispose</code> does not call <code>forceContextLoss()</code> as the others do. With two boxes and three outlines the cost per frame is negligible; the context release is the one gap worth closing, for the reason given in section 16.3.</p></aside>
+
+  <h3 id="ch-16-11">16.11 Performance: what each view does to stay smooth</h3>
+  <div class="tw"><table>
+    <thead><tr><th>View</th><th>three.js loaded</th><th>Instancing</th><th>Renders</th><th>Pauses off screen</th><th>Releases context</th></tr></thead>
+    <tbody>
+      <tr><td>Concrete stage</td><td>With the lazy MixStage chunk</td><td>No (216 meshes)</td><td>Every frame</td><td>No (pauses while the network trains)</td><td>Yes</td></tr>
+      <tr><td>Crystal viewer (also alloy, electrolyte, insulator)</td><td>Dynamic import on mount</td><td>One mesh per element</td><td>Only when changed</td><td>Yes</td><td>Yes</td></tr>
+      <tr><td>Molecule viewer</td><td>Dynamic import on mount</td><td>Per element, plus one for all sticks</td><td>Only when changed</td><td>Yes</td><td>Yes</td></tr>
+      <tr><td>Corrosion plate</td><td>Dynamic import on mount</td><td>Not needed (2 boxes, 3 outlines)</td><td>Every frame</td><td>No</td><td>No</td></tr>
+    </tbody>
+  </table></div>
+  <p>The general principles, in rough order of payoff for this app: do not download the 3D library until a picture is needed; use one draw call per material rather than one per object (instancing); do not render frames nobody will see (on-demand rendering, off-screen pausing); cap the pixel ratio at 2; and free GPU resources and the context explicitly. Each 3D view also handles the case where there is no WebGL at all by showing text, and every view's numbers are in the page's text as well, so no information is only in the picture. I did not profile any view; the table summarises what the code does, not measured frame rates.</p>
+
+  <h3 id="ch-16-12">16.12 The 2D charts are hand-written SVG</h3>
+  <p>No chart library is used. Every chart is an SVG element whose coordinates are computed in a few lines, which keeps the bundle small and makes every mark traceable to a formula. SVG's \(y\) axis points down, so every chart maps a value \(v\) to a pixel with a flip: \(y(v) = \text{top} + (1 - v/v_{\max})(\text{height} - \text{top} - \text{bottom})\).</p>
+  <h4>The parity scatter</h4>
+  <p>The held-out test chart in <code>App.jsx</code> plots predicted against measured strength on equal axes from 0 to 90 MPa, with a dashed diagonal: a point on the diagonal is a perfect prediction, and the vertical distance from it is the error.</p>
+  <pre><code class="lang-js">function TestChart({ points }) {
+  const size = 300, pad = 38, max = 90
+  const s = (v) =&gt; pad + (v / max) * (size - pad - 8)
+  const y = (v) =&gt; size - s(v)</code></pre>
+<p class="codesrc">src/App.jsx, lines 51-54</p>
+  <h4>The learning curve on a logarithmic axis</h4>
+  <pre><code class="lang-js">// The learning curve: error on the held-out mixes after each pass over the
+// training data. The dashed line is the tree model the designer uses.
+function Curve({ history, total, treeMae }) {
+  const w = 520, h = 240, left = 44, bottom = 34, top = 12, right = 12
+  const maxY = Math.max(18, Math.ceil(history[0]?.mae ?? 18))
+  // Most of the learning happens in the first passes, so the pass axis is
+  // logarithmic: equal steps for 1, 3, 10, 30, 100 and 300 passes.
+  const x = (e) =&gt; left + (Math.log(1 + e) / Math.log(1 + total)) * (w - left - right)
+  const y = (v) =&gt; top + (1 - Math.min(v, maxY) / maxY) * (h - top - bottom)
+  const points = history.map((p) =&gt; `${x(p.epoch).toFixed(1)},${y(p.mae).toFixed(1)}`).join(' ')</code></pre>
+<p class="codesrc">src/components/NeuralNet.jsx, lines 18-27</p>
+  <p>A network's error falls steeply in the first few passes over the data and slowly afterwards; on a linear axis the interesting part is squeezed against the left edge. The chart maps pass \(e\) of \(E\) to</p>
+  \[ x(e) = x_0 + \frac{\ln(1 + e)}{\ln(1 + E)}\,W, \]
+  <p>with \(x_0\) the left margin and \(W\) the plot width. The \(1 + e\) makes pass 0 (before any training) land at \(x_0\), since \(\ln 1 = 0\), which a plain \(\ln e\) could not. For \(E = 300\) (the default number of passes in <code>src/lib/nn.js</code>), the tick marks 1, 3, 10, 30, 100 and 300 sit at 12%, 24%, 42%, 60%, 81% and 100% of the width, close to the "equal steps" the comment promises (each tick is roughly three times the last). The dashed horizontal line is the held-out error of the tree model the designer uses, so the visitor sees whether the network's curve reaches it. The family pages draw two such lines, "trees, first settings" and "trees, tuned", because LES-003 found that comparing the network only with untuned trees overstated the polymer network's lead and understated the insulator trees' lead. The y axis is capped (<code>Math.min(v, maxY)</code>, with \(\text{maxY}\) at least 18 MPa) so an enormous first error does not flatten the rest. The training that feeds the chart is timer-driven, one pass per step with a 30 ms pause for the first 24 passes and four passes per step without pause afterwards; the code comment says this "takes about three seconds on any device", but <code>docs/DEMO.md</code> lists "It trains in three seconds" under "Do not say": it "took about 7.5 seconds on the machine used to write this".</p>
+  <h4>The sweep chart with an interval band</h4>
+  <pre><code class="lang-js">function SweepChart({ points, band, xLabel, logX, ticks }) {
+  const w = 400, h = 230, left = 44, bottom = 34, top = 10, right = 10
+  const xs = points.map((p) =&gt; p.x)
+  const fx = (v) =&gt; (logX ? Math.log(v) : v)
+  const x0 = fx(Math.min(...xs)), x1 = fx(Math.max(...xs))
+  const maxY = Math.ceil(Math.max(...points.map((p) =&gt; Math.max(p.net + band, p.tree))) / 10) * 10
+  const x = (v) =&gt; left + ((fx(v) - x0) / (x1 - x0)) * (w - left - right)
+  const y = (v) =&gt; top + (1 - Math.max(0, Math.min(v, maxY)) / maxY) * (h - top - bottom)
+  const path = (key) =&gt; points.map((p) =&gt; `${x(p.x).toFixed(1)},${y(p[key]).toFixed(1)}`).join(' ')
+  const area = [...points.map((p) =&gt; `${x(p.x).toFixed(1)},${y(p.net + band).toFixed(1)}`),
+    ...[...points].reverse().map((p) =&gt; `${x(p.x).toFixed(1)},${y(p.net - band).toFixed(1)}`)].join(' ')</code></pre>
+<p class="codesrc">src/components/NeuralNet.jsx, lines 53-63</p>
+  <p>The sweep shows the network's prediction as one input varies (age on a log axis, or water), with its 90% interval as a shaded band and the tree model's prediction dashed. The band is one SVG polygon: the upper edge traversed left to right, then the lower edge traversed right to left (<code>[...points].reverse()</code>), which closes the outline without crossing itself.</p>
+  <h4>The nightly dashboard: bars and intervals on a shared scale</h4>
+  <pre><code class="lang-js">// The three paired comparisons on one scale: a dot at (miss of the first minus miss of the second), a bar across its 95% interval,
+// and a dashed line at zero. A bar that crosses the line is "no clear difference" and is drawn faint. A rehearsal gets the figures
+// with no verdict: no verdict words, no one-network count, and no faint bars.
+function Comparisons({ t, rehearsal }) {
+  const pairs = PAIRS.map(([key, label]) =&gt; ({ key, label, c: t[key] ?? null }))
+  const vals = pairs.flatMap((p) =&gt; (p.c ? [p.c.diff, ...(Array.isArray(p.c.ci95) ? p.c.ci95 : [])] : [])).filter(isNum)
+  const lo0 = Math.min(0, ...vals), hi0 = Math.max(0, ...vals)
+  const pad = (hi0 - lo0) * 0.05
+  const lo = lo0 - pad, hi = hi0 + pad
+  const pos = (v) =&gt; (hi &gt; lo ? ((v - lo) / (hi - lo)) * 100 : 50)</code></pre>
+<p class="codesrc">src/components/sim/SimDashboard.jsx, lines 227-236</p>
+  <p>The dashboard (Chapter 14) draws its bars with CSS widths rather than SVG: each model's error bar is \(100 \times v/\max\) percent of its track, the largest of the four filling it. The comparisons place a dot at the difference in error between two models, a bar across its 95% bootstrap interval and a dashed line at zero, all on one scale per task: from \(\min(0, \text{all values})\) to \(\max(0, \text{all values})\), padded by 5% on each side, so zero is always on the chart. A comparison the export does not mark clearly better, an interval that crosses zero, is drawn faint and worded "no clear difference" (DEC-012's three verdicts, Chapter 6); a rehearsal export shows the figures with no verdict and no faint styling. Here the visual encoding enforces the wording rule: a tie looks like a tie. The bar tracks are <code>aria-hidden</code>, because every value and verdict is also written out as text beside them.</p>
+
+  <h3 id="ch-16-13">16.13 Making pictures accessible</h3>
+  <p>A canvas is an image to assistive technology. The viewers give each one a text equivalent computed from the same model that draws it:</p>
+  <pre><code class="lang-js">  const what = whatProp ?? (name ? `the unit cell of ${name}` : 'the unit cell')
+  const label = model
+    ? `3D model of ${what}: ${model.atoms} ${model.atoms === 1 ? 'atom' : 'atoms'} (${list(model.elements.map((e) =&gt; `${e.n} ${e.el}`))}). Drag or use the arrow keys to rotate.`
+    : `3D model of ${what}: not available.`
+
+  return (
+    &lt;div className="stage cv" ref={rootRef}&gt;
+      &lt;div className="canvas cv-canvas" role="img" aria-label={label} tabIndex={live ? 0 : -1} onKeyDown={onKey}&gt;</code></pre>
+<p class="codesrc">src/components/sim/CrystalViewer.jsx, lines 317-324</p>
+  <p>For a hypothetical five-atom cell of SrTiO<sub>3</sub> the label would read "3D model of the unit cell of SrTiO3: 5 atoms (1 Sr, 1 Ti and 3 O). Drag or use the arrow keys to rotate." It names what is shown and its counts, and says how to operate it. The corrosion plate's label carries the result itself: "3D plate of ..., 6 mm thick, after 10 years: 5 mm left at the predicted rate, 2.8 mm left at the cautious upper estimate." Below every canvas, a legend and caption repeat the numbers in text. Keyboard users can focus the crystal and molecule canvases and turn them with the arrow keys; the buttons "Turn slowly" (<code>aria-pressed</code>), "Reset view", and + and − (with <code>aria-label</code>s "Zoom in" and "Zoom out") do the rest. <code>prefers-reduced-motion</code> stops every animation: no fly-in, no pulse, no grow-in, no auto-rotation. The concrete stage is the exception noted in Chapter 14: its label sits on a <code>div</code> without <code>role="img"</code>.</p>
+
+  <div class="exercises"><h3 id="ch-16-ex">Exercises</h3><ol>
+    <li>A cubic cell has \(a = 4\) Å along each axis. Give the Cartesian position, before and after centring, of the atom at fractional \((0.5, 0.5, 0)\), and how many times <code>cellModel</code> draws it.
+      <details><summary>Answer</summary><p>\(\mathbf{r} = 0.5(4,0,0) + 0.5(0,4,0) + 0 = (2, 2, 0)\); the centre is \((2, 2, 2)\), so it is drawn at \((0, 0, -2)\). Its third coordinate is 0, so shifts \(\{0, 1\}\) apply to it: it is also drawn at fractional \((0.5, 0.5, 1)\), centred \((0, 0, 2)\). Two spheres: it sits on a face.</p></details></li>
+    <li>Derive the packing fractions of FCC and BCC hard spheres from the contact conditions in section 16.6.
+      <details><summary>Answer</summary><p>FCC: 4 atoms per cubic cell, \(a = 2\sqrt2 r\), so fraction \(= 4 \cdot \tfrac43\pi r^3 / (2\sqrt2 r)^3 = \tfrac{16}{3}\pi / (16\sqrt2) = \pi/(3\sqrt2) \approx 0.740\). BCC: 2 atoms per cell, \(a = 4r/\sqrt3\), fraction \(= 2 \cdot \tfrac43\pi r^3 / (64 r^3/(3\sqrt3)) = \sqrt3\pi/8 \approx 0.680\).</p></details></li>
+    <li>On a canvas of aspect 2 (twice as wide as tall), which field of view limits <code>fitDistance</code>, and what is \(d/R\) for \(\theta_v = 35°\)?
+      <details><summary>Answer</summary><p>\(\theta_h = 2\arctan(2\tan 17.5°) = 2\arctan(0.6306) = 64.5°\), wider than 35°, so the vertical view limits. \(d = 1.04 R/\sin(17.5°) = 1.04 R/0.3007 = 3.46R\), the same as for any aspect of 1 or more.</p></details></li>
+    <li>Fix the apportionment flaw in <code>buildParticles</code> described in section 16.3. Write the changed line and say what the child mix's counts become.
+      <details><summary>Answer</summary><p>Compute remainders after the minimum: <code>const order = exact.map((e, i) =&gt; [e - counts[i], i]).sort((a, b) =&gt; b[0] - a[0])</code>. For the child, superplasticizer's remainder becomes \(0.89 - 1 = -0.11\), so the three spare particles go to slag (0.97), water (0.81) and fine (0.76): cement 13, slag 12, water 34, superplasticizer 1, coarse 84, fine 72.</p></details></li>
+    <li>Why does the concrete stage use the same shuffled site list for every mix, rather than a seed from the mix as the alloy block does?
+      <details><summary>Answer</summary><p>The stage is for comparing mixes: switching between the candidate, the best tested mix and the cement-only mix should change only the particles whose ingredient changed, so the eye sees the difference. A per-mix seed would rearrange everything on every switch. The alloy block shows one candidate at a time, and a per-composition seed makes each candidate's picture stable and distinct.</p></details></li>
+    <li>Using \(q = \operatorname{normalise}(1 + \hat{y}\cdot\hat{u},\ \hat{y}\times\hat{u})\), find the quaternion that turns the \(y\) axis onto the \(x\) axis, and check it is a 90° rotation about \(-z\).
+      <details><summary>Answer</summary><p>\(\hat{y}\cdot\hat{x} = 0\) and \(\hat{y}\times\hat{x} = (0, 0, -1)\), so \(q = \operatorname{normalise}(1, 0, 0, -1) = (1/\sqrt2)(1, 0, 0, -1)\). A unit quaternion \((\cos\frac\psi2, \hat{n}\sin\frac\psi2)\) with \(\cos\frac\psi2 = 1/\sqrt2\) has \(\psi = 90°\), axis \(\hat{n} = (0, 0, -1)\). Rotating \(\hat{y}\) by 90° about \(-z\) gives \(\hat{x}\).</p></details></li>
+    <li>A corrosion prediction is \(z = -0.3\) with \(h = 0.4\) for a 3 mm plate over 20 years. Is it eaten through at either rate?
+      <details><summary>Answer</summary><p>Predicted rate \(10^{-0.3} = 0.50\) mm/yr, loss \(10.0\) mm over 20 years, more than 3 mm: eaten through after \(3/0.50 = 6\) years. Cautious rate \(10^{0.1} = 1.26\) mm/yr: through after about 2.4 years. Both rates perforate it well within the service life.</p></details></li>
+    <li>Propose the two changes that would bring <code>MixStage</code> in line with the crystal viewer's performance, and estimate the draw calls afterwards.
+      <details><summary>Answer</summary><p>(1) Replace the 216 meshes by one <code>InstancedMesh</code> per ingredient, updating instance matrices in the loop during the fly-in: at most 7 draw calls plus the box outline, instead of 217. (2) Add an <code>IntersectionObserver</code> to stop the loop off screen and render on demand once the fly-in has finished and rotation is stopped. Per-particle colours could alternatively use one instanced mesh with <code>setColorAt</code>, giving 2 draw calls.</p></details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-16-src">Sources for this chapter</h3><ul>
+    <li>Repository files read: <code>src/components/MixStage.jsx</code>, <code>src/lib/particles.js</code>, <code>src/lib/busy.js</code>, <code>src/components/sim/CrystalViewer.jsx</code>, <code>src/components/sim/crystalCell.js</code>, <code>src/components/AlloyResult.jsx</code>, <code>src/lib/alloyLattice.js</code>, <code>src/lib/alloyLattice.test.mjs</code>, <code>src/lib/electrolyteCell.js</code>, <code>src/components/sim/ElectrolyteStructure.jsx</code>, <code>src/lib/insulatorStructure.js</code>, <code>src/components/InsulatorStructure.jsx</code>, <code>src/lib/moleculeModel.js</code>, <code>src/components/MoleculeViewer.jsx</code>, <code>src/components/MoleculeViewer.css</code>, <code>src/components/PolymerChains.jsx</code>, <code>src/lib/corrosionPlate.js</code>, <code>src/lib/corrosionPlate.test.mjs</code>, <code>src/components/sim/CorrosionPlate.jsx</code>, <code>src/components/NeuralNet.jsx</code>, <code>src/lib/nn.js</code> (default options), <code>src/components/sim/SimDashboard.jsx</code>, <code>src/App.jsx</code> (lines 46-75), <code>README.md</code> (alloy section), <code>docs/DEMO.md</code>, <code>docs/DECISIONS.md</code> (DEC-002, DEC-012, LES-003).</li>
+    <li>Worked-example numbers were checked by running the pure functions <code>buildParticles</code>, <code>siteCounts</code>, <code>latticeConstant</code> and <code>cellModel</code> on the stated inputs; no model or data file was loaded.</li>
+    <li>three.js documentation: <a href="https://threejs.org/docs/#api/en/objects/InstancedMesh">InstancedMesh</a>, <a href="https://threejs.org/docs/#api/en/cameras/PerspectiveCamera">PerspectiveCamera</a>, <a href="https://threejs.org/docs/#api/en/math/Quaternion">Quaternion</a>, <a href="https://threejs.org/docs/#examples/en/controls/OrbitControls">OrbitControls</a>.</li>
+    <li>MDN Web Docs: <a href="https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API">Intersection Observer API</a>, <a href="https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver">ResizeObserver</a>, <a href="https://developer.mozilla.org/en-US/docs/Web/API/WEBGL_lose_context">WEBGL_lose_context</a>.</li>
+    <li>S. Guo, C. Ng, J. Lu and C. T. Liu, Effect of valence electron concentration on stability of fcc or bcc phase in high entropy alloys, J. Appl. Phys. 109, 103505 (2011), <a href="https://doi.org/10.1063/1.3587228">doi:10.1063/1.3587228</a>.</li>
+    <li>B. Cordero et al., Covalent radii revisited, Dalton Trans. 2832-2838 (2008), <a href="https://doi.org/10.1039/b801115j">doi:10.1039/b801115j</a>.</li>
+    <li>S. Riniker and G. A. Landrum, Better informed distance geometry: using what we know to improve conformation generation, J. Chem. Inf. Model. 55, 2562-2574 (2015), <a href="https://doi.org/10.1021/acs.jcim.5b00654">doi:10.1021/acs.jcim.5b00654</a> (ETKDG).</li>
+    <li>K. Choudhary et al., The joint automated repository for various integrated simulations (JARVIS) for data-driven materials design, npj Computational Materials 6, 173 (2020), <a href="https://doi.org/10.1038/s41524-020-00440-1">doi:10.1038/s41524-020-00440-1</a>.</li>
+    <li>A. Jain et al., Commentary: The Materials Project, APL Materials 1, 011002 (2013), <a href="https://doi.org/10.1063/1.4812323">doi:10.1063/1.4812323</a>.</li>
+    <li>Á. González, Measurement of areas on a sphere using Fibonacci and latitude-longitude lattices, Mathematical Geosciences 42, 49-64 (2010), <a href="https://doi.org/10.1007/s11004-009-9257-x">doi:10.1007/s11004-009-9257-x</a>.</li>  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>WebGL</dt><dd>The browser's programming interface to the graphics processor, which draws triangles into a canvas.</dd>
+    <dt>Draw call</dt><dd>One command from the CPU telling the GPU to draw a batch of triangles; usually the first performance limit in a browser.</dd>
+    <dt>InstancedMesh</dt><dd>A three.js object that draws one geometry many times in a single draw call, each copy with its own transform matrix.</dd>
+    <dt>Field of view</dt><dd>The angle a perspective camera sees, vertically (<code>fov</code>) or horizontally, tied by the aspect ratio.</dd>
+    <dt>Model matrix</dt><dd>The 4 × 4 matrix \(T R S\) that scales, rotates and translates an object into the scene.</dd>
+    <dt>Quaternion</dt><dd>A four-number representation of a 3D rotation, \((\cos\frac\psi2, \hat{n}\sin\frac\psi2)\), free of gimbal lock.</dd>
+    <dt>OrbitControls</dt><dd>A three.js helper that moves the camera on a sphere around a target as the user drags.</dd>
+    <dt>Render on demand</dt><dd>Drawing a frame only when the scene or camera has changed, instead of on every display refresh.</dd>
+    <dt>Fractional coordinates</dt><dd>An atom's position in units of the cell's lattice vectors; Cartesian position is \(L^{\mathsf{T}}\mathbf{f}\).</dd>
+    <dt>Lattice matrix</dt><dd>The 3 × 3 matrix whose rows are a crystal's lattice vectors; its determinant is the cell volume.</dd>
+    <dt>Minimum image</dt><dd>Finding the nearest periodic copy of an atom by checking the neighbouring cells, here all 27 translations by −1, 0 or 1.</dd>
+    <dt>Largest-remainder method</dt><dd>Apportioning a whole number of items by floors of exact quotas, then giving leftovers to the largest fractional parts.</dd>
+    <dt>Fibonacci sphere</dt><dd>Points on a sphere at equally spaced heights and azimuths stepping by the golden angle, giving a near-uniform spread.</dd>
+    <dt>Ease-out cubic</dt><dd>The curve \(1 - (1-p)^3\), fast at the start and stopping smoothly, used for motion.</dd>
+    <dt>Valence electron concentration</dt><dd>The composition-weighted mean of valence electron counts, used empirically to predict FCC or BCC in high-entropy alloys.</dd>
+    <dt>Hard-sphere lattice constant</dt><dd>The cell edge at which spheres of the mean atomic radius touch: \(2\sqrt2 r\) for FCC, \(4r/\sqrt3\) for BCC.</dd>
+    <dt>Random solid solution</dt><dd>A crystal in which each site holds an element chosen at random in proportion to the composition.</dd>
+    <dt>Partial occupancy</dt><dd>A crystallographic site that is filled only part of the time or shared by two elements.</dd>
+    <dt>Gram-Schmidt step</dt><dd>Removing from a vector its component along another, \(\mathbf{w} - (\mathbf{w}\cdot\hat{v})\hat{v}\), to get a perpendicular direction.</dd>
+    <dt>FNV-1a hash</dt><dd>A fast non-cryptographic string hash (xor then multiply by a prime per character), used here to seed pictures.</dd>
+    <dt>IntersectionObserver</dt><dd>A browser API that reports when an element enters or leaves the viewport, used to pause off-screen drawing.</dd>
+  </dl>
+</section>

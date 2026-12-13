@@ -168,9 +168,11 @@ Sources: `research_data_measured_1` (R), `verify_data_measured_1` (V), `research
 Perplexity F2.
 
 **Trains on now.** `domains/materials/work/data/MPEA_dataset.csv` (Borg et al. 2020): 1,545 rows, 530 with a Vickers
-value (recounted), 377 distinct alloys; 426 training and 104 held-out rows (`README.md`). Licence: Apache 2.0 by
-`domains/README.md`; `README.md` says "not confirmed"; the Yadav record below states that the upstream figshare
-10.6084/m9.figshare.12642953 is CC BY 4.0 (V). Cross-fitted: trees 70.9 HV, network average 75.9 HV, no clear difference
+value (recounted), 377 distinct alloys; 426 training and 104 held-out rows (`README.md`). Licence: Apache 2.0. The
+GitHub copy the project uses (CitrineInformatics/MPEA_dataset) has an Apache License 2.0 LICENSE file (re-read
+2026-12-12); `README.md` and `docs/DATA_SOURCES.md` now say the same (an earlier `README.md` said "not confirmed"). The
+Yadav record below states that the upstream figshare 10.6084/m9.figshare.12642953 is CC BY 4.0 (V); that is a statement
+about the figshare copy, which the project does not use. Cross-fitted: trees 70.9 HV, network average 75.9 HV, no clear difference
 (+5.05 [-1.39, +12]; report).
 
 | Name | Link | Licence (who) | Size | Measured or computed | Adds | Overlap with ours | Verdict | Reason |
@@ -259,6 +261,16 @@ Sources: `research_data_measured_2` (R), `verify_data_measured_2` (V), Perplexit
 (recounted); pCMC 1,395 rows in 115 paper groups, surface tension at the CMC 972 rows in 190 groups
 (`domains/cleaning/README.md`). 1,311 of the 1,395 pCMC rows are at 25 C (R, V). Cross-fitted trees: 0.527 pCMC, 4.84 mN/m
 (report). These are surfactant properties, not cleaning performance.
+
+**Open question (2026-12-12): two pCMC labels look wrong.** In paper group 2, the alkyltrimethylammonium bromides at
+25 C have pCMC 1.854 (C12), 2.444 (C14) and 3.009 (C16), and C18 (group 47) has 3.456: about +0.58 for every two
+carbons, the usual straight line of log CMC against chain length. The same group gives C10 2.322 and C8 3.854, where
+that line puts them near 1.27 and 0.69, so both shorter chains are labelled as if they formed micelles more easily
+than C12, which runs against the trend. The C8 label is 3 more than the pCMC of a 0.14 mol/L CMC, which would fit a
+mmol/L value read as mol/L; that is a guess. Seen in `public/pipeline/tab_cleaning_pcmc.json` while writing the
+textbook; not checked against the SURFPRO source paper. The training data is unchanged: 2 of 1,395 rows, and a change
+would retrain the task. Next step: read the cited source for group 2; if it confirms the slip, report it to the
+SURFPRO authors and record the correction in `docs/DECISIONS.md` before changing the rows.
 
 | Name | Link | Licence (who) | Size | Measured or computed | Adds | Overlap with ours | Verdict | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
