@@ -164,7 +164,7 @@ What has been checked, and how far it goes:
   with each of three random seeds (and of ten in one further run; before DEC-049, 16 of the 17). The statistics are checked against SciPy and NumPy (`scripts/rival_reference_values.py`).
 - A review of the code and of the guide (seven reports, 124 findings, many overlapping) found faults, among them a page that
   went blank on some inputs and a verdict of "very strong evidence" for a curve that missed the data. They were corrected
-  (DEC-048, LES-026, LES-027 in `docs/DECISIONS.md`; the baseline caveat in the study bullet below is DEC-050 and LES-029). What that review did not cover is listed in the guide's section 7.
+  (DEC-048, LES-028, LES-029 in `docs/DECISIONS.md`; the baseline caveat in the study bullet below is DEC-050 and LES-031). What that review did not cover is listed in the guide's section 7.
 - **In simulation** with the true law listed (5 scenarios, 400 runs each), the proposed measurements were clearly better than
   evenly spaced ones taken in a random order, pooled over the scenarios: after two added measurements the true law was identified
   in 17.0 percentage points [15.4, 18.6] more of the runs, and one scenario at a time clearly better in 4 of 5. **But against a

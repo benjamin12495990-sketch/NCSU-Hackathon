@@ -110,7 +110,7 @@ below is a convention or a choice, and each is labelled as one or the other.
   several hundred random starting points. With no starting values, as on the page, it reaches the certified answer in all 17 with
   each of three random seeds (`fit.test.mjs`) and with each of ten in one further run; before DEC-049, Eckerle4 was found with
   only 3 of 10 seeds. An earlier figure here,
-  22 of all 27 problems, came from a run that was not kept and is withdrawn (LES-026).
+  22 of all 27 problems, came from a run that was not kept and is withdrawn (LES-028).
 
 ## Example data on the page
 

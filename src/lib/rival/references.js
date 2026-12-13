@@ -56,6 +56,6 @@ export const CHECKED = { found: lawKeys.reduce((a, k) => a + REFERENCES[k].found
 // What is known about the fitter. Both sentences are what the automated tests check (src/lib/rival/fit.test.mjs): the certified
 // answers from both of NIST's starting points, and, with no starting values given, all 17 problems with three random seeds.
 // Before the starting points followed the units of the data (DEC-049) the seventeenth, Eckerle4, was found with 3 of 10 seeds; after,
-// with 10 of 10 (one run each, not part of the tests). An earlier sentence ("22 of all 27 NIST problems") is withdrawn (LES-026).
+// with 10 of 10 (one run each, not part of the tests). An earlier sentence ("22 of all 27 NIST problems") is withdrawn (LES-028).
 export const FITTER_NOTE = 'It reproduces the certified answers of the 17 NIST reference problems bundled with its tests from both of NIST’s starting points, each tried together with the several hundred random starting points it always screens. '
   + 'Given no starting values, as on this page, it reaches the certified answer in all 17 with each random seed tested (three in the tests; ten in one further run).'
