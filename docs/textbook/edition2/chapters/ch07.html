@@ -1,0 +1,484 @@
+<section class="chapter" id="ch-07" data-part="Part IV Models">
+  <header class="chhead">
+    <p class="chnum">Chapter 7</p>
+    <h2>Gradient-boosted trees</h2>
+    <p class="chlede">Every number the concrete designer shows comes from two ensembles of 300 small regression trees, and every neural network in the project is judged against trees of the same kind. This chapter builds a regression tree from nothing, derives gradient boosting as gradient descent in a space of functions, proves why the quantile loss gives a cautious lower estimate, follows the trees from scikit-learn into JSON and through the browser's tree walk, and ends with the one thing trees cannot do: predict beyond the targets they were trained on.</p>
+  </header>
+
+  <h3 id="ch-07-1">7.1 A regression tree cuts the input space into boxes and predicts one number per box</h3>
+  <p>A <em>regression tree</em> is a function \(f:\mathbb{R}^d \to \mathbb{R}\) built from yes/no questions of the form "is input \(j\) at most \(t\)?". Each question sits at an <em>internal node</em>; the answer sends the input to the left child (yes) or the right child (no); the walk ends at a <em>leaf</em>, which holds a single number. Written out, a tree with leaves \(\ell = 1, \dots, J\) partitions the input space into disjoint axis-aligned boxes \(R_1, \dots, R_J\) and predicts</p>
+  \[ f(x) = \sum_{\ell=1}^{J} c_\ell \, \mathbf{1}[x \in R_\ell], \]
+  <p>where \(x \in \mathbb{R}^d\) is the input vector (for concrete, \(d = 9\): seven ingredient masses, the age and the water/binder ratio), \(c_\ell\) is the value stored in leaf \(\ell\) and \(\mathbf{1}[\cdot]\) is 1 when the condition holds and 0 otherwise. The function is piecewise constant: it jumps at the thresholds and is flat everywhere else. Keep that picture; it explains both the strengths of trees (they need no scaling of inputs, they capture interactions and sharp changes) and their central weakness (section 7.10).</p>
+
+  <h4>The best constant in a leaf is the mean</h4>
+  <p>Suppose the boxes are fixed and we want the leaf values that minimise the squared error on the \(n\) training rows \((x_i, y_i)\). The sum splits into independent pieces, one per leaf, so for one leaf with index set \(I_\ell = \{i : x_i \in R_\ell\}\) of size \(n_\ell\) we minimise \(S(c) = \sum_{i \in I_\ell} (y_i - c)^2\). Setting the derivative to zero,</p>
+  \[ \frac{dS}{dc} = -2 \sum_{i \in I_\ell} (y_i - c) = 0 \quad\Longrightarrow\quad c_\ell = \frac{1}{n_\ell} \sum_{i \in I_\ell} y_i = \bar y_\ell , \]
+  <p>and since \(d^2 S/dc^2 = 2 n_\ell \gt 0\) this is the minimum. The leaf value is the average target of the training rows that land in the leaf. The minimum value of \(S\) is the leaf's <em>sum of squared errors</em>, \(\mathrm{SSE}_\ell = \sum_{i \in I_\ell}(y_i - \bar y_\ell)^2\), which is the <em>squared-error impurity</em> of the node: zero when all its targets agree, large when they are spread out.</p>
+
+  <h4>The gain of a split has a closed form</h4>
+  <p>Growing a tree means choosing, at a node holding rows \(I\) (size \(n\), mean \(\bar y\)), a feature \(j\) and threshold \(t\) that divide it into \(I_L = \{i \in I : x_{ij} \le t\}\) and \(I_R = \{i \in I: x_{ij} \gt t\}\), with sizes \(n_L, n_R\) and means \(\bar y_L, \bar y_R\). The split's <em>gain</em> is the drop in impurity, \(G = \mathrm{SSE}(I) - \mathrm{SSE}(I_L) - \mathrm{SSE}(I_R)\). Using \(\mathrm{SSE}(I) = \sum y_i^2 - n \bar y^2\) for each of the three sets, the \(\sum y_i^2\) terms cancel and</p>
+  \[ \begin{aligned} G &amp;= n_L \bar y_L^2 + n_R \bar y_R^2 - n \bar y^2, \qquad n \bar y = n_L \bar y_L + n_R \bar y_R \\ &amp;= n_L \bar y_L^2 + n_R \bar y_R^2 - \frac{(n_L \bar y_L + n_R \bar y_R)^2}{n_L + n_R} \\ &amp;= \frac{n_L n_R}{n_L + n_R}\,(\bar y_L - \bar y_R)^2 . \end{aligned} \]
+  <p>The last line follows by putting everything over \(n_L + n_R\): the numerator is \(n_L^2 \bar y_L^2 + n_L n_R \bar y_L^2 + n_L n_R \bar y_R^2 + n_R^2 \bar y_R^2 - n_L^2 \bar y_L^2 - 2 n_L n_R \bar y_L \bar y_R - n_R^2 \bar y_R^2 = n_L n_R (\bar y_L - \bar y_R)^2\). The formula says a good split separates two groups whose means differ a lot, weighted towards balanced groups. It is exactly the quantity scikit-learn's default criterion for boosted trees, <code>friedman_mse</code>, uses to score a candidate split (Friedman's "improvement"), so the criterion the project's models use is the squared-error gain derived here.</p>
+
+  <h4>The best-split search is a sort and a scan</h4>
+  <p>For one feature the candidate thresholds are the midpoints between consecutive distinct values of that feature among the node's rows; any threshold between two neighbouring values gives the same partition. Sort the rows by the feature once, then sweep from left to right keeping running sums \(S_L = \sum_{i \in I_L} y_i\) and \(n_L\); at each candidate \(\bar y_L = S_L/n_L\) and \(\bar y_R = (S - S_L)/(n - n_L)\), so the gain costs \(O(1)\) per candidate and the whole feature costs \(O(n \log n)\) for the sort. Over \(d\) features and every node of a depth-\(D\) tree this is \(O(D\, d\, n \log n)\), small enough that the project trains 300 trees on 786 rows in well under a second.</p>
+  <p>The tree is grown by <em>recursive binary splitting</em>: take the best split of the root, then treat each child as a new root, until a stopping rule fires (maximum depth, a minimum number of rows per leaf, or no split with positive gain). The procedure is greedy: each split is the best one available at that moment, with no look-ahead, so the final tree is not the best tree of its size. Finding that one is computationally hard, and greedy growth followed by averaging many trees is what works in practice.</p>
+
+  <div class="example"><p class="exh">Worked example: the best first split on a six-row table</p>
+  <p>The table below is invented for illustration (it is not project data): six concrete results with two inputs, the water/binder ratio and the age, and the measured strength.</p>
+  <div class="tw"><table><thead><tr><th>Row</th><th>w/b</th><th>Age (days)</th><th>Strength (MPa)</th></tr></thead><tbody>
+  <tr><td>1</td><td class="n">0.35</td><td class="n">28</td><td class="n">52</td></tr>
+  <tr><td>2</td><td class="n">0.40</td><td class="n">7</td><td class="n">35</td></tr>
+  <tr><td>3</td><td class="n">0.45</td><td class="n">28</td><td class="n">41</td></tr>
+  <tr><td>4</td><td class="n">0.55</td><td class="n">3</td><td class="n">15</td></tr>
+  <tr><td>5</td><td class="n">0.60</td><td class="n">28</td><td class="n">30</td></tr>
+  <tr><td>6</td><td class="n">0.65</td><td class="n">7</td><td class="n">18</td></tr>
+  </tbody></table></div>
+  <p>The root mean is \(\bar y = 191/6 = 31.833\) MPa and its impurity is \(\mathrm{SSE} = 978.83\) MPa². Five thresholds are possible on w/b (midpoints 0.375, 0.425, 0.5, 0.575, 0.625) and two on age (5 and 17.5). Each row of the next table gives both children and the gain, computed both as the drop in SSE and from \(n_L n_R (\bar y_L - \bar y_R)^2/n\); the two always agree.</p>
+  <div class="tw"><table><thead><tr><th>Split</th><th>Left targets (mean)</th><th>Right targets (mean)</th><th>SSE left + right</th><th>Gain</th></tr></thead><tbody>
+  <tr><td>w/b ≤ 0.375</td><td>52 (52.0)</td><td>35, 41, 15, 30, 18 (27.8)</td><td class="n">490.8</td><td class="n">488.0</td></tr>
+  <tr><td>w/b ≤ 0.425</td><td>52, 35 (43.5)</td><td>41, 15, 30, 18 (26.0)</td><td class="n">570.5</td><td class="n">408.3</td></tr>
+  <tr><td><strong>w/b ≤ 0.5</strong></td><td>52, 35, 41 (42.67)</td><td>15, 30, 18 (21.0)</td><td class="n">274.7</td><td class="n"><strong>704.2</strong></td></tr>
+  <tr><td>w/b ≤ 0.575</td><td>52, 35, 41, 15 (35.75)</td><td>30, 18 (24.0)</td><td class="n">794.8</td><td class="n">184.1</td></tr>
+  <tr><td>w/b ≤ 0.625</td><td>52, 35, 41, 15, 30 (34.6)</td><td>18 (18.0)</td><td class="n">749.2</td><td class="n">229.6</td></tr>
+  <tr><td>age ≤ 5</td><td>15 (15.0)</td><td>52, 35, 41, 30, 18 (35.2)</td><td class="n">638.8</td><td class="n">340.0</td></tr>
+  <tr><td>age ≤ 17.5</td><td>35, 15, 18 (22.67)</td><td>52, 41, 30 (41.0)</td><td class="n">474.7</td><td class="n">504.2</td></tr>
+  </tbody></table></div>
+  <p>Check the winner by the closed form: \(n_L n_R/n = 3 \cdot 3/6 = 1.5\) and \((42.667 - 21.0)^2 = 469.4\), so \(G = 704.2\). The water/binder ratio wins, which is the Abrams law of Chapter 2 rediscovered by a counting argument. Splitting each child again (depth 2) gives, on the left, w/b ≤ 0.375 (SSE 18.0: leaf 52 against leaf 38) and, on the right, age ≤ 17.5 (SSE 4.5: leaf 16.5 against leaf 30). The depth-2 tree has four leaves and a training SSE of 22.5 MPa², down from 978.8. Figure 7.1 draws it. The numbers were computed with a short script beside this chapter's files and checked by hand above.</p>
+  </div>
+
+  <figure class="fig"><svg viewBox="0 0 640 260" role="img" aria-label="A depth-two regression tree for the six-row table: the root splits on water/binder at 0.5, the left child splits on water/binder at 0.375, the right child on age at 17.5 days, giving four leaf means 52, 38, 16.5 and 30 MPa.">
+    <rect x="235" y="16" width="170" height="44" rx="6" fill="none" stroke="currentColor" class="acc"/>
+    <text x="320" y="36" font-size="14" text-anchor="middle">w/b ≤ 0.5 ?</text>
+    <text x="320" y="53" font-size="13" text-anchor="middle" class="mut">6 rows, mean 31.83</text>
+    <line x1="290" y1="60" x2="170" y2="110" stroke="currentColor"/>
+    <line x1="350" y1="60" x2="470" y2="110" stroke="currentColor"/>
+    <text x="215" y="82" font-size="13" class="mut">yes</text>
+    <text x="410" y="82" font-size="13" class="mut">no</text>
+    <rect x="85" y="110" width="170" height="44" rx="6" fill="none" stroke="currentColor"/>
+    <text x="170" y="130" font-size="14" text-anchor="middle">w/b ≤ 0.375 ?</text>
+    <text x="170" y="147" font-size="13" text-anchor="middle" class="mut">3 rows, mean 42.67</text>
+    <rect x="385" y="110" width="170" height="44" rx="6" fill="none" stroke="currentColor"/>
+    <text x="470" y="130" font-size="14" text-anchor="middle">age ≤ 17.5 ?</text>
+    <text x="470" y="147" font-size="13" text-anchor="middle" class="mut">3 rows, mean 21.0</text>
+    <line x1="140" y1="154" x2="80" y2="200" stroke="currentColor"/>
+    <line x1="200" y1="154" x2="250" y2="200" stroke="currentColor"/>
+    <line x1="440" y1="154" x2="390" y2="200" stroke="currentColor"/>
+    <line x1="500" y1="154" x2="560" y2="200" stroke="currentColor"/>
+    <rect x="30" y="200" width="100" height="44" rx="6" class="soft" stroke="currentColor"/>
+    <text x="80" y="220" font-size="14" text-anchor="middle">52.0</text>
+    <text x="80" y="237" font-size="13" text-anchor="middle" class="mut">row 1</text>
+    <rect x="200" y="200" width="100" height="44" rx="6" class="soft" stroke="currentColor"/>
+    <text x="250" y="220" font-size="14" text-anchor="middle">38.0</text>
+    <text x="250" y="237" font-size="13" text-anchor="middle" class="mut">rows 2, 3</text>
+    <rect x="340" y="200" width="100" height="44" rx="6" class="soft" stroke="currentColor"/>
+    <text x="390" y="220" font-size="14" text-anchor="middle">16.5</text>
+    <text x="390" y="237" font-size="13" text-anchor="middle" class="mut">rows 4, 6</text>
+    <rect x="510" y="200" width="100" height="44" rx="6" class="soft" stroke="currentColor"/>
+    <text x="560" y="220" font-size="14" text-anchor="middle">30.0</text>
+    <text x="560" y="237" font-size="13" text-anchor="middle" class="mut">row 5</text>
+  </svg><figcaption>Figure 7.1. The depth-2 regression tree grown greedily on the six-row illustration table. Internal nodes ask one question each ("go left when \(x_j \le t\)"); leaves hold the mean strength of the training rows that reach them.</figcaption></figure>
+
+  <h3 id="ch-07-2">7.2 One deep tree overfits; many shallow trees added in sequence do not have to</h3>
+  <p>A single tree grown until every leaf holds one row reproduces the training targets exactly and generalises badly: move a test input slightly and it can cross a threshold into a leaf fitted to one noisy measurement. In the language of the bias-variance decomposition (section 7.5) a deep tree has low bias and high variance. Two families of methods fix this by combining many trees.</p>
+  <ul>
+    <li><strong>Averaging</strong> (bagging, random forests, extremely randomised trees): grow many deep, deliberately different trees and average them. The average keeps the low bias and cancels part of the variance. Chapter 8 derives how much variance an average removes; the same formula applies to trees.</li>
+    <li><strong>Boosting</strong>: grow many shallow trees one after another, each one fitted to what the trees before it got wrong, and add them up with a small weight. Each shallow tree is a weak, high-bias model; the sum removes the bias step by step.</li>
+  </ul>
+  <p>The project uses both. The concrete designer and the small browser exports use boosting (scikit-learn's <code>GradientBoostingRegressor</code>); the tuned baselines of the GPU pipeline add averaging (<code>ExtraTreesRegressor</code>) and a fast histogram variant of boosting (<code>HistGradientBoostingRegressor</code>) and let cross-validation choose (section 7.8).</p>
+
+  <h3 id="ch-07-3">7.3 Boosting is gradient descent in a space of functions</h3>
+  <p>The clean way to understand boosting is Friedman's: it is gradient descent, but the thing being descended is the model's vector of predictions rather than a vector of parameters (Friedman, 2001).</p>
+  <h4>Setting up the descent</h4>
+  <p>Let \(L(y, F)\) be a loss that measures how bad prediction \(F\) is for target \(y\), and let the empirical risk of a model \(F\) be</p>
+  \[ \mathcal{R}(F) = \sum_{i=1}^{n} L\big(y_i, F(x_i)\big). \]
+  <p>Only the \(n\) values \(F_i = F(x_i)\) enter \(\mathcal{R}\), so think of them as the parameters. The gradient of \(\mathcal{R}\) with respect to \(F_i\) is \(g_i = \partial L(y_i, F_i)/\partial F_i\), and one step of steepest descent with step size \(\rho\) would set \(F_i \leftarrow F_i - \rho g_i\). That step is useless on its own: it only says how to change the predictions at the training inputs, and nothing about a new input. Boosting's move is to fit a regression tree \(h\) to the <em>negative gradients</em></p>
+  \[ r_i = -\left.\frac{\partial L(y_i, F)}{\partial F}\right|_{F = F_{m-1}(x_i)} , \]
+  <p>called <em>pseudo-residuals</em>, by least squares. The tree is the member of a restricted family (trees of depth at most \(D\)) that points most nearly in the direction of steepest descent, and, being a function, it is defined everywhere. Adding a small multiple of it is a descent step that generalises.</p>
+  <h4>The algorithm</h4>
+  <ol>
+    <li>Start from the best constant: \(F_0(x) = \arg\min_c \sum_i L(y_i, c)\).</li>
+    <li>For \(m = 1, \dots, M\):
+      <ol>
+        <li>compute the pseudo-residuals \(r_{im}\) at the current model \(F_{m-1}\);</li>
+        <li>fit a depth-\(D\) regression tree to the pairs \((x_i, r_{im})\) by squared error, giving leaf regions \(R_{1m}, \dots, R_{J_m m}\);</li>
+        <li>for each leaf choose the value that best fixes the real loss there: \(\gamma_{\ell m} = \arg\min_\gamma \sum_{x_i \in R_{\ell m}} L\big(y_i, F_{m-1}(x_i) + \gamma\big)\);</li>
+        <li>update with <em>shrinkage</em> (learning rate) \(\nu \in (0, 1]\):</li>
+      </ol>
+    </li>
+  </ol>
+  \[ F_m(x) = F_{m-1}(x) + \nu\, h_m(x), \qquad h_m(x) = \sum_{\ell} \gamma_{\ell m} \mathbf{1}[x \in R_{\ell m}] . \]
+  <p>The final model is \(F_M(x) = F_0 + \nu \sum_{m=1}^{M} h_m(x)\): a constant plus the scaled sum of \(M\) trees. That sum is exactly what the browser computes (section 7.7).</p>
+
+  <h4>Squared loss: pseudo-residuals are ordinary residuals</h4>
+  <p>Take \(L(y, F) = \tfrac12 (y - F)^2\). Then \(\partial L/\partial F = -(y - F)\) and the pseudo-residual is \(r_i = y_i - F_{m-1}(x_i)\), the ordinary residual. Step 1 gives \(F_0 = \bar y\) (section 7.1). Step 2c gives the mean residual in each leaf, which is what the least-squares tree already stores, so no extra work is needed: each new tree is a regression tree fitted to what is still unexplained. (scikit-learn's squared-error loss is \((y - F)^2\) without the half; the factor 2 in the gradient is absorbed and the trees are the same.)</p>
+
+  <div class="example"><p class="exh">Worked example: three boosting rounds with stumps on the six-row table</p>
+  <p>Use trees of depth 1 ("stumps") and \(\nu = 0.5\), a large rate chosen so the changes are visible.</p>
+  <ul>
+    <li><strong>Start.</strong> \(F_0 = 31.833\) for every row; training mean squared error \(978.83/6 = 163.14\) MPa².</li>
+    <li><strong>Round 1.</strong> Residuals \(y - F_0 = (20.17, 3.17, 9.17, -16.83, -1.83, -13.83)\). The best stump on these is the same as section 7.1's best split, w/b ≤ 0.5, with leaf means \(+10.83\) and \(-10.83\). Update: \(F_1 = 31.833 \pm 0.5 \times 10.833\), that is 37.25 for rows 1 to 3 and 26.42 for rows 4 to 6. Training MSE 75.12.</li>
+    <li><strong>Round 2.</strong> Residuals \((14.75, -2.25, 3.75, -11.42, 3.58, -8.42)\). Now the best stump is age ≤ 17.5 with leaf means \(-7.361\) (rows 2, 4, 6) and \(+7.361\) (rows 1, 3, 5): the young results are over-predicted by round 1, the old ones under-predicted. \(F_2 = (40.93, 33.57, 40.93, 22.74, 30.10, 22.74)\). Training MSE 34.48.</li>
+    <li><strong>Round 3.</strong> Residuals \((11.07, 1.43, 0.07, -7.74, -0.10, -4.74)\). The stump w/b ≤ 0.375 isolates row 1 (leaf \(+11.07\); other leaf \(-2.21\)). \(F_3 = (46.47, 32.46, 39.82, 21.63, 28.99, 21.63)\). Training MSE 16.10.</li>
+  </ul>
+  <p>Each round picks the single question that most reduces what is left, and the training error falls geometrically at first. Two properties carry over to the real model. The rounds reuse features (w/b twice in three rounds), and interactions build up across rounds: after round 2 the prediction depends on w/b and age jointly, although each stump looked at only one. With \(\nu = 0.5\) the model needs several rounds to reach a residual a single tree would have removed at once; that slowness is the regularisation section 7.5 discusses.</p>
+  </div>
+
+  <aside class="note"><p>Why not fit the tree to the residuals with \(\nu = 1\) and stop? Because the residuals of a training set contain noise, and fitting them fully is fitting the noise. A shrunken step moves only part of the way, so later trees, grown on different subsamples and in different regions, get a say. Friedman reported empirically that small \(\nu\) with many trees generalises better than large \(\nu\) with few, and this has held up across two decades of practice.</p></aside>
+
+  <h3 id="ch-07-4">7.4 The pinball loss turns boosting into an estimator of a quantile</h3>
+  <p>The designer must not only say "this mix should reach 35 MPa on average" but also "nine times in ten it should reach at least this much". That second number is the 10th percentile of the strength a lab would measure for the mix, and boosting can estimate it directly by changing the loss.</p>
+  <h4>The loss</h4>
+  <p>For a level \(\tau \in (0, 1)\) the <em>quantile loss</em> or <em>pinball loss</em> of a prediction \(q\) for target \(y\) is</p>
+  \[ L_\tau(y, q) = \max\big(\tau (y - q),\ (\tau - 1)(y - q)\big) = \begin{cases} \tau\,(y - q) &amp; y \ge q \\ (1 - \tau)\,(q - y) &amp; y \lt q . \end{cases} \]
+  <p>It is a tilted absolute value: an under-prediction (target above \(q\)) costs \(\tau\) per MPa, an over-prediction costs \(1 - \tau\) per MPa. With \(\tau = 0.1\), predicting too high is nine times as expensive as predicting too low, so the minimiser sits low. Figure 7.2 shows the shape.</p>
+  <figure class="fig"><svg viewBox="0 0 520 270" role="img" aria-label="The pinball loss against the residual y minus q. For tau 0.1 the left branch rises with slope 0.9 and the right branch with slope 0.1. For tau 0.5 both branches have slope 0.5.">
+    <line x1="40" y1="230" x2="500" y2="230" stroke="currentColor"/>
+    <line x1="270" y1="20" x2="270" y2="230" stroke="currentColor" class="mut"/>
+    <text x="500" y="250" font-size="13" text-anchor="end">residual u = y − q</text>
+    <text x="276" y="30" font-size="13">loss</text>
+    <text x="40" y="250" font-size="13">−3</text>
+    <text x="270" y="250" font-size="13" text-anchor="middle">0</text>
+    <text x="490" y="250" font-size="13">3</text>
+    <polyline points="40,30 270,230 500,207.8" fill="none" stroke="currentColor" class="acc" stroke-width="2.5"/>
+    <polyline points="40,118.9 270,230 500,118.9" fill="none" stroke="currentColor" stroke-dasharray="6 5"/>
+    <text x="70" y="60" font-size="13">τ = 0.1: slope 0.9 (q too high)</text>
+    <text x="330" y="200" font-size="13">slope 0.1 (q too low)</text>
+    <text x="360" y="112" font-size="13" class="mut">τ = 0.5: half the absolute error</text>
+  </svg><figcaption>Figure 7.2. The pinball loss \(L_\tau\) as a function of the residual \(u = y - q\). At \(\tau = 0.1\) (solid) over-predicting costs nine times as much per unit as under-predicting; at \(\tau = 0.5\) (dashed) the loss is half the absolute error and its minimiser is the median.</figcaption></figure>
+
+  <h4>Proof that the minimiser is the τ-quantile</h4>
+  <p>Let \(Y\) be a random target with cumulative distribution function \(F_Y(y) = P(Y \le y)\), assumed continuous with density \(p\) for the main argument. The expected loss of a constant prediction \(q\) is</p>
+  \[ \Phi(q) = \mathbb{E}\,L_\tau(Y, q) = \tau \int_{q}^{\infty} (y - q)\, p(y)\,dy + (1 - \tau) \int_{-\infty}^{q} (q - y)\, p(y)\,dy . \]
+  <p>Differentiate under the integral sign (Leibniz's rule). In each integral the integrand vanishes at the moving limit \(y = q\), so only the derivative of the integrand contributes:</p>
+  \[ \Phi'(q) = -\tau \int_{q}^{\infty} p(y)\,dy + (1 - \tau)\int_{-\infty}^{q} p(y)\,dy = -\tau\,\big(1 - F_Y(q)\big) + (1 - \tau)\,F_Y(q) = F_Y(q) - \tau . \]
+  <p>The derivative is negative while \(F_Y(q) \lt \tau\) and positive once \(F_Y(q) \gt \tau\), and \(\Phi''(q) = p(q) \ge 0\), so \(\Phi\) is convex and its minimum is where</p>
+  \[ F_Y(q^\ast) = \tau \quad\Longleftrightarrow\quad q^\ast = F_Y^{-1}(\tau), \]
+  <p>the \(\tau\)-quantile of \(Y\). For \(\tau = 0.1\) it is the value that 90% of outcomes exceed, which is the definition the designer needs. The result holds without a density too. For a finite sample \(y_1, \dots, y_n\), the empirical loss \(\sum_i L_\tau(y_i, q)\) is convex and piecewise linear in \(q\); its slope at a \(q\) that equals no data point is \(-\tau\,\#\{y_i \gt q\} + (1 - \tau)\,\#\{y_i \lt q\} = \#\{y_i \lt q\} - \tau n\), which is negative while fewer than \(\tau n\) points lie below \(q\) and positive after. The minimum therefore sits at the order statistic \(y_{(\lceil \tau n \rceil)}\) (when \(\tau n\) is an integer, every point between \(y_{(\tau n)}\) and \(y_{(\tau n + 1)}\) is a minimiser). Applied to a conditional distribution, the same argument shows that minimising expected pinball loss over functions \(q(x)\) gives the conditional quantile \(q^\ast(x) = F_{Y\mid X = x}^{-1}(\tau)\). This is the basis of quantile regression (Koenker and Bassett, 1978).</p>
+
+  <h4>Boosting with the pinball loss</h4>
+  <p>The pseudo-residual is the negative derivative of \(L_\tau\) with respect to the prediction:</p>
+  \[ r_i = -\frac{\partial L_\tau(y_i, F)}{\partial F} = \begin{cases} \tau &amp; y_i \gt F_{m-1}(x_i) \\ \tau - 1 &amp; y_i \lt F_{m-1}(x_i) , \end{cases} \]
+  <p>with a convention needed at equality (scikit-learn's quantile loss uses \(\tau - 1\) there). The pseudo-residuals carry only a sign, scaled to \(\tau\) or \(\tau - 1\): a tree fitted to them finds regions where too many points sit above or below the current estimate, but its leaf means are not the size of correction needed. That is why step 2c of the algorithm matters for this loss: the leaf value is re-computed as the value that minimises the real pinball loss in the leaf, which by the proof above is the \(\tau\)-quantile of the residuals \(y_i - F_{m-1}(x_i)\) of the leaf's rows. scikit-learn does this for <code>loss="quantile"</code>, and it starts from \(F_0\) equal to the \(\tau\)-quantile of the training targets. Because each row's pull is bounded by \(\max(\tau, 1-\tau)\) whatever its error, the quantile loss is also robust: one wild measurement moves the fit no more than an ordinary one.</p>
+
+  <div class="example"><p class="exh">Worked example: one quantile-boosting round at τ = 0.1</p>
+  <p>On the six-row table, \(\tau n = 0.6\), so \(F_0 = y_{(1)} = 15\) MPa, the smallest target (the empirical minimiser just derived; a library may interpolate between order statistics instead). Pseudo-residuals: rows 1, 2, 3, 5, 6 lie above 15 and get \(+0.1\); row 4 equals 15 and gets \(-0.9\) by scikit-learn's convention. The best stump on these values is age ≤ 5, which puts row 4 alone on the left. The leaf values are the 10% quantiles of the real residuals \(y - F_0\): on the left \(\{0\}\), so 0; on the right \(\{37, 20, 26, 15, 3\}\), where \(\tau n = 0.5\) and the minimiser is the smallest residual, 3. With \(\nu = 0.5\) the model becomes \(F_1 = 15\) for the 3-day result and 16.5 for the rest. Every target still lies at or above the estimate. The model creeps upward in small, bounded steps, which is why a quantile model needs as many trees as the mean model and why its estimate stays below the mean model's by a margin set by the spread of the data, not by any single point.</p>
+  </div>
+
+  <h3 id="ch-07-5">7.5 Learning rate, depth and subsampling trade bias against variance</h3>
+  <h4>The decomposition</h4>
+  <p>Let the data obey \(y = f(x) + \varepsilon\) with \(\mathbb{E}\varepsilon = 0\) and \(\mathrm{Var}\,\varepsilon = \sigma^2\), and let \(\hat f\) be a model fitted on a random training set. At a fixed input \(x\), with the expectation taken over training sets and the noise of a new target,</p>
+  \[ \begin{aligned} \mathbb{E}\big(y - \hat f(x)\big)^2 &amp;= \mathbb{E}\big(f(x) + \varepsilon - \hat f(x)\big)^2 \\ &amp;= \sigma^2 + \big(f(x) - \mathbb{E}\hat f(x)\big)^2 + \mathbb{E}\big(\hat f(x) - \mathbb{E}\hat f(x)\big)^2 , \end{aligned} \]
+  <p>because the cross terms vanish (the new noise is independent of \(\hat f\), and \(\hat f - \mathbb{E}\hat f\) has mean zero). The three terms are the irreducible noise, the squared <em>bias</em> and the <em>variance</em>. A boosted model's bias falls as trees are added; its variance rises, because later trees fit ever finer, noisier structure. The test error is therefore U-shaped in the number of trees \(M\), and three knobs move the bottom of the U.</p>
+  <ul>
+    <li><strong>Learning rate \(\nu\).</strong> Shrinkage scales each tree's contribution. Halving \(\nu\) roughly doubles the number of trees needed for the same training fit, but the path taken is smoother and the minimum of the test error is usually lower. The product \(\nu M\) is the "total step length"; the project's \(0.05 \times 300 = 15\) is a conventional middle-of-the-road choice.</li>
+    <li><strong>Depth \(D\).</strong> A depth-\(D\) tree can express interactions among at most \(D\) inputs along any path, has at most \(2^D\) leaves and \(2^{D+1} - 1\) nodes. Depth 4 allows up to four-way interactions (for concrete: water, cement, slag and age together), 16 leaves and 31 nodes per tree. Deeper trees cut bias faster and raise variance faster.</li>
+    <li><strong>Subsampling.</strong> <em>Stochastic gradient boosting</em> fits each tree on a random fraction of the rows, drawn without replacement (Friedman, 2002). With <code>subsample=0.8</code> each tree sees 80% of the training rows. Two trees grown on different subsamples make different errors, so their sum has lower variance, and the fit is cheaper. The cost is a little more bias per tree and a random component, which the project fixes with a seed so results reproduce.</li>
+  </ul>
+  <p>None of the three is tuned in <code>train/train.py</code>: the settings are fixed at 300 trees, depth 4, learning rate 0.05 and subsample 0.8, the same for the expected and the cautious model. They were never claimed to be optimal. Where the project does compare trees with networks it tunes the trees too, on the same folds, because an untuned opponent makes any network look good (LES-003, DEC-004; section 7.8).</p>
+
+  <h3 id="ch-07-6">7.6 The concrete designer runs two boosted models: the expected strength and a 10th percentile</h3>
+  <p>The whole training of the designer's models is one short script. The settings first:</p>
+<pre><code class="lang-python">INGREDIENTS = ["cement", "slag", "flyash", "water", "superplasticizer", "coarse", "fine"]
+FEATURES = INGREDIENTS + ["age", "water_binder_ratio"]
+SEED = 42
+PARAMS = dict(n_estimators=300, max_depth=4, learning_rate=0.05, subsample=0.8, random_state=SEED)</code></pre>
+  <p class="codesrc">train/train.py, lines 28-31</p>
+  <p>Nine inputs: the seven ingredient masses in kg per cubic metre, the age in days, and one derived feature, water divided by total binder (cement + slag + fly ash), computed in <code>featurize</code> (lines 68-72). A tree could in principle approximate a ratio by many splits on water and binder, but handing it the ratio lets a single split capture Abrams' law, as the worked example showed. <code>random_state</code> fixes the row subsamples, so the same data give the same trees. Then the split and the two models:</p>
+<pre><code class="lang-python">    # The same mix appears at several ages. Splitting by MIX keeps every age of
+    # a test mix out of training, so the test error is for mixes never seen.
+    mix_id = mix_groups(df)
+    tr, te = next(GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=SEED).split(X, y, mix_id))
+    model = GradientBoostingRegressor(**PARAMS).fit(X[tr], y[tr])
+    pred = model.predict(X[te])
+    mae, r2 = mean_absolute_error(y[te], pred), r2_score(y[te], pred)
+    rmse = float(np.sqrt(np.mean((y[te] - pred) ** 2)))
+
+    # A second model for caution. Instead of the expected strength it learns the
+    # 10th percentile: a value that about 9 in 10 lab results should beat. The
+    # designer only keeps a mix when this lower estimate reaches the target.
+    low_model = GradientBoostingRegressor(loss="quantile", alpha=0.1, **PARAMS).fit(X[tr], y[tr])
+    low_pred = low_model.predict(X[te])
+    coverage = float(np.mean(y[te] &gt;= low_pred))  # how often that held on test data</code></pre>
+  <p class="codesrc">train/train.py, lines 96-110</p>
+  <ul>
+    <li><code>mix_groups</code> gives one id per mix, merging recipes that agree within 5 kg on every ingredient (DEC-003, LES-001); <code>GroupShuffleSplit</code> then sends whole mixes to one side. Chapter 5 explains why this matters; the script's own comparison shows how much: a random split gives an MAE of 2.94 MPa against 3.29 MPa by mix (<code>public/model/metrics.json</code>), because a random split lets the same mix at another age sit in training.</li>
+    <li>The first model uses the default squared-error loss: it estimates the mean strength given the inputs.</li>
+    <li>The second is identical except <code>loss="quantile", alpha=0.1</code>: scikit-learn's <code>alpha</code> is this chapter's \(\tau\). Section 7.4 proved what it estimates.</li>
+    <li><code>coverage</code> is the share of held-out results at or above the cautious estimate. The target is 0.9.</li>
+  </ul>
+  <div class="tw"><table><thead><tr><th>Quantity (62 held-out mixes, 219 results)</th><th>Value</th></tr></thead><tbody>
+  <tr><td>Expected model: mean absolute error</td><td class="n">3.29 MPa</td></tr>
+  <tr><td>Expected model: root mean squared error</td><td class="n">4.37 MPa</td></tr>
+  <tr><td>Expected model: \(R^2\)</td><td class="n">0.912</td></tr>
+  <tr><td>Cautious model: share of results at or above it</td><td class="n">0.877</td></tr>
+  <tr><td>Mean gap, expected minus cautious</td><td class="n">5.46 MPa</td></tr>
+  <tr><td>Expected model, random split instead of by mix (comparison only)</td><td class="n">2.94 MPa</td></tr>
+  <tr><td>Training rows / mixes</td><td class="n">786 / 244</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">Values from public/model/metrics.json (trained 2026-11-21)</p>
+  <p>The cautious model is less cautious than intended: 87.7% of held-out results reached it, not 90%. The README lists this as a known failure mode. The cause is structural. A quantile fitted on training rows describes the spread of the training targets around a model that has seen them; on a mix the model has never seen, the miss is the noise plus the model's own error, so the true 10th percentile of the outcome is lower than the fitted one. Correcting this needs held-out errors, which is what conformal calibration does (Chapter 11; DEC-017).</p>
+
+  <h4>Two separately trained quantiles can cross</h4>
+  <p>Nothing forces the 10th-percentile model to sit below the mean model: they are two independent fits. The physics-probe assessment in <code>docs/MODEL_UNDERSTANDING.md</code> (check C4) found the cautious model above the expected model at 75 of 1,629 sweep points (4.6%), by up to 5.65 MPa. The designer guards against it in one line:</p>
+<pre><code class="lang-js">    const strength = predict(model, x)
+    if (strength &lt; targetMPa) return
+    // The two models are trained separately, so on a few mixes the cautious
+    // one comes out above the expected one. Never let it be the higher of the two.
+    const low = Math.min(predict(modelLow, x), strength)
+    if (opts.cautious &amp;&amp; low &lt; targetMPa) return</code></pre>
+  <p class="codesrc">src/lib/design.js, lines 107-112</p>
+  <p>Taking the minimum can only lower the cautious estimate, so it never makes the filter less safe. The cleaner fixes (fitting several quantiles jointly with a non-crossing constraint, or predicting the mean and a non-negative gap) have not been tried in the project.</p>
+
+  <h4>Exporting the trees to JSON</h4>
+<pre><code class="lang-python">def export_trees(model):
+    trees = []
+    for est in model.estimators_[:, 0]:
+        t = est.tree_
+        trees.append({
+            "f": t.feature.tolist(),               # feature index, -2 marks a leaf
+            "t": [float(v) for v in t.threshold],  # go left when x &lt;= t
+            "l": t.children_left.tolist(),
+            "r": t.children_right.tolist(),
+            "v": [float(v) for v in t.value[:, 0, 0]],
+        })
+    return {"init": float(model.init_.constant_.ravel()[0]),
+            "learning_rate": float(model.learning_rate), "trees": trees}</code></pre>
+  <p class="codesrc">train/train.py, lines 75-87</p>
+  <p>scikit-learn stores each tree as parallel arrays indexed by node number, node 0 being the root. <code>feature[n]</code> is the input tested at node \(n\) (scikit-learn writes \(-2\) at leaves), <code>threshold[n]</code> the threshold, <code>children_left</code> and <code>children_right</code> the child node numbers (\(-1\) at leaves), and <code>value[n, 0, 0]</code> the node's value; only the leaves' values are used for prediction. For the quantile model these leaf values are the re-computed quantiles of section 7.4, so the same export works for both. <code>estimators_</code> has shape \(M \times 1\) for a single-output regressor, hence <code>[:, 0]</code>. <code>init_.constant_</code> is \(F_0\): the training mean for the expected model, the training 10th percentile for the cautious one. The learning rate is stored once, beside the trees, and applied in the browser. Each file holds 300 trees of at most 31 nodes, five numbers per node.</p>
+
+  <h3 id="ch-07-7">7.7 The browser walks the same trees, comparing in 32-bit floats as scikit-learn does</h3>
+  <p>When the page opens, <code>loadModel</code> fetches the model files once; after that every prediction runs locally.</p>
+<pre><code class="lang-js">  const get = async (name) =&gt; {
+    const res = await fetch(base + name)
+    if (!res.ok) throw new Error(`Could not load ${name} (HTTP ${res.status}).`)
+    if (name !== 'model.json' &amp;&amp; name !== 'model_low.json') return res.json()
+    const text = await res.text()
+    fingerprints[name] = await sha256(text).catch(() =&gt; null)
+    return JSON.parse(text)
+  }</code></pre>
+  <p class="codesrc">src/lib/loadModel.js, lines 15-22</p>
+  <p>The two tree files are read as text first so their SHA-256 digests can be computed with the browser's Web Crypto API (lines 10-14). An exported experiment plan then names the exact model files that made its predictions (Chapter 17); where the API is unavailable the fingerprint is <code>null</code> and the plan says so. The prediction itself is thirteen lines:</p>
+<pre><code class="lang-js">// Predicts compressive strength in MPa. The model is gradient-boosted trees:
+// start from a base value, then add learning_rate x the leaf reached in each
+// tree. scikit-learn compares features as 32-bit floats, so we do the same.
+export function predict(model, x) {
+  const xf = Float32Array.from(x)
+  let sum = model.init
+  for (const t of model.trees) {
+    let n = 0
+    while (t.f[n] !== -2) n = xf[t.f[n]] &lt;= t.t[n] ? t.l[n] : t.r[n]
+    sum += model.learning_rate * t.v[n]
+  }
+  return sum
+}</code></pre>
+  <p class="codesrc">src/lib/predict.js, lines 1-13</p>
+  <ul>
+    <li><strong>Line 5.</strong> <code>Float32Array.from(x)</code> rounds every input to the nearest 32-bit float. scikit-learn converts inputs to 32-bit floats before walking a tree and compares them with 64-bit thresholds. A JavaScript number is a 64-bit float, so 0.45 in JavaScript and 0.45 in scikit-learn are different numbers (the 32-bit one is about 0.449999988). If a threshold fell between them, the two would take different branches and the predictions would differ by a whole leaf value. Rounding first makes the comparison identical.</li>
+    <li><strong>Line 6.</strong> Start from \(F_0\).</li>
+    <li><strong>Lines 7-9.</strong> For each tree, start at the root (node 0) and step left when the tested input is at most the threshold, right otherwise, until a node whose feature is \(-2\), a leaf. A depth-4 tree takes at most four comparisons.</li>
+    <li><strong>Line 10.</strong> Add \(\nu\) times the leaf value. The order of additions is the order scikit-learn uses, tree by tree, so the floating-point sum matches too.</li>
+  </ul>
+  <p>The cost is at most \(300 \times 4 = 1{,}200\) comparisons per model per mix, which is why the designer can score thousands of candidate mixes in a blink (Chapter 15). <code>npm run parity</code> (<code>scripts/parity.mjs</code>) checks the walk against 20 rows with scikit-learn's own predictions for both models and fails if any differ by more than 0.01 MPa. That check reads a sealed file, so it was not re-run for this book; the README records it as part of the release routine.</p>
+
+  <h3 id="ch-07-8">7.8 The GPU pipeline's tree baselines are tuned, not default</h3>
+  <p>The project's rule is that a neural network counts as better only when it beats strong trees trained on the same rows and splits, and a tie is recorded as a tie (DEC-004). That rule is only as good as the trees, so the pipeline trains a small zoo of tree models and lets cross-fitted selection pick among them (Chapters 6 and 9).</p>
+  <h4>Table families</h4>
+<pre><code class="lang-python">    zoo = {'mean': ('mean', MeanModel)}
+    for a in (0.01, 0.1, 1.0, 10.0, 100.0):
+        zoo[f'ridge_alpha{a:g}'] = ('linear', lambda a=a: make_pipeline(StandardScaler(), Ridge(alpha=a)))
+    if 'age' in ds.features:  # concrete: how much does knowing only the age (and nothing about the mix) explain?
+        ia = ds.features.index('age')
+        only = FunctionTransformer(lambda X, ia=ia: np.log(np.clip(np.asarray(X)[:, [ia]], 1e-9, None)))
+        plus = FunctionTransformer(lambda X, ia=ia: np.hstack([np.asarray(X), np.log(np.clip(np.asarray(X)[:, [ia]], 1e-9, None))]))
+        zoo['ridge_ln_age_only'] = ('linear', lambda: make_pipeline(only, Ridge(alpha=1e-6)))
+        zoo['ridge_all_plus_ln_age'] = ('linear', lambda: make_pipeline(plus, StandardScaler(), Ridge(alpha=1.0)))
+    for leaf in (1, 3):
+        for mf in (0.5, 1.0):
+            zoo[f'extratrees_leaf{leaf}_mf{mf:g}'] = ('trees', lambda leaf=leaf, mf=mf: ExtraTreesRegressor(
+                n_estimators=300, min_samples_leaf=leaf, max_features=mf, n_jobs=threads, random_state=seed))
+    zoo['gbr_reference'] = ('trees', lambda: GradientBoostingRegressor(n_estimators=300, max_depth=4, learning_rate=0.05, subsample=0.8, random_state=42))
+    for lr in (0.05, 0.1):
+        for leaves in (15, 31):
+            zoo[f'histgb_lr{lr:g}_leaves{leaves}'] = ('trees', lambda lr=lr, leaves=leaves: HistGradientBoostingRegressor(
+                learning_rate=lr, max_leaf_nodes=leaves, max_iter=300, early_stopping=False, random_state=seed))
+    return zoo</code></pre>
+  <p class="codesrc">gpu/baselines_tabular.py, lines 48-66</p>
+  <p>The zoo holds a mean model, five ridge regressions (standardised inputs, penalty strength \(\alpha\) from 0.01 to 100), two concrete-only ridges that use \(\ln(\text{age})\), and nine tree models in three kinds:</p>
+  <ul>
+    <li><strong>Extremely randomised trees</strong> (<code>ExtraTreesRegressor</code>, Geurts, Ernst and Wehenkel, 2006): 300 deep trees, each split choosing a random threshold for each of a random subset of features (half of them, <code>max_features=0.5</code>, or all) and keeping the best of those random splits; leaves of at least 1 or 3 rows; the prediction is the average. Random thresholds make the trees less correlated than a random forest's, so averaging removes more variance (Chapter 8 derives why lower correlation helps).</li>
+    <li><strong>The project's reference boosting</strong> (<code>gbr_reference</code>): exactly the concrete designer's settings, so every family is also scored with the designer's recipe.</li>
+    <li><strong>Histogram gradient boosting</strong> (<code>HistGradientBoostingRegressor</code>), four settings: learning rate 0.05 or 0.1, at most 15 or 31 leaves per tree, 300 trees, no early stopping. This implementation first bins every feature into at most 255 quantile bins, so the split search scans bin histograms instead of sorted rows, and it grows each tree leaf by leaf (best leaf first) up to the leaf limit rather than level by level to a fixed depth. It is the scikit-learn counterpart of the LightGBM design. Early stopping is switched off (<code>early_stopping=False</code>), so every model runs all 300 iterations on all of its fold's training rows; with it on, the library would hold back part of those rows as its own validation set.</li>
+  </ul>
+  <p>In cross-validation mode every row gets one out-of-fold prediction from every model; for concrete, which has a fixed split, each model is fitted on TRAIN and predicts REWARD and MONITOR. The script writes the metrics and all predictions (<code>baselines.json</code> and <code>baselines_predictions.npz</code>) and refuses to overwrite either. Which tree model is "the trees" in a verdict is decided later, per fold, on the other folds' errors (cross-fitting, DEC-012), so the trees get exactly the same best-of-many advantage as the network sweep.</p>
+  <h4>Crystal properties</h4>
+  <p>For the DFT crystal tasks the opponent is <code>gpu/structure/baseline_trees.py</code>. It builds up to three feature sets from each crystal: element fractions (<code>composition</code>), fractions plus volume per atom and atoms per cell (<code>comp+cell</code>), and those plus element-property statistics and neighbour-geometry statistics from <code>gpu/structure/features.py</code> (<code>rich</code>, about 190 columns). On each set it trains four models:</p>
+<pre><code class="lang-python">    models = {
+        'extratrees_300_leaf1': lambda: ExtraTreesRegressor(n_estimators=300, min_samples_leaf=1, max_features=0.5, n_jobs=a.threads, random_state=a.seed),
+        'extratrees_300_leaf2': lambda: ExtraTreesRegressor(n_estimators=300, min_samples_leaf=2, max_features=0.5, n_jobs=a.threads, random_state=a.seed),
+        'histgb_lr0.1': lambda: HistGradientBoostingRegressor(learning_rate=0.1, max_iter=400, early_stopping=False, random_state=a.seed),
+        'histgb_lr0.05': lambda: HistGradientBoostingRegressor(learning_rate=0.05, max_iter=800, early_stopping=False, random_state=a.seed),
+    }</code></pre>
+  <p class="codesrc">gpu/structure/baseline_trees.py, lines 59-64</p>
+  <p>On the <code>rich</code> set the forests use <code>max_features=0.33</code> to stay fast (line 81). The model with the lowest validation error is chosen within each feature set, and only that one is scored on the test crystals, once. The opponent in every crystal verdict is then the feature set with the lowest validation error (DEC-014). This file exists because of a lesson: the first crystal-network result was reported against a ridge regression (43% better), trees cut that to 8%, and once trees were given structure features and whole chemical systems were held out, the shear-modulus networks lost and bulk modulus was a tie (LES-011). Chapter 10 tells that story in full.</p>
+
+  <h3 id="ch-07-9">7.9 Compact tree exports let three more pages predict in the browser</h3>
+  <p>The corrosion, solid-electrolyte and surfactant pages also need a model that answers "what if" in the browser. <code>gpu/export_site.py</code> trains a small boosted model for each from the pipeline's own data and grouped folds and writes it into <code>public/pipeline/</code>. The corrosion and surfactant models use the designer's settings with seed 0; the electrolyte model uses depth 3 (<code>max_depth=3</code>, line 276), so its trees have at most 15 nodes. The export format differs from the designer's in one deliberate way:</p>
+<pre><code class="lang-python">def _trees_json(model):
+    out = []
+    for est in model.estimators_[:, 0]:
+        tr = est.tree_
+        out.append({'f': tr.feature.tolist(), 't': [_r(v, 7) for v in tr.threshold], 'l': tr.children_left.tolist(), 'r': tr.children_right.tolist(),
+                    'v': [_r(v[0][0] * model.learning_rate, 7) for v in tr.value]})
+    return out</code></pre>
+  <p class="codesrc">gpu/export_site.py, lines 258-264</p>
+  <p>The learning rate is multiplied into every node value before export, and thresholds and values are rounded to 7 significant figures by <code>_r</code> (lines 54-61) to keep the files small. The browser's walker is therefore simpler:</p>
+<pre><code class="lang-js">// Walks gradient-boosted regression trees exported by gpu/export_site.py: prediction = init + sum of leaf values.
+// Each tree: f (feature per node, -2 at leaves), t (threshold), l/r (children, -1 at leaves), v (leaf value, learning rate applied).
+export function predictTrees(model, x) {
+  let s = model.init
+  for (const t of model.trees) {
+    let n = 0
+    while (t.l[n] !== -1) n = x[t.f[n]] &lt;= t.t[n] ? t.l[n] : t.r[n]
+    s += t.v[n]
+  }
+  return s
+}</code></pre>
+  <p class="codesrc">src/lib/pipeline.js, lines 27-37</p>
+  <p>Three differences from <code>predict.js</code>, each harmless only because something checks it: the leaf test uses the child array (\(-1\)) instead of the feature array (\(-2\)), which is equivalent; there is no multiplication by the learning rate, because it is already in <code>v</code>; and there is no 32-bit rounding of the inputs, so an input lying between a 32-bit and a 64-bit reading of a threshold, or between a threshold and its 7-figure rounding, could in principle take the other branch. The export guards against this with <em>check rows</em>: twelve training rows with scikit-learn's own prediction, which a script replays.</p>
+<pre><code class="lang-js">function check(file, toVector) {
+  const path = dir + file
+  if (!existsSync(path)) { console.log(`${file}: not exported, skipped`); return }
+  const m = JSON.parse(readFileSync(path, 'utf8'))
+  let worst = 0
+  for (const c of m.checks) worst = Math.max(worst, Math.abs(predictTrees(m, toVector(m, c)) - c.pred))
+  const ok = worst &lt; 1e-6
+  if (!ok) failed++
+  console.log(`${file}: ${m.checks.length} check rows, largest difference ${worst.toExponential(2)} ${ok ? 'ok' : 'FAILED'}`)
+}</code></pre>
+  <p class="codesrc">scripts/check_pipeline_models.mjs, lines 8-17</p>
+  <p>Run for this chapter (it reads only <code>public/pipeline/</code>), it printed a largest difference of 1.14e-7 on the corrosion model and 1.99e-7 on the electrolyte model, both within the 1e-6 tolerance. The residual difference is the 7-figure rounding of 300 leaf values. Twelve rows per model is a spot check, not a proof that no input anywhere takes a different branch. The exports also carry their own cross-validated error and a 90% half-width from out-of-fold residuals: corrosion MAE 0.7966 log10(mm/yr) with half-width 1.652 (training-mean baseline 1.023); electrolytes MAE 1.536 log10(S/cm) with half-width 3.124 (baseline 1.982) (<code>public/pipeline/corrosion_model.json</code>, <code>electrolyte_model.json</code>). The corrosion page tells the visitor that this is "a compact model trained for this page", separate from the pipeline's tuned trees and network (<code>src/components/sim/CorrosionDesigner.jsx</code>, lines 936-938).</p>
+
+  <h3 id="ch-07-10">7.10 Trees cannot predict beyond the targets and inputs they saw</h3>
+  <p>A single least-squares tree predicts a leaf mean, and a mean of training targets lies between the smallest and the largest of them. So for every input, however extreme,</p>
+  \[ \min_i y_i \;\le\; f(x) \;\le\; \max_i y_i . \]
+  <p>A boosted sum is not bound by the training range in quite the same way (it adds many small corrections, and they can overshoot a little), but it inherits the deeper property: it is constant beyond the outermost threshold in every direction. Each threshold on input \(j\) is a midpoint between two training values of \(x_j\), so it lies strictly inside the training range. If a new input has \(x_j\) larger than every training value of \(x_j\), then at every node that tests \(j\) it goes right, exactly as an input at the largest training value would. Hence, with all other inputs fixed,</p>
+  \[ F_M(x_1, \dots, x_j, \dots, x_d) = F_M(x_1, \dots, x_j^{\max}, \dots, x_d) \quad \text{for all } x_j \ge x_j^{\max}, \]
+  <p>where \(x_j^{\max}\) is the largest training value. In words: a tree model treats everything beyond the edge of its data as if it were at the edge.</p>
+
+  <h4>The concrete forecast task</h4>
+  <p>The nightly pipeline has a concrete task unlike the designer's: <code>gpu/data.py</code> <code>load_concrete</code> trains on the lab's TRAIN tier, results at ages 1 to 7 days (the ages present are 1, 3 and 7), and scores 14- and 28-day results, choosing settings on REWARD (321 rows) and comparing on MONITOR (160 rows, never used to choose anything; DEC-007, DEC-010). It is a forecast beyond the ages the model saw. Apply the argument above to age: the only possible age thresholds are 2 days (between 1 and 3) and 5 days (between 3 and 7). Every 14-day and every 28-day input goes right at every age split, exactly as a 7-day input would, so for any mix</p>
+  \[ F(\text{mix}, 28\ \text{d}) = F(\text{mix}, 14\ \text{d}) = F(\text{mix}, 7\ \text{d}). \]
+  <p>The trees therefore forecast the 7-day strength of a mix when asked for its 28-day strength. Concrete typically gains a large fraction of its 28-day strength after 7 days, so the forecast is systematically low. Figure 7.3 shows the effect on an invented, smooth strength curve.</p>
+
+  <figure class="fig"><svg viewBox="0 0 640 360" role="img" aria-label="Strength against age for an illustrative concrete. Training points at 1, 3 and 7 days lie on a rising curve. A tree model's prediction is a staircase with steps at 2 and 5 days and stays flat at the 7-day value beyond 5 days, far below the true 14- and 28-day strengths. A straight line in the logarithm of age through the 3- and 7-day points stays close to the curve.">
+    <line x1="60" y1="320" x2="610" y2="320" stroke="currentColor"/>
+    <line x1="60" y1="320" x2="60" y2="30" stroke="currentColor"/>
+    <text x="54" y="324" font-size="13" text-anchor="end">0</text>
+    <text x="54" y="260" font-size="13" text-anchor="end">10</text>
+    <text x="54" y="195" font-size="13" text-anchor="end">20</text>
+    <text x="54" y="131" font-size="13" text-anchor="end">30</text>
+    <text x="54" y="66" font-size="13" text-anchor="end">40</text>
+    <line x1="60" y1="255.6" x2="610" y2="255.6" stroke="currentColor" class="mut" stroke-dasharray="2 4"/>
+    <line x1="60" y1="191.1" x2="610" y2="191.1" stroke="currentColor" class="mut" stroke-dasharray="2 4"/>
+    <line x1="60" y1="126.7" x2="610" y2="126.7" stroke="currentColor" class="mut" stroke-dasharray="2 4"/>
+    <line x1="60" y1="62.2" x2="610" y2="62.2" stroke="currentColor" class="mut" stroke-dasharray="2 4"/>
+    <text x="60" y="340" font-size="13" text-anchor="middle">0</text>
+    <text x="188.3" y="340" font-size="13" text-anchor="middle">7</text>
+    <text x="316.7" y="340" font-size="13" text-anchor="middle">14</text>
+    <text x="445" y="340" font-size="13" text-anchor="middle">21</text>
+    <text x="573.3" y="340" font-size="13" text-anchor="middle">28</text>
+    <text x="335" y="356" font-size="13" text-anchor="middle">age (days)</text>
+    <text x="16" y="175" font-size="13" text-anchor="middle" transform="rotate(-90 16 175)">strength (MPa)</text>
+    <rect x="60" y="30" width="128.3" height="290" class="soft" stroke="none" opacity="0.35"/>
+    <text x="124" y="46" font-size="13" text-anchor="middle" class="mut">training ages</text>
+    <polyline fill="none" stroke="currentColor" stroke-width="1.5" points="64.6,304.7 69.2,290.9 73.8,278.3 78.3,266.8 82.9,256.4 87.5,246.7 92.1,237.8 96.7,229.6 101.2,221.9 105.8,214.8 110.4,208.1 115.0,201.9 119.6,196.1 124.2,190.6 128.8,185.5 133.3,180.7 147.1,167.7 160.8,156.6 174.6,147.0 188.3,138.6 202.1,131.3 215.8,124.8 229.6,119.0 243.3,113.8 257.1,109.1 270.8,104.8 284.6,100.9 298.3,97.3 312.1,94.1 325.8,91.0 339.6,88.2 353.3,85.7 367.1,83.2 380.8,81.0 394.6,78.9 408.3,76.9 422.1,75.1 435.8,73.4 449.6,71.7 463.3,70.2 477.1,68.7 490.8,67.3 504.6,66.0 518.3,64.8 532.1,63.6 545.8,62.5 559.6,61.4 573.3,60.4 587.1,59.4"/>
+    <polyline fill="none" stroke="currentColor" class="acc" stroke-width="2.5" points="60,266.8 96.7,266.8 96.7,201.9 151.7,201.9 151.7,138.7 610,138.7"/>
+    <polyline fill="none" stroke="currentColor" stroke-dasharray="7 5" points="115.0,201.9 151.7,163.8 188.3,138.6 243.3,112.0 316.7,86.9 390.0,68.1 463.3,53.1 536.7,40.6 573.3,35.1"/>
+    <line x1="96.7" y1="320" x2="96.7" y2="300" stroke="currentColor" class="mut"/>
+    <line x1="151.7" y1="320" x2="151.7" y2="300" stroke="currentColor" class="mut"/>
+    <text x="96.7" y="314" font-size="13" text-anchor="middle" class="mut">2</text>
+    <text x="151.7" y="314" font-size="13" text-anchor="middle" class="mut">5</text>
+    <circle cx="78.3" cy="266.8" r="5" fill="currentColor"/>
+    <circle cx="115.0" cy="201.9" r="5" fill="currentColor"/>
+    <circle cx="188.3" cy="138.6" r="5" fill="currentColor"/>
+    <circle cx="316.7" cy="93.0" r="5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="573.3" cy="60.4" r="5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="316.7" y1="93.0" x2="316.7" y2="138.7" stroke="currentColor" class="acc"/>
+    <line x1="573.3" y1="60.4" x2="573.3" y2="138.7" stroke="currentColor" class="acc"/>
+    <text x="324" y="122" font-size="13">miss 7.1</text>
+    <text x="580" y="105" font-size="13">miss 12.2</text>
+    <text x="400" y="160" font-size="13" class="acc">trees: flat at the 7-day value</text>
+    <text x="330" y="70" font-size="13">straight line in ln(age)</text>
+    <text x="440" y="96" font-size="13" class="mut">true curve</text>
+  </svg><figcaption>Figure 7.3. Why trees cannot forecast later strength. The smooth curve is an invented strength-gain curve of the commonly used form \(f(t) = f_{28}\, t/(a + b t)\) with \(f_{28} = 40\) MPa, \(a = 4\), \(b = 0.85\) (illustrative constants <span class="unv">[unverified]</span>, not project data). Filled dots: training results at 1, 3 and 7 days. A tree model, even one that fits them perfectly, can only place thresholds at 2 and 5 days, so its prediction (thick staircase) stays at the 7-day value for every later age and misses the 14- and 28-day strengths (open circles) by 7.1 and 12.2 MPa. A straight line in \(\ln(\text{age})\) through the 3- and 7-day points (dashed) misses them by 0.9 and 3.9 MPa.</figcaption></figure>
+
+  <h4>What the pipeline measured</h4>
+  <p>The numbers agree with the argument. On MONITOR, the cross-fitted strongest trees score an MAE of 12.06 MPa, the average of five network seeds 6.25 and their 50/50 blend 8.14; a ridge on \(\ln(\text{age})\) alone scores 10.49 and the best linear model 11.14; guessing the training mean scores 15.8 (<code>docs/results/20261122T014943Z_overnight_REPORT_20261126T2001.md</code>, concrete section; the same MAEs are in the 2026-12-11 <code>public/pipeline/index.json</code>). The network average is clearly better than the trees by \(-5.80\) MPa with a 95% interval of \([-7.46, -4.16]\). Three qualifications, in the project's wording:</p>
+  <ul>
+    <li><strong>Exploratory.</strong> These concrete rows already informed project decisions, so every concrete score from the GPU kit is exploratory (DEC-010).</li>
+    <li><strong>An ensemble effect, not a single-network win.</strong> One network at a time is clearly better than the trees in 2 of 5 seeds and clearly worse in 2, with a mean single-network MAE of 12.91. The network <em>average</em> wins because single networks extrapolate in different directions and their errors partly cancel (Chapter 8 derives why).</li>
+    <li><strong>No page uses it.</strong> <code>gpu/recipes.json</code> still recommends the trees for this task, decided on 2026-11-22 "single networks unstable (2 of 5 clearly worse than trees)". The README's accuracy section explains why the nightly shows 12.06 MPa for concrete while the designer shows 3.29: the designer's trees are trained on every age and scored on unseen mixes, an interpolation in age; the nightly task is an extrapolation, where trees are structurally handicapped.</li>
+  </ul>
+  <p>A neural network is no cure. A ReLU network is piecewise linear, so far from its data it continues along a straight line in its inputs, which can overshoot as badly as a tree undershoots. In the project's one pre-registered extrapolation test, on 271 sealed results aged 56 to 365 days, the champion of the evolutionary network search lost to the best of ten baselines, a ridge regression on the nine mix inputs with age entered as \(\ln(\text{age})\): RMSE 11.50 against 9.07 MPa, a difference of \(+2.43\) MPa with a 95% interval of \([1.08, 3.74]\) (LES-006; Chapter 12). The dashed line in Figure 7.3 is the same idea in miniature: the right input transformation, chosen from physics (strength grows roughly with the logarithm of age; Chapter 2), extrapolates better than either flexible model.</p>
+  <aside class="warn"><p>The designer's own trees are exposed to the same flatness in a milder form. Their training ages run from 1 to 365 days, so a 400-day question is answered as a 365-day one; within the range, the trees are not monotone in age or water. The physics probes found the site trees' predicted strength falling with age somewhere in 8 of 181 mixes (4%), and rising with more water in 12.3% of 724 water/binder steps (<code>docs/MODEL_UNDERSTANDING.md</code>, checks C1 and C2). Nothing in a regression tree enforces a direction.</p></aside>
+
+  <h4>Remedies, and which the project uses</h4>
+  <ul>
+    <li><strong>Transform the target or the input so that the extrapolation is easy.</strong> Predict the ratio of later strength to 7-day strength, or give the model \(\ln(\text{age})\) and a code-style age curve as inputs. The page's network has a "textbook laws" option that adds such inputs (Chapter 8); the trees do not.</li>
+    <li><strong>Constrain the direction.</strong> Histogram gradient boosting accepts monotonic constraints per feature (strength non-decreasing in age, non-increasing in water). It is not used in the project.</li>
+    <li><strong>Use a model with a trend.</strong> Linear models on well-chosen inputs extrapolate along a straight line, which the sealed test rewarded. Trees with linear models in their leaves exist but are not used here.</li>
+    <li><strong>Keep the question inside the data.</strong> The designer restricts candidate mixes to the ranges and ratios that the labs actually tested (<code>public/model/space.json</code>, Chapter 15) and flags mixes far from any tested one. That is the project's main defence, and it is a restriction, not a cure.</li>
+  </ul>
+  <p>Open questions: would a monotone-constrained histogram boosting model remove the C1 and C2 failures at no cost in accuracy, and would it narrow the gap on the forecast task? Neither has been run.</p>
+
+  <div class="exercises"><h3 id="ch-07-ex">Exercises</h3><ol>
+    <li>Show that for a node with \(n\) rows the impurity can be written \(\mathrm{SSE} = \sum_i y_i^2 - (\sum_i y_i)^2/n\), and use it to explain why a left-to-right scan with running sums finds the best threshold of one feature in linear time after sorting.
+      <details><summary>Answer</summary>Expand \(\sum (y_i - \bar y)^2 = \sum y_i^2 - 2\bar y \sum y_i + n \bar y^2 = \sum y_i^2 - n\bar y^2 = \sum y_i^2 - (\sum y_i)^2/n\). In a scan, keep \(S_L, Q_L, n_L\) (sum, sum of squares, count) for the left part and get the right part as totals minus left. Each step adds one row (O(1)) and evaluates the gain in O(1), so after the \(O(n \log n)\) sort the scan is \(O(n)\). In fact the gain formula \(n_L n_R(\bar y_L - \bar y_R)^2/n\) needs only \(S_L\) and \(n_L\).</details></li>
+    <li>In the six-row example, verify the gain of the split "age ≤ 17.5" both from the SSEs and from the closed form.
+      <details><summary>Answer</summary>Left \(\{35, 15, 18\}\), mean 22.667, SSE \(12.33^2 + 7.67^2 + 4.67^2 = 152.1 + 58.8 + 21.8 = 232.7\). Right \(\{52, 41, 30\}\), mean 41, SSE \(121 + 0 + 121 = 242\). Gain \(978.83 - 474.67 = 504.2\). Closed form: \(1.5 \times (41 - 22.667)^2 = 1.5 \times 336.1 = 504.2\).</details></li>
+    <li>Derive the pseudo-residuals and the optimal leaf value for the absolute loss \(L(y, F) = |y - F|\). Which familiar statistic replaces the mean?
+      <details><summary>Answer</summary>\(-\partial L/\partial F = \mathrm{sign}(y - F)\), so the tree is fitted to signs. The leaf value minimises \(\sum_{i \in \text{leaf}} |r_i - \gamma|\) where \(r_i = y_i - F_{m-1}(x_i)\): the median of the leaf's residuals. This is the \(\tau = 0.5\) case of the pinball loss (the absolute loss is twice \(L_{0.5}\)).</details></li>
+    <li>Prove that if every new target were drawn from the same conditional distribution as the training targets and the quantile model were exactly the conditional 10th percentile, the expected coverage on new data would be 0.9. Then give two reasons why the designer's cautious model reached only 0.877.
+      <details><summary>Answer</summary>Coverage is \(P(Y \ge q(X)) = \mathbb{E}_X[1 - F_{Y|X}(q(X))] = \mathbb{E}_X[1 - 0.1] = 0.9\) for continuous conditionals. In practice (1) \(q\) is estimated from 786 training rows, and its estimation error widens the spread of \(Y - q(X)\) on unseen mixes, which pushes coverage below nominal; (2) the held-out mixes are new mixes, not new draws of training mixes, so their conditional distributions need not match. The 219 test results also give coverage a sampling standard error of about \(\sqrt{0.9 \times 0.1/219} \approx 0.02\) (ignoring the grouping by mix), so part of the gap could be chance.</details></li>
+    <li>A depth-4 tree has at most how many leaves and internal nodes? How many numbers does <code>train/train.py</code> write for one tree at most, and for the whole expected-strength model?
+      <details><summary>Answer</summary>At most 16 leaves and 15 internal nodes, 31 nodes in all. Five arrays of 31 entries: 155 numbers per tree, \(300 \times 155 = 46{,}500\) numbers per model, plus the initial value and the learning rate.</details></li>
+    <li>Explain why <code>predict.js</code> rounds the inputs to 32-bit floats but <code>predictTrees</code> in <code>pipeline.js</code> does not, and what protects the latter from a misrouted input.
+      <details><summary>Answer</summary>scikit-learn compares float32 inputs with float64 thresholds. <code>predict.js</code> must match scikit-learn to within 0.01 MPa on the parity rows, and a misrouted input could change the prediction by a whole leaf value, so it reproduces the cast. <code>predictTrees</code> uses thresholds already rounded to 7 significant figures, close to float32 precision, and is protected only empirically: <code>scripts/check_pipeline_models.mjs</code> replays twelve rows per model with scikit-learn's predictions and fails above a 1e-6 difference. Adding <code>Float32Array.from(x)</code> would be a cheap hardening.</details></li>
+    <li>The nightly concrete task trains on ages 1, 3 and 7 days. A colleague proposes to fix the trees by adding \(\ln(\text{age})\) as a tenth input. Does that help the trees forecast 28-day strength? What would?
+      <details><summary>Answer</summary>No. \(\ln(\text{age})\) is a monotone transform of age, so the trees can only place thresholds between \(\ln 1, \ln 3, \ln 7\), and every 14- or 28-day input still lands where 7-day inputs land. The forecast is unchanged. What helps is changing the target (predict the 28-day to 7-day ratio from mix features, then multiply), a model with a trend in \(\ln(\text{age})\) (a linear term, as the ridge baseline has), or monotone constraints combined with such a term.</details></li>
+    <li>Using the bias-variance decomposition, explain why the network average beat the trees on the forecast task while single networks were split (2 clearly better, 2 clearly worse of 5).
+      <details><summary>Answer</summary>The trees have a large, systematic bias on this task (they forecast 7-day strength) and small variance, so averaging trees cannot help. Single networks extrapolate linearly in age with slopes that depend on their random start, so they have a large variance across seeds and a smaller average bias. Averaging five seeds removes a large share of that variance (Chapter 8), leaving the smaller bias. Hence the average is clearly better, while an individual seed can be better or worse than the trees.</details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-07-src">Sources for this chapter</h3><ul>
+    <li>Repository: <code>train/train.py</code> (settings, split, both models, export; read as code only), <code>public/model/metrics.json</code>, <code>src/lib/predict.js</code>, <code>src/lib/loadModel.js</code>, <code>src/lib/design.js</code> (lines 107-112), <code>scripts/parity.mjs</code> (read, not run), <code>gpu/baselines_tabular.py</code>, <code>gpu/structure/baseline_trees.py</code>, <code>gpu/export_site.py</code>, <code>src/lib/pipeline.js</code>, <code>scripts/check_pipeline_models.mjs</code> (run for this chapter), <code>src/components/sim/CorrosionDesigner.jsx</code>, <code>public/pipeline/corrosion_model.json</code>, <code>public/pipeline/electrolyte_model.json</code>, <code>public/pipeline/index.json</code> (generated 2026-12-11), <code>gpu/data.py</code> (<code>load_concrete</code>), <code>gpu/recipes.json</code>, <code>docs/results/20261122T014943Z_overnight_REPORT_20261126T2001.md</code>, <code>docs/MODEL_UNDERSTANDING.md</code> (checks C1, C2, C4), <code>docs/DECISIONS.md</code> (DEC-003, DEC-004, DEC-007, DEC-010, DEC-012, DEC-014, DEC-017, LES-001, LES-003, LES-006, LES-011), <code>README.md</code> ("How the models were trained", "Known failure modes", the 12.06 MPa paragraph).</li>
+    <li>The six-row table and Figure 7.3's curve are invented illustrations; their numbers were computed with a script in this book's working folder.</li>
+    <li>Friedman, J. H. (2001). Greedy function approximation: a gradient boosting machine. <em>Annals of Statistics</em> 29(5), 1189-1232. <a href="https://doi.org/10.1214/aos/1013203451">doi:10.1214/aos/1013203451</a></li>
+    <li>Friedman, J. H. (2002). Stochastic gradient boosting. <em>Computational Statistics &amp; Data Analysis</em> 38(4), 367-378. <a href="https://doi.org/10.1016/S0167-9473(01)00065-2">doi:10.1016/S0167-9473(01)00065-2</a></li>
+    <li>Koenker, R. and Bassett, G. (1978). Regression quantiles. <em>Econometrica</em> 46(1), 33-50. <a href="https://doi.org/10.2307/1913643">doi:10.2307/1913643</a></li>
+    <li>Geurts, P., Ernst, D. and Wehenkel, L. (2006). Extremely randomized trees. <em>Machine Learning</em> 63, 3-42. <a href="https://doi.org/10.1007/s10994-006-6226-1">doi:10.1007/s10994-006-6226-1</a></li>
+    <li>Hastie, T., Tibshirani, R. and Friedman, J. (2009). <em>The Elements of Statistical Learning</em>, 2nd ed., chapters 9 and 10. Springer. <a href="https://doi.org/10.1007/978-0-387-84858-7">doi:10.1007/978-0-387-84858-7</a></li>
+    <li>Pedregosa, F. et al. (2011). Scikit-learn: machine learning in Python. <em>Journal of Machine Learning Research</em> 12, 2825-2830. <a href="https://jmlr.org/papers/v12/pedregosa11a.html">jmlr.org/papers/v12/pedregosa11a.html</a></li>
+    <li>Yeh, I.-C. (1998). Modeling of strength of high-performance concrete using artificial neural networks. <em>Cement and Concrete Research</em> 28(12), 1797-1808. <a href="https://doi.org/10.1016/S0008-8846(98)00165-3">doi:10.1016/S0008-8846(98)00165-3</a></li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Regression tree</dt><dd>A model that routes an input through yes/no threshold questions to a leaf and predicts the number stored there.</dd>
+    <dt>Leaf</dt><dd>A terminal node of a tree; under squared loss its value is the mean target of the training rows that reach it.</dd>
+    <dt>Squared-error impurity</dt><dd>The sum of squared deviations of a node's targets from their mean; a split's gain is how much it lowers this.</dd>
+    <dt>Split gain</dt><dd>The drop in squared-error impurity from a split, equal to \(n_L n_R(\bar y_L - \bar y_R)^2/n\).</dd>
+    <dt>Recursive binary splitting</dt><dd>Growing a tree greedily by taking the best single split at each node and repeating on the children.</dd>
+    <dt>Gradient boosting</dt><dd>Building a model as a sum of small trees, each fitted to the negative gradient of the loss at the current model.</dd>
+    <dt>Pseudo-residual</dt><dd>The negative derivative of the loss with respect to the current prediction for one training row; for squared loss, the ordinary residual.</dd>
+    <dt>Shrinkage (learning rate)</dt><dd>The factor \(\nu\) that scales each new tree's contribution in boosting.</dd>
+    <dt>Stochastic gradient boosting</dt><dd>Boosting in which each tree is fitted on a random subsample of the training rows.</dd>
+    <dt>Pinball loss</dt><dd>The tilted absolute loss \(\max(\tau(y-q), (\tau-1)(y-q))\), whose expected value is minimised by the \(\tau\)-quantile.</dd>
+    <dt>Quantile crossing</dt><dd>When separately fitted quantile models give a lower quantile above a higher one (or above the mean) for some input.</dd>
+    <dt>Bias-variance decomposition</dt><dd>The split of expected squared error into noise, squared bias and the variance of the fitted model across training sets.</dd>
+    <dt>Extremely randomised trees</dt><dd>An averaged ensemble of deep trees whose split thresholds are drawn at random, which lowers the correlation between trees.</dd>
+    <dt>Histogram gradient boosting</dt><dd>Boosting that bins each feature into at most 255 bins and grows trees leaf by leaf up to a leaf limit.</dd>
+    <dt>Check rows</dt><dd>Exported inputs with the training library's own predictions, replayed in the browser code to prove the two agree.</dd>
+    <dt>Extrapolation</dt><dd>Predicting for inputs or targets outside the range seen in training; trees answer such questions as if the input were at the edge of the data.</dd>
+  </dl>
+</section>

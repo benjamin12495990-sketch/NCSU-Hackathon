@@ -1,0 +1,328 @@
+<section class="chapter" id="ch-19" data-part="Part VI Practice">
+  <header class="chhead">
+    <p class="chnum">Chapter 19</p>
+    <h2>Where every model stands</h2>
+    <p class="chlede">This chapter is a snapshot of every model the project runs, as of the nightly export of 2026-12-11: for each of the 14 nightly tasks and for the concrete page's own models, which model is recommended, how large its typical error is, how it compares with the strongest trees, how wide its 90% interval is and how often that interval held. Each number is translated into what it means for a user in physical units, and each comparison is stated at the strength its interval supports.</p>
+  </header>
+
+  <h3 id="ch-19-1">19.1 How to read one row of the registry</h3>
+  <p>The nightly pipeline (Chapter 13) keeps a registry of the current model for every task and exports it to <code>public/pipeline/index.json</code>; the nightly report prints the same table. The latest export was generated at 2026-12-11 01:17:29, and its report opens with "Retrained tonight: nothing (no data or recipe changed)". Every number in this chapter comes from that export unless another file is named. A registry row has seven parts, and each needs care.</p>
+
+  <h4>The recommended model</h4>
+  <p>One of three: <em>trees</em> (the strongest tree model), <em>network</em> (the average of the network seeds) or <em>blend</em> (half the network average plus half the strongest trees, with no fitted weight). The choice is made by a person, in <code>gpu/recipes.json</code>, by a reviewed commit, never by the nightly itself (DEC-018). So the recommendation can lag behind the numbers: section 19.6 lists where it does.</p>
+
+  <h4>The error</h4>
+  <p>The report's column is called "Test MAE", but it means two different things. For the five crystal properties it is the mean absolute error on test crystals from held-out chemical systems (DEC-014): every crystal of an element combination is on one side. For the nine table families it is the cross-fitted cross-validation error over all rows (DEC-012), with whole groups (alloy systems, papers, formulas, molecules) kept within a fold. Neither is a fresh test. The crystal test crystals "were scored in earlier cycles", and the table families' fixed test splits "were already looked at by earlier work"; the report says so in its closing section. The mean absolute error is</p>
+  \[ \mathrm{MAE} = \frac{1}{n}\sum_{i=1}^{n} \lvert \hat y_i - y_i \rvert , \]
+  <p>where \(y_i\) is the label of row \(i\), \(\hat y_i\) the prediction and \(n\) the number of scored rows. It is the size of a typical miss in the unit of the label.</p>
+
+  <h4>Units: when the label is a logarithm</h4>
+  <p>Six labels are base-10 logarithms (bulk and shear modulus, dielectric constant, ionic conductivity, corrosion rate, solubility) and pCMC is a negative logarithm. An error of \(e\) in \(\log_{10}\) units is a multiplicative error: the prediction is off by a factor \(10^{e}\). A useful way to read it: an MAE of \(e\) means a typical prediction lies within "times or divided by \(10^{e}\)" of the true value, written \(\times/\div\,10^{e}\). The same holds for an interval half-width \(w\): the interval is the prediction \(\times/\div\,10^{w}\). Small log errors are roughly percentages (\(10^{0.04} \approx 1.10\), a 10% miss); large ones are not (\(10^{1.3} \approx 20\), a factor of twenty).</p>
+
+  <h4>The strongest trees</h4>
+  <p>The tree model the comparison is made against: for crystals, the tree feature set with the lowest validation error (DEC-014); for table families, the cross-fitted best of the tree models (DEC-012). The ratio of the recommended model's MAE to this number is the clearest one-line summary of what the extra machinery buys, and section 19.2 charts it.</p>
+
+  <h4>The comparisons</h4>
+  <p>Three paired comparisons are exported per task: network minus trees, blend minus trees and blend minus network, each with a 95% bootstrap interval over whole groups and a verdict (clearly better, clearly worse, no clear difference). A word of warning about the printed reports: the analysis function that writes verdicts always names "network" for a negative interval, so the report's blend-against-network line can say "network clearly better" when the blend is the better side. <code>gpu/export_site.py</code> works out the real winner and writes it in <code>index.json</code> as the field <code>better</code>; this chapter reads that field. The export also counts <em>single networks</em>: how many individual seeds were clearly better or clearly worse than the trees, which separates a network win from an averaging win (LES-010).</p>
+
+  <h4>The interval</h4>
+  <p>A half-width \(w\) and its measured coverage: the prediction \(\pm w\) is meant to hold the true value 90% of the time, and coverage is how often it did on rows the calibration never saw (DEC-017, Chapter 11). The report's own caution belongs next to every coverage number: "These are marginal guarantees (true on average over rows like the test rows), not a promise for each single material." The report also notes that for crystal runs made before the trees saved validation predictions, the interval is the network average's.</p>
+
+  <h4>The trained date, and the multiple-comparison warning</h4>
+  <p>"Trained" is when the registered model was last trained, not when it was last checked; five table families have not been retrained since 2026-11-27. And the report's last warning applies to the whole chapter: "Each comparison is one of many; with a 95% interval, a few 'clear' results are expected by chance. Treat single clear wins as leads to confirm, not as findings." With 14 tasks and three comparisons each, there are 42 intervals. If no real differences existed at all, each would exclude zero about 5% of the time by chance, about two of the 42. Most of the clear results below are far from zero and do not depend on this, but a borderline one should be read with it in mind.</p>
+
+  <h3 id="ch-19-2">19.2 The board at a glance</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Task</th><th>Recommended</th><th>MAE (recommended)</th><th>MAE strongest trees</th><th>MAE network avg</th><th>MAE blend</th><th>MAE guess the mean</th><th>90% half-width</th><th>Coverage</th><th>Rows / groups</th><th>Trained</th></tr></thead>
+    <tbody>
+      <tr><td>Formation energy, eV/atom</td><td>network</td><td class="n">0.03718</td><td class="n">0.1295</td><td class="n">0.03718</td><td class="n">0.07444</td><td class="n">0.8116</td><td class="n">0.07266</td><td class="n">0.885</td><td class="n">9307 / 3309</td><td>2026-12-02</td></tr>
+      <tr><td>Band gap OptB88vdW, eV</td><td>network</td><td class="n">0.1836</td><td class="n">0.307</td><td class="n">0.1836</td><td class="n">0.2266</td><td class="n">0.9454</td><td class="n">0.4247</td><td class="n">0.874</td><td class="n">9307 / 3309</td><td>2026-12-02</td></tr>
+      <tr><td>Band gap TBmBJ, eV</td><td>blend</td><td class="n">0.4693</td><td class="n">0.5517</td><td class="n">0.4727</td><td class="n">0.4693</td><td class="n">1.825</td><td class="n">1.038</td><td class="n">0.880</td><td class="n">2127 / 1216</td><td>2026-12-05</td></tr>
+      <tr><td>Bulk modulus, log10 GPa</td><td>blend</td><td class="n">0.08189</td><td class="n">0.09154</td><td class="n">0.08481</td><td class="n">0.08189</td><td class="n">0.3258</td><td class="n">0.1383</td><td class="n">0.884</td><td class="n">3264 / 1588</td><td>2026-12-02</td></tr>
+      <tr><td>Shear modulus, log10 GPa</td><td>blend</td><td class="n">0.1481</td><td class="n">0.154</td><td class="n">0.1549</td><td class="n">0.1481</td><td class="n">0.3639</td><td class="n">0.2876</td><td class="n">0.887</td><td class="n">3045 / 1515</td><td>2026-12-03</td></tr>
+      <tr><td>Alloy hardness, HV</td><td>trees</td><td class="n">59.93</td><td class="n">59.93</td><td class="n">64.16</td><td class="n">58.92</td><td class="n">170.4</td><td class="n">143.9</td><td class="n">0.889</td><td class="n">577 / 437</td><td>2026-12-03</td></tr>
+      <tr><td>Polymer Tg, K</td><td>blend</td><td class="n">20.2</td><td class="n">20.77</td><td class="n">21.96</td><td class="n">20.2</td><td class="n">88.58</td><td class="n">48.36</td><td class="n">0.900</td><td class="n">1025 / 779</td><td>2026-12-03</td></tr>
+      <tr><td>Ionic conductivity, log10 S/cm</td><td>trees</td><td class="n">1.311</td><td class="n">1.311</td><td class="n">1.44</td><td class="n">1.316</td><td class="n">2.026</td><td class="n">3.041</td><td class="n">0.905</td><td class="n">630 / 201</td><td>2026-12-03</td></tr>
+      <tr><td>Dielectric constant, log10</td><td>blend</td><td class="n">0.1164</td><td class="n">0.1223</td><td class="n">0.1178</td><td class="n">0.1164</td><td class="n">0.207</td><td class="n">0.2462</td><td class="n">0.905</td><td class="n">843 / 771</td><td>2026-11-27</td></tr>
+      <tr><td>Water solubility, LogS</td><td>blend</td><td class="n">0.7298</td><td class="n">0.7736</td><td class="n">0.7452</td><td class="n">0.7298</td><td class="n">1.884</td><td class="n">1.667</td><td class="n">0.901</td><td class="n">7982 / 7736</td><td>2026-11-27</td></tr>
+      <tr><td>pCMC</td><td>trees</td><td class="n">0.5266</td><td class="n">0.5266</td><td class="n">0.5846</td><td class="n">0.5306</td><td class="n">0.8991</td><td class="n">1.242</td><td class="n">0.899</td><td class="n">1395 / 115</td><td>2026-11-27</td></tr>
+      <tr><td>Surface tension at CMC, mN/m</td><td>trees</td><td class="n">4.844</td><td class="n">4.844</td><td class="n">5.22</td><td class="n">4.936</td><td class="n">5.547</td><td class="n">10.23</td><td class="n">0.900</td><td class="n">972 / 190</td><td>2026-11-27</td></tr>
+      <tr><td>Corrosion rate, log10 mm/yr</td><td>trees</td><td class="n">0.7793</td><td class="n">0.7793</td><td class="n">0.7771</td><td class="n">0.763</td><td class="n">1.027</td><td class="n">1.632</td><td class="n">0.900</td><td class="n">5761 / 191</td><td>2026-12-03</td></tr>
+      <tr><td>Concrete 14-28 d from 1-7 d, MPa</td><td>trees</td><td class="n">12.06</td><td class="n">12.06</td><td class="n">6.251</td><td class="n">8.138</td><td class="n">15.8</td><td class="n">20.42</td><td class="n">0.8625</td><td class="n">253 / 161</td><td>2026-11-27</td></tr>
+    </tbody>
+  </table></div>
+  <p>For crystal tasks, "Rows / groups" counts the test crystals and their chemical systems; for table families it counts all rows and groups in the cross-validation. Coverage is rounded to three places except where the report prints four. The chart below shows, for each task, the recommended model's MAE divided by the strongest trees' MAE (the bar) and the network average's MAE divided by the trees' (the dot). A bar at exactly 1 means the trees themselves are recommended.</p>
+  <figure class="fig">
+<svg viewBox="0 0 770 532" role="img" aria-label="For each of the 14 nightly tasks, the mean absolute error of the recommended model divided by that of the strongest trees, as a bar, and the network average divided by the trees, as a dot; a dashed line marks a ratio of 1">
+<text x="235" y="24" font-size="13">bar: recommended model MAE / strongest trees MAE</text>
+<circle cx="241" cy="44" r="5" class="mut"/><text x="253" y="48" font-size="13">dot: network average MAE / strongest trees MAE</text>
+<text x="765" y="48" font-size="13" text-anchor="end">bar value</text>
+<text x="225" y="95" font-size="13" text-anchor="end">Formation energy, network</text>
+<rect x="235" y="83" width="114.8" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="349.8" cy="91.5" r="5" class="mut"/>
+<text x="765" y="95" font-size="13" text-anchor="end">0.29</text>
+<text x="225" y="123" font-size="13" text-anchor="end">Band gap, OptB88vdW, network</text>
+<rect x="235" y="111" width="239.2" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="474.2" cy="119.5" r="5" class="mut"/>
+<text x="765" y="123" font-size="13" text-anchor="end">0.60</text>
+<text x="225" y="151" font-size="13" text-anchor="end">Band gap, TBmBJ, blend</text>
+<rect x="235" y="139" width="340.3" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="577.7" cy="147.5" r="5" class="mut"/>
+<text x="765" y="151" font-size="13" text-anchor="end">0.85</text>
+<text x="225" y="179" font-size="13" text-anchor="end">Bulk modulus, blend</text>
+<rect x="235" y="167" width="357.8" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="605.6" cy="175.5" r="5" class="mut"/>
+<text x="765" y="179" font-size="13" text-anchor="end">0.89</text>
+<text x="225" y="207" font-size="13" text-anchor="end">Water solubility, blend</text>
+<rect x="235" y="195" width="377.4" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="620.3" cy="203.5" r="5" class="mut"/>
+<text x="765" y="207" font-size="13" text-anchor="end">0.94</text>
+<text x="225" y="235" font-size="13" text-anchor="end">Dielectric constant, blend</text>
+<rect x="235" y="223" width="380.7" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="620.3" cy="231.5" r="5" class="mut"/>
+<text x="765" y="235" font-size="13" text-anchor="end">0.95</text>
+<text x="225" y="263" font-size="13" text-anchor="end">Shear modulus, blend</text>
+<rect x="235" y="251" width="384.7" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="637.3" cy="259.5" r="5" class="mut"/>
+<text x="765" y="263" font-size="13" text-anchor="end">0.96</text>
+<text x="225" y="291" font-size="13" text-anchor="end">Polymer Tg, blend</text>
+<rect x="235" y="279" width="389.0" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="657.9" cy="287.5" r="5" class="mut"/>
+<text x="765" y="291" font-size="13" text-anchor="end">0.97</text>
+<text x="225" y="319" font-size="13" text-anchor="end">Concrete forecast, trees</text>
+<rect x="235" y="307" width="400.0" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="442.3" cy="315.5" r="5" class="mut"/>
+<text x="765" y="319" font-size="13" text-anchor="end">1.00</text>
+<text x="225" y="347" font-size="13" text-anchor="end">Corrosion rate, trees</text>
+<rect x="235" y="335" width="400.0" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="633.9" cy="343.5" r="5" class="mut"/>
+<text x="765" y="347" font-size="13" text-anchor="end">1.00</text>
+<text x="225" y="375" font-size="13" text-anchor="end">Alloy hardness, trees</text>
+<rect x="235" y="363" width="400.0" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="663.2" cy="371.5" r="5" class="mut"/>
+<text x="765" y="375" font-size="13" text-anchor="end">1.00</text>
+<text x="225" y="403" font-size="13" text-anchor="end">Surface tension, trees</text>
+<rect x="235" y="391" width="400.0" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="666.0" cy="399.5" r="5" class="mut"/>
+<text x="765" y="403" font-size="13" text-anchor="end">1.00</text>
+<text x="225" y="431" font-size="13" text-anchor="end">Ionic conductivity, trees</text>
+<rect x="235" y="419" width="400.0" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="674.4" cy="427.5" r="5" class="mut"/>
+<text x="765" y="431" font-size="13" text-anchor="end">1.00</text>
+<text x="225" y="459" font-size="13" text-anchor="end">pCMC, trees</text>
+<rect x="235" y="447" width="400.0" height="17" class="soft" stroke="currentColor" stroke-width="1"/>
+<circle cx="679.1" cy="455.5" r="5" class="mut"/>
+<text x="765" y="459" font-size="13" text-anchor="end">1.00</text>
+<line x1="235" y1="474" x2="715.0" y2="474" fill="none" stroke="currentColor"/>
+<line x1="235.0" y1="474" x2="235.0" y2="479" fill="none" stroke="currentColor"/>
+<text x="235.0" y="494" font-size="13" text-anchor="middle">0.0</text>
+<line x1="315.0" y1="474" x2="315.0" y2="479" fill="none" stroke="currentColor"/>
+<text x="315.0" y="494" font-size="13" text-anchor="middle">0.2</text>
+<line x1="395.0" y1="474" x2="395.0" y2="479" fill="none" stroke="currentColor"/>
+<text x="395.0" y="494" font-size="13" text-anchor="middle">0.4</text>
+<line x1="475.0" y1="474" x2="475.0" y2="479" fill="none" stroke="currentColor"/>
+<text x="475.0" y="494" font-size="13" text-anchor="middle">0.6</text>
+<line x1="555.0" y1="474" x2="555.0" y2="479" fill="none" stroke="currentColor"/>
+<text x="555.0" y="494" font-size="13" text-anchor="middle">0.8</text>
+<line x1="635.0" y1="474" x2="635.0" y2="479" fill="none" stroke="currentColor"/>
+<text x="635.0" y="494" font-size="13" text-anchor="middle">1.0</text>
+<line x1="715.0" y1="474" x2="715.0" y2="479" fill="none" stroke="currentColor"/>
+<text x="715.0" y="494" font-size="13" text-anchor="middle">1.2</text>
+<line x1="635" y1="72" x2="635" y2="474" fill="none" stroke="currentColor" stroke-dasharray="5 4" class="acc"/>
+<text x="475.0" y="516" font-size="13" text-anchor="middle">MAE ratio to the strongest trees (below 1: better than the trees)</text>
+</svg>
+    <figcaption>Recommended-model MAE as a fraction of the strongest trees' MAE, per nightly task (bars), with the network average's ratio (dots), from <code>public/pipeline/index.json</code> of 2026-12-11. The dashed line at 1 is the trees. Below 1 is better than the trees. Ratios say nothing about whether a difference is clear; the intervals in sections 19.3 to 19.5 do.</figcaption>
+  </figure>
+  <p>Three patterns are visible before any statistics. The network's advantage is largest for the crystal properties with the most rows and the most physics in the structure (formation energy at 0.29 of the trees' error, the OptB88vdW gap at 0.60). For the small table families the network dot sits at or above 1 and the trees are recommended. And between those, for six tasks, the blend is a few percent better than the trees (0.85 to 0.97). The odd row is the concrete forecast, where the network's dot is at 0.52 yet the trees are recommended; section 19.4 explains why.</p>
+
+  <h3 id="ch-19-3">19.3 The five crystal properties: networks earn their place where structure matters</h3>
+  <p>All five labels are DFT calculations from JARVIS-DFT, not measurements (DEC-002), and all are scored on held-out chemical systems with the fixed neighbour rule (DEC-020). Every night re-scores the same test crystals, so the numbers are exploratory (DEC-023). Chapter 10 explains the crystal graph network.</p>
+
+  <h4>Formation energy: the network's clearest win</h4>
+  <p>Recommended: network (evolved settings, DEC-015). MAE 0.03718 eV/atom against 0.1295 for the strongest trees and 0.8116 for guessing the mean. Network minus trees −0.09231, 95% interval −0.09958 to −0.08576: clearly better, and by a factor of about 3.5. All 10 single networks were clearly better than the trees (mean single-network MAE 0.04436), so this is a win of the network itself, not of averaging. The blend is clearly worse than the network (+0.03726, 0.0342 to 0.04054): averaging with trees that are three times worse only dilutes it. Interval: ±0.07266 eV/atom, coverage 0.885. Trained 2026-12-02; scored on 9,307 test crystals in 3,309 systems.</p>
+  <p>In physical units, 1 eV per atom is about 96.5 kJ per mole of atoms, so the typical miss is about 3.6 kJ/mol of atoms. Is that good? The more useful comparison is with the label itself. The project's own analysis (<code>docs/MODEL_UNDERSTANDING.md</code>, section 5) records that DFT formation energies differ from experiment by more than this model differs from DFT: a figure of 0.128 eV/atom for JARVIS against experiment that the document itself marks "[UNVERIFIED - not opened]", and, from a cited paper's abstract, 0.096 eV/atom for another database with experiments differing from each other by 0.082 eV/atom. Its conclusion is marked [Likely]: "For formation energy the label error is 2 to 3 times the model's error, and the experiments themselves disagree by more than the model misses the label." For a user, the model reproduces the DFT number well; whether the DFT number is the real one is a separate, larger uncertainty.</p>
+
+  <h4>Band gap, OptB88vdW: precise about a quantity that is known to be low</h4>
+  <p>Recommended: network. MAE 0.1836 eV against 0.307 for trees and 0.9454 for the mean; network minus trees −0.1234 (−0.1421 to −0.1028), clearly better; 10 of 10 single networks clearly better; blend clearly worse than the network. Interval ±0.4247 eV, coverage 0.874. Trained 2026-12-02.</p>
+  <p>The caveat is physical, not statistical. OptB88vdW, like most semilocal functionals, underestimates band gaps; on the 54 materials of the JARVIS-Leaderboard measured-gap benchmark the label misses experiment by 1.355 eV, "every one an underestimate" (DEC-022). A model that matches this label to 0.18 eV is therefore close to a number that is itself about 1.4 eV too low for those materials; <code>docs/MODEL_UNDERSTANDING.md</code> puts it plainly: "a perfect copy of the label would still miss measured gaps by about 1.4 eV on these 54 materials." Use this model to rank crystals by DFT gap, not to predict a measured gap. The coverage of 0.874 is below the 0.90 aim; Chapter 20 shows that the shortfall sits almost entirely on crystals with a non-zero gap.</p>
+
+  <h4>Band gap, TBmBJ: the gap closer to experiment, and a tie that became a clear result</h4>
+  <p>Recommended: blend. MAE 0.4693 eV against 0.5517 for trees, 0.4727 for the network and 1.825 for the mean. Blend minus trees −0.08244 (−0.1109 to −0.05124), clearly better; network minus trees −0.07895 (−0.1352 to −0.01512), also clearly better now; blend minus network −0.003489 (−0.03689 to +0.02594), no clear difference. None of the 10 single networks was clearly better or worse than the trees (mean 0.5416), so here the gain comes from averaging. Interval ±1.038 eV, coverage 0.880; 2,127 test crystals in 1,216 systems; last trained 2026-12-05, on the stricter benchmark hold-out of DEC-026.</p>
+  <p>Two cautions decide how to read this. First, the export says the TBmBJ gap "was a clean test only on the first night it was trained; each later night scores the same test crystals again with more seeds". The first clean result was a tie (DEC-024: 0.5627 against 0.5628 eV), and the recommendation was fixed by the rule written before that night. Today's clear network win came after repeated looks and more seeds, and on a test set that changed with DEC-026; it is a lead, not a finding. Second, the label: TBmBJ misses measured gaps by 0.476 eV on 53 benchmark materials (DEC-022), about the same size as this model's miss of the label. The two errors do not simply add (they are on different materials and may partly cancel), but a user should expect a predicted TBmBJ gap to be off from a measured gap by something of the order of half an electronvolt or more. The interval of ±1.04 eV is wide against a typical gap, which DEC-024 already noted.</p>
+
+  <h4>Bulk modulus: a blend that beats both its parts</h4>
+  <p>Recommended: blend. MAE 0.08189 log10 GPa against 0.09154 for trees and 0.08481 for the network. Blend minus trees −0.009653 (−0.0122 to −0.007488), blend minus network −0.002914 (−0.005077 to −0.0006173), network minus trees −0.006738 (−0.01128 to −0.002616): all clearly better in the direction stated. But all 10 single networks were clearly <em>worse</em> than the trees (mean 0.101): the network average beats the trees only because averaging ten seeds removes their individual errors. Interval ±0.1383, coverage 0.884; 3,264 test crystals in 1,588 systems; trained 2026-12-02.</p>
+  <p>In physical units the MAE is a factor of \(10^{0.08189} \approx 1.21\): a crystal whose calculated bulk modulus is 100 GPa is typically predicted between about 83 and 121 GPa. The 90% interval is \(\times/\div\,10^{0.1383} \approx 1.38\), so for 100 GPa it runs from about 73 to 138 GPa. Here the label is the better-known quantity: the project's comparison with 21 measured values found the label off by 5.73 GPa, a mean relative error of 6.4%, and concluded [Likely] "For bulk modulus the model, not the label, is the larger error."</p>
+
+  <h4>Shear modulus: the hardest crystal property, after a long history</h4>
+  <p>Recommended: blend (DEC-034, after DEC-018, DEC-021 and DEC-028; Chapter 18 tells the story). MAE 0.1481 log10 GPa against 0.154 for trees and 0.1549 for the network. Blend minus trees −0.00594 (−0.008424 to −0.003384), clearly better; network minus trees +0.0009419 (−0.003755 to +0.005657), no clear difference; all 10 single networks clearly worse than the trees (mean 0.179). Interval ±0.2876, coverage 0.887; 3,045 test crystals in 1,515 systems; trained 2026-12-03.</p>
+  <p>The blend's advantage is 4% of the trees' error. In physical units the typical miss is a factor of \(10^{0.1481} \approx 1.41\) and the 90% interval a factor of \(10^{0.2876} \approx 1.94\): a crystal with a calculated shear modulus of 50 GPa gets a 90% range of about 26 to 97 GPa. That is useful for separating soft from stiff crystals, not for design to a target stiffness. No open measured set for this label was found, so how far the DFT label is from experiment is "Unknown" in the project's own table.</p>
+  <aside class="note"><p>Why do networks win on crystals but not on most tables? The crystal tasks have thousands of training crystals and a graph input that encodes geometry the trees can only summarise in statistics. Formation energy and band gap depend strongly on local bonding, which a message-passing network reads directly. The moduli depend on collective, long-range stiffness, where structure statistics already capture much of the signal, and there the network only ties or wins as an ensemble. Chapter 10 discusses the architecture.</p></aside>
+
+  <h3 id="ch-19-4">19.4 The nine table families: trees hold their ground, blends add a few percent</h3>
+  <p>The table families train on rows of descriptors (Chapter 4 describes each family). Their errors are cross-fitted CV errors over all rows, with groups kept within folds (DEC-009). Where a family gained rows since its original split, the report also gives the error on the original rows with their old folds, which is the number comparable with earlier nights.</p>
+
+  <h4>Alloy hardness: trees, and nothing clearly better</h4>
+  <p>Recommended: trees. MAE 59.93 HV over 577 rows in 437 groups (the original 426 MPEA rows plus 151 dax-ti titanium rows, DEC-031), against 170.4 for the mean. Network minus trees +4.226 (−0.1472 to +8.772): no clear difference, leaning toward the trees; all 5 single networks clearly worse (mean 69.14). Blend minus trees −1.01 (−3.204 to +1.228): no clear difference. Interval ±143.9 HV, coverage 0.889. Trained 2026-12-03. On the 426 original rows alone the 2026-12-03 report gives network 74.28, trees 71.08, mean 177.</p>
+  <p>In physical units, Vickers hardness is a force per contact area in kgf/mm\(^2\); one HV is 9.807 MPa, so the MAE is about 0.59 GPa. The MPEA rows average 488 HV (DEC-031), so a typical miss is about an eighth of a typical value. A floor on what any model could achieve comes from the data itself: the alloy page records a repeat-measurement scatter of 37.3 HV for the same alloy (<code>public/model/materials/family.json</code>, <code>repeatNoise</code>). The interval of ±144 HV is wide: an alloy predicted at 500 HV has a 90% range of about 356 to 644 HV.</p>
+
+  <h4>Polymer glass transition: a blend whose recorded evidence no longer holds</h4>
+  <p>Recommended: blend. MAE 20.2 K over 1,025 rows in 779 groups (514 original rows plus 129 PAEK rows and 382 homopolymer rows, DEC-029 and DEC-030), against 20.77 for trees, 21.96 for the network and 88.58 for the mean. Blend minus trees −0.5711 (−1.305 to +0.1148): <strong>no clear difference</strong>. Network minus trees +1.195 (−0.08823 to +2.44): no clear difference; all 5 single networks clearly worse (mean 22.97). Blend minus network −1.766 (−2.414 to −1.116): the blend is clearly better than the network. Interval ±48.36 K, coverage 0.900. Trained 2026-12-03. On the 514 original rows: network 14.99, trees 15.02, mean 80.6 (2026-12-03 report).</p>
+  <p>The recipe's evidence line still reads "half network average + half trees beat trees −2.02 [−2.87, −1.25] K", measured on 2026-11-22 before the data merges. On today's rows that comparison is a tie. The recommendation is not wrong (the blend is the lowest point estimate and clearly beats the network), but the reason written next to it is out of date. A user should read the polymer model's error in two parts, as the polymer page does: on held-out copolymers its network misses by 5.84 K and on homopolymers by 30.28 K, where the interval held only 71% of the time (<code>public/model/polymers/family.json</code>).</p>
+
+  <h4>Solid-electrolyte conductivity: decades, not percent</h4>
+  <p>Recommended: trees. MAE 1.311 log10 S/cm over 630 rows in 201 groups, against 1.44 for the network and 2.026 for the mean. Network minus trees +0.1294 (−0.006719 to +0.3047), no clear difference; 3 of 5 single networks clearly worse (mean 1.49). Blend minus trees +0.005242 (−0.07567 to +0.1018), no clear difference. Interval ±3.041, coverage 0.905. Trained 2026-12-03. On the 449 measured OBELiX rows, the comparable line (DEC-033): network 1.318, trees 1.231, mean 1.911 (2026-12-03 report). In the same report, on all rows, the average of the three best tree models (1.236) is clearly better than the network average (+0.204, +0.0849 to +0.357). That report also shows the verdict-naming quirk of section 19.1: its blend-against-network line, −0.124 [−0.206, −0.0649], prints "(network clearly better)" although the negative difference means the blend is better.</p>
+  <p>In physical units, an MAE of 1.31 decades is a factor of about \(10^{1.311} \approx 20\): a material predicted at \(10^{-4}\) S/cm typically measures somewhere between \(5\times10^{-6}\) and \(2\times10^{-3}\) S/cm. The 90% interval spans \(\times/\div\,10^{3.041} \approx 1{,}100\), six decades in total. Ionic conductivities of solids span many orders of magnitude, so the model can separate a fast conductor from an insulator but cannot rank two promising candidates. The domain baseline was already judged "too imprecise to rank candidates" (DEC-009), and DEC-033 adds that from composition alone the model cannot recognise the poorest conductors.</p>
+
+  <h4>Dielectric constant: a blend that is clearly but slightly better</h4>
+  <p>Recommended: blend. MAE 0.1164 log10 over 843 rows in 771 groups, against 0.1223 for trees, 0.1178 for the network and 0.207 for the mean. Blend minus trees −0.005936 (−0.008694 to −0.003129), clearly better; network minus trees −0.004575 (−0.009941 to +0.0007338), no clear difference; blend minus network no clear difference. Interval ±0.2462, coverage 0.905. Trained 2026-11-27. The labels are DFT calculations (DEC-002).</p>
+  <p>The typical miss is a factor of \(10^{0.1164} \approx 1.31\), and the 90% interval a factor of \(10^{0.2462} \approx 1.76\): a compound predicted at 10 has a 90% range of about 5.7 to 17.6. The blend's gain over the trees is 5% of the error. The family's main weakness is in the tail: the page records that its interval held for only 39% of 18 held-out compounds with a dielectric constant above 30 (<code>public/model/insulators/family.json</code>), exactly the compounds a high-k search is looking for.</p>
+
+  <h4>Water solubility: close to the floor set by the data</h4>
+  <p>Recommended: blend. MAE 0.7298 log units over 7,982 rows in 7,736 groups, against 0.7736 for trees, 0.7452 for the network and 1.884 for the mean. Blend minus trees −0.04383 (−0.04993 to −0.03774), clearly better; network minus trees −0.02841 (−0.0398 to −0.01696), clearly better; blend minus network −0.01542, clearly better. No single network was clearly better or worse than the trees (mean 0.7772): averaging is what wins. Interval ±1.667, coverage 0.901. Trained 2026-11-27.</p>
+  <p>LogS is \(\log_{10}\) of the molar solubility, so an MAE of 0.73 is a factor of about 5.4: a compound predicted at 1 mmol/L typically dissolves at between about 0.19 and 5.4 mmol/L. The interval is a factor of about 46 each way. That sounds poor until it is compared with the data's own noise: <code>docs/MODEL_UNDERSTANDING.md</code> cites a source finding that laboratories differ by about 0.5 to 0.6 log units, and concludes [Likely] that the model is "above that floor but not far above it." No model can be more accurate than the agreement between the measurements it learns from.</p>
+
+  <h4>pCMC: trees, with a split interval for unfamiliar surfactants</h4>
+  <p>Recommended: trees. MAE 0.5266 over 1,395 rows in only 115 reference groups, against 0.5846 for the network and 0.8991 for the mean. Network minus trees +0.05799 (−0.006235 to +0.1108), no clear difference; 3 of 5 single networks clearly worse. Blend minus trees +0.004016, no clear difference. Interval ±1.242, coverage 0.899. Trained 2026-11-27.</p>
+  <p>pCMC is \(-\log_{10}\) of the critical micelle concentration in mol/L, so the MAE is a factor of about 3.4 in the CMC and the interval a factor of about 17. For the pilot, DEC-041 replaced the single width with separate widths for compounds flagged outside the training data (±1.41) and the rest (±1.18), both of which passed their pre-registered check (Chapter 17).</p>
+
+  <h4>Surface tension at the CMC: the weakest family, barely better than the mean</h4>
+  <p>Recommended: trees. MAE 4.844 mN/m over 972 rows in 190 groups, against 5.22 for the network and 5.547 for guessing the mean. Network minus trees +0.3756 (+0.1529 to +0.5955): the trees are clearly better. Blend minus trees +0.09165 (−0.02153 to +0.2015), no clear difference. Interval ±10.23, coverage 0.900. Trained 2026-11-27.</p>
+  <p>The model's MAE is only 13% below the mean's. Surface tensions at the CMC of typical surfactants lie in a band of roughly 25 to 50 mN/m <span class="unv">[unverified]</span>, and a typical miss of about 5 mN/m with a 90% interval of ±10 mN/m covers a large part of that band. DEC-038 and DEC-043 tested whether better network settings help and found ties; DEC-039 found that 58% of the label variance lies between reference groups and that one paper's homologous series carries much of the error. The family needs more independent sources, not more modelling, and its flagged compounds are marked NOT VALIDATED for the pilot (DEC-041).</p>
+
+  <h4>Corrosion rate: historical point values, a blend that is clearly better but not recommended</h4>
+  <p>Recommended: trees. MAE 0.7793 log10 mm/yr over 5,761 rows in 191 groups (references, with copies grouped under DEC-035), against 0.7771 for the network and 1.027 for the mean. Network minus trees −0.002234 (−0.0278 to +0.02309), no clear difference. Blend minus trees −0.01634 (−0.03044 to −0.002361): <strong>the blend is clearly better</strong>, by 2% of the error, and also clearly better than the network. Interval ±1.632, coverage 0.900. Trained 2026-12-03. The export labels the family exploratory: "historical point values of mixed quality; not safety advice".</p>
+  <p>The MAE is a factor of about 6 in the corrosion rate and the interval a factor of about 43. A predicted 0.1 mm/yr, which in many engineering tables would separate acceptable from unacceptable service <span class="unv">[unverified]</span>, carries a 90% range of roughly 0.002 to 4 mm/yr. The model is a guide to which material-environment pairs to look up, not a design value. The recipe's evidence line still says "no GPU network result yet, so trees until a report says otherwise"; a report now says otherwise for the blend, but the gain is small and borderline (the interval's upper end is −0.0024), and nobody has re-decided (section 19.6).</p>
+
+  <h4>Concrete forecast: a different question, where the averaged network wins by half</h4>
+  <p>Recommended: trees. This task is not the concrete designer. It trains on 253 lab results at 1 to 7 days and predicts strength at 14 to 28 days, a forecast beyond the ages in training, selected on REWARD and scored on MONITOR (DEC-010), and it is labelled exploratory because "these concrete rows already informed project decisions". Trees 12.06 MPa, network average 6.251, blend 8.138, mean 15.8. Network minus trees −5.804 (−7.456 to −4.159), clearly better; blend minus trees −3.917, clearly better; network clearly better than the blend. Yet of the 5 single networks, 2 were clearly better and 2 clearly worse than the trees, with a mean single-network MAE of 12.91. Interval for the trees ±20.42 MPa with coverage 0.8625; for the network ±14.01 with 0.919; for the blend ±15.72 with 0.894. The interval was calibrated on the fixed test rows and its coverage checked on MONITOR. Trained 2026-11-27.</p>
+  <p>Why do the trees do so badly here? A regression tree predicts a constant in each leaf, and each constant is an average of training labels, so a tree ensemble cannot predict a value above the largest label it was trained on. Trained on early-age strengths, it cannot forecast the higher strengths of later ages; the README gives this as the probable reason. A network has no such ceiling. But one network extrapolates in its own direction, and single networks disagree (two clearly better, two clearly worse); their average is far better than any typical one. This is the case LES-010 warned about, in reverse: here the averaging effect is the whole story, which is why the recipe, written on 2026-11-22 when "single networks [were] unstable (2 of 5 clearly worse than trees)", kept the trees. No page uses this task, and the README explains why its 12.06 MPa differs from the designer's 3.29 MPa (DEC-045).</p>
+
+  <h3 id="ch-19-5">19.5 The concrete page's own models</h3>
+  <p>The concrete designer, the project's main page, does not use the nightly pipeline at all (DEC-011). Its models and their numbers come from <code>train/train.py</code>, <code>public/model/metrics.json</code> and the README.</p>
+
+  <h4>The designer's trees: 3.29 MPa on held-out mixes</h4>
+  <p>Two gradient-boosted tree models (scikit-learn, 300 trees, depth 4, learning rate 0.05, subsample 0.8): one for expected strength and one with quantile loss at the 10th percentile as the cautious estimate. Trained 2026-11-21 (<code>trained_at</code> in <code>metrics.json</code>) on the UCI concrete dataset (Yeh 1998), split 80/20 by mix with the 5 kg rule (DEC-003): 786 training results, 219 test results from 62 held-out mixes.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Test metric, 62 held-out mixes, 219 results</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Mean absolute error</td><td class="n">3.29 MPa</td></tr>
+      <tr><td>Root mean squared error</td><td class="n">4.37 MPa</td></tr>
+      <tr><td>R²</td><td class="n">0.912</td></tr>
+      <tr><td>Share of results at or above the cautious estimate</td><td class="n">87.7% (aim 90%)</td></tr>
+      <tr><td>MAE with a plain random split, for comparison only</td><td class="n">2.94 MPa</td></tr>
+    </tbody>
+  </table></div>
+  <p>The 3.29 MPa is a single split that suits the trees: on eight other splits by mix their MAE ranges from 3.7 to 5.3 MPa, mean 4.25 (<code>research/nn_vs_trees.json</code>: 4.34, 4.719, 5.245, 3.843, 3.708, 4.345, 3.9, 3.899). A user should expect a typical miss of about 4 MPa on a new mix from the same population, not 3.3. The random-split figure of 2.94 MPa "is the one most papers report on this dataset. It looks better because the same mixes sit on both sides of the split." The cautious estimate covers 87.7% of results, not 90%, and the README lists that among the known failure modes.</p>
+  <p>What does 4 MPa mean? Structural concretes are specified in strength classes a few MPa apart, typically 20 to 50 MPa, and a ready-mix producer's batch-to-batch standard deviation for a well-controlled plant is commonly of the order of 3 to 5 MPa <span class="unv">[unverified]</span>. A model that misses by about 4 MPa is therefore about as uncertain as the production process itself: good enough to shortlist mixes for a trial batch, not to skip the trial batch. The project's ground rules set the role: the tool "narrows the experiment list; it does not replace the experiment" (DEC-002, <code>docs/AGENTS.md</code>).</p>
+
+  <h4>The page's network: a second opinion that ties the trees</h4>
+  <p>The in-browser network (10 inputs, 64 and 32 hidden units, 2,817 weights) ends at 3.9 MPa (R² 0.86) after 300 passes on the same 219 test results; its settings were chosen after seven trial runs on those results, so the README calls 3.9 MPa "slightly flattering", and other seeds ended between 4.0 and 4.6 MPa. Over eight other splits, a five-network ensemble with richer inputs averages 4.17 MPa against the trees' 4.25: 0.085 MPa (2%) lower, 95% interval −0.48 to +0.31, "so this is a tie" (DEC-004). Its live 90% interval is ±11.1 MPa and held for 93 in 100 held-out results. Given the textbook strength laws as extra inputs, one network reaches 4.17 and 4.23 MPa on the selection and fresh splits against the trees' 4.25 and 4.32, a difference from the trees of −0.08 MPa with an interval of −0.26 to +0.10, "still a tie"; five networks with the laws reach 4.03 and 4.18. The sweep test shows the physics it learned and did not: more water lowered its prediction on 23 of 26 mixes and more age raised it on 26 of 26, while on 6 mixes it predicted a negative strength at one day.</p>
+
+  <h4>What the sealed later-age test said</h4>
+  <p>The only fully prospective-style result the project has on concrete is the vault opening (Chapter 18): on 271 results aged 56 to 365 days, the evolved champion scored 11.50 MPa RMSE and a ridge regression on ln(age) 9.07 (LES-006). Those errors are about three times the designer's 3.29 MPa MAE (RMSE and MAE are not the same measure, RMSE being larger for the same errors, but the gap is far bigger than that difference). The designer's trees were not part of that test, so it does not measure them; it does show how much harder prediction becomes when the question moves outside the ages and conditions of training, which is the situation of a new lab (Chapter 20).</p>
+
+  <h4>The other pages' in-browser models</h4>
+  <p>The family pages and designers use models of their own, separate from the nightly registry.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Page model</th><th>Test or CV MAE</th><th>Comparison</th><th>90% interval</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Alloy page network (5-net average, 104 held-out rows)</td><td class="n">78.2 HV</td><td>trees 73.3 first settings, 78.2 tuned; eight splits −2.817 [−5.71, 0.075], a tie</td><td>±179.2 HV, 91 in 100</td><td><code>public/model/materials/family.json</code>, README</td></tr>
+      <tr><td>Insulator page network (213 held-out rows)</td><td class="n">0.1211 log10</td><td>trees 0.1173 first, 0.1116 tuned; eight splits −0.0018 [−0.0075, 0.0038], a tie</td><td>×/÷1.76, 89 in 100</td><td><code>public/model/insulators/family.json</code></td></tr>
+      <tr><td>Polymer page network (152 held-out rows)</td><td class="n">15.33 K</td><td>trees 17.54 first, 16.37 tuned; eight splits −0.79 [−1.67, 0.08], a tie</td><td>±40.4 K, 89 in 100</td><td><code>public/model/polymers/family.json</code></td></tr>
+      <tr><td>Electrolyte designer trees (630 rows, CV)</td><td class="n">1.536 log10 S/cm</td><td>mean 1.982</td><td>±3.124</td><td><code>public/pipeline/electrolyte_model.json</code></td></tr>
+      <tr><td>Corrosion explorer trees (5,761 rows, CV)</td><td class="n">0.7966 log10 mm/yr</td><td>mean 1.023</td><td>±1.652</td><td><code>public/pipeline/corrosion_model.json</code></td></tr>
+      <tr><td>Surfactant trees, pCMC (1,395 rows, CV)</td><td class="n">0.5519</td><td>mean 0.8885</td><td>±1.261</td><td><code>public/pipeline/surfactants.json</code></td></tr>
+      <tr><td>Surfactant trees, surface tension (972 rows, CV)</td><td class="n">4.775 mN/m</td><td>mean 5.464</td><td>±10.11</td><td><code>public/pipeline/surfactants.json</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>The three browser tree models in the lower rows are written by <code>gpu/export_site.py</code> with fixed settings (300 trees, depth 3 or 4, learning rate 0.05) and scored by grouped CV with the same group rules as the nightly; their errors differ slightly from the registry's cross-fitted best trees, as they should. The single network the browser trains on each family page scores 76.7 HV, 0.121 log10 and 16.1 K (README). On all three family pages the network ties tuned trees; the polymer page's network is ahead on its own split (15.33 against 16.37 K) but over eight splits the interval includes zero and "it lost on 2 of 8 splits". The chemistry family's reference run (<code>domains/chemistry/work/reproductions/20261121_cpu.json</code>) shows the same structure on a larger set: a network ensemble at 0.7613 against trees at 0.8344 on its test split, and on a split by molecular scaffold, which holds out whole families of molecules, 1.0033 against 1.008, a tie at a much higher error.</p>
+
+  <h3 id="ch-19-6">19.6 What the board says, and where the recipe file lags</h3>
+
+  <h4>Skill relative to guessing the mean</h4>
+  <p>A model's MAE alone does not say whether it learned much; a fairer summary is the share of the mean-guess error it removes, \(1 - \mathrm{MAE}_{\text{model}}/\mathrm{MAE}_{\text{mean}}\). It is 1 for a perfect model and 0 for a model no better than always predicting the training mean.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Task</th><th>Skill of the recommended model</th></tr></thead>
+    <tbody>
+      <tr><td>Formation energy</td><td class="n">0.954</td></tr>
+      <tr><td>Band gap OptB88vdW</td><td class="n">0.806</td></tr>
+      <tr><td>Polymer Tg</td><td class="n">0.772</td></tr>
+      <tr><td>Bulk modulus</td><td class="n">0.749</td></tr>
+      <tr><td>Band gap TBmBJ</td><td class="n">0.743</td></tr>
+      <tr><td>Alloy hardness</td><td class="n">0.648</td></tr>
+      <tr><td>Water solubility</td><td class="n">0.613</td></tr>
+      <tr><td>Shear modulus</td><td class="n">0.593</td></tr>
+      <tr><td>Dielectric constant</td><td class="n">0.438</td></tr>
+      <tr><td>pCMC</td><td class="n">0.414</td></tr>
+      <tr><td>Ionic conductivity</td><td class="n">0.353</td></tr>
+      <tr><td>Corrosion rate</td><td class="n">0.241</td></tr>
+      <tr><td>Concrete forecast (trees)</td><td class="n">0.237</td></tr>
+      <tr><td>Surface tension</td><td class="n">0.127</td></tr>
+    </tbody>
+  </table></div>
+  <p>Computed from the MAEs in section 19.2. The ordering follows the data more than the model: the DFT crystal labels are smooth functions of a well-defined structure, while the bottom of the table holds measured properties that depend on things the inputs do not record (the measuring lab, impurities, exposure history). Skill is also partly a property of the spread of the labels: a family whose labels span many decades, like conductivity, can have a large MAE and a moderate skill at the same time.</p>
+
+  <h4>Where the recommendation and the evidence disagree</h4>
+  <p>Because <code>gpu/recipes.json</code> changes only by a reviewed commit (DEC-018), its evidence lines record why each choice was made when it was made. Comparing them with the current export shows five entries whose written evidence is out of date. None of these is an error in the numbers; each is a decision that has not been revisited.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Task</th><th>Recipe evidence as written</th><th>Current export</th><th>Reading</th></tr></thead>
+    <tbody>
+      <tr><td>Polymers (blend)</td><td>2026-11-22: blend beat trees −2.02 [−2.87, −1.25] K</td><td>blend minus trees −0.5711 [−1.305, +0.1148]</td><td>Now a tie with the trees; blend still clearly beats the network</td></tr>
+      <tr><td>Corrosion (trees)</td><td>no GPU network result yet, so trees until a report says otherwise</td><td>blend minus trees −0.01634 [−0.03044, −0.002361]</td><td>A report now says otherwise, by a small margin; not re-decided</td></tr>
+      <tr><td>pCMC (trees)</td><td>no GPU network result yet</td><td>network and blend: no clear difference</td><td>Trees remain a sound choice; the stated reason is stale</td></tr>
+      <tr><td>Surface tension (trees)</td><td>no GPU network result yet</td><td>trees clearly better than the network</td><td>Trees confirmed; the stated reason is stale</td></tr>
+      <tr><td>Concrete forecast (trees)</td><td>2026-11-22: single networks unstable (2 of 5 clearly worse)</td><td>network average clearly better by 5.8 MPa; singles 2 better, 2 worse</td><td>The instability still holds; the averaged network is far better; exploratory, no page uses it</td></tr>
+    </tbody>
+  </table></div>
+  <p>Changing any of these is a decision with a process: DEC-028 and DEC-034 show the pattern, a rule written before the numbers, applied to validation rather than to re-scored test rows, and committed by a person. The project has chosen not to spend effort here while it waits for outside evidence (DEC-046), which is a defensible priority, but a reader of the recipe file should know the evidence lines are a history, not a current status.</p>
+
+  <h4>What the snapshot does not show</h4>
+  <ul>
+    <li>No number in this chapter is a new measurement. The nightly report's own last word: "a sealed set of new measurements is still the missing evidence."</li>
+    <li>All crystal labels and the dielectric constant are DFT calculations; a model that matches them well can still be far from experiment (section 19.3).</li>
+    <li>Coverage is marginal. Several families have documented subgroups where the interval fails: homopolymers (71%), dielectric constants above 30 (39% on 18 rows), unseen alloy systems (whole-system error about 102 HV instead of 78), flagged surface-tension compounds (70% in DEC-040's check). Chapter 20 takes these up.</li>
+    <li>The held-out-systems split still keeps every element in training. The held-out-element split exists (DEC-016), but "no held-out-element result backs a recommendation yet".</li>
+  </ul>
+  <aside class="key"><p>Across 14 tasks, networks are clearly and largely better than strong trees on two crystal properties with thousands of rows; blends of networks and trees are a few percent better on several more; and on most small, measured table families the trees are as good as anything tried. That pattern is the main technical finding of the project's model work, and it is stated at the strength the intervals support.</p></aside>
+
+  <div class="exercises"><h3 id="ch-19-ex">Exercises</h3><ol>
+    <li>The bulk-modulus blend has a 90% half-width of 0.1383 log10 GPa. Give the 90% range for a crystal predicted at 200 GPa. <details><summary>Answer</summary>\(10^{0.1383} \approx 1.375\). The range is \(200/1.375 \approx 145\) GPa to \(200 \times 1.375 \approx 275\) GPa.</details></li>
+    <li>For the TBmBJ gap, all 10 single networks were neither clearly better nor clearly worse than the trees, yet the network average is clearly better. What does that tell you, and why does the chapter still call the result a lead? <details><summary>Answer</summary>The gain comes from averaging seeds, not from any single network being better. It is a lead because only the first night was a clean test (a tie, DEC-024); the current numbers come after repeated looks at the same test crystals with more seeds, and after the test set changed with DEC-026.</details></li>
+    <li>Explain in one paragraph why tree ensembles do badly on the concrete forecast task while averaged networks do well. <details><summary>Answer</summary>Each tree predicts a leaf average of training labels, so the ensemble cannot exceed the largest training label. Trained on 1-7 day strengths, it cannot reach the higher 14-28 day strengths. Networks can extrapolate, but each single network does so differently (2 better, 2 worse than the trees); averaging five cancels much of that seed-to-seed scatter, giving 6.25 MPa against a single-network mean of 12.91.</details></li>
+    <li>Compute the skill relative to the mean for the alloy page's five-network average on its 104 held-out rows, and compare it with the nightly trees' skill. <details><summary>Answer</summary>Page network: \(1 - 78.2/176.8 \approx 0.558\). Nightly trees: \(1 - 59.93/170.4 \approx 0.648\). They are not directly comparable: different rows (104 held-out rows on one split against cross-fitted CV over 577 rows including the dax-ti additions) and different models.</details></li>
+    <li>With 42 comparisons at the 95% level, how many "clear" verdicts would you expect by chance if no real differences existed? Name one clear result in this chapter you would treat with most caution, and why. <details><summary>Answer</summary>About \(42 \times 0.05 \approx 2\). The corrosion blend against the trees is a good candidate: its interval ends at −0.0024, close to zero, the gain is 2% of the error, and the family's data are historical point values of mixed quality.</details></li>
+    <li>The OptB88vdW gap model misses its label by 0.18 eV, but the label misses measured gaps by 1.355 eV on 54 materials. A user wants to find crystals with a measured gap between 1 and 2 eV. Which model on the board should they use, and what should they expect? <details><summary>Answer</summary>The TBmBJ model, because its label is much closer to experiment (0.476 eV on 53 materials). They should expect errors against measurement of the order of half an electronvolt or more, a wide 90% interval (±1.04 eV against the TBmBJ label), and treat its output as a shortlist for measurement.</details></li>
+    <li>Why is the designer's 3.29 MPa a less reliable guide to its error on a new mix than the mean of 4.25 MPa over eight splits? <details><summary>Answer</summary>3.29 MPa is one split, and on eight other splits by mix the trees range from 3.7 to 5.3 MPa: the page's split happens to suit them. The eight-split mean averages over which mixes land in the test set, so it estimates the error on a new mix from the same population better.</details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-19-src">Sources for this chapter</h3><ul>
+    <li><code>public/pipeline/index.json</code> (generated 2026-12-11 01:17:29): every registry number, comparison, interval and trained date</li>
+    <li><code>docs/results/20261211T061729Z_nightly_REPORT.md</code> (registry table, reading notes, "What this does and does not show"); <code>docs/results/20261203T055418Z_nightly_REPORT.md</code> (original-rows and measured-rows lines, top-3 trees)</li>
+    <li><code>gpu/recipes.json</code> (version 6, evidence lines); <code>gpu/pipeline/analyze.py</code> (verdicts); <code>gpu/export_site.py</code> (winner naming, browser models)</li>
+    <li><code>public/pipeline/electrolyte_model.json</code>, <code>public/pipeline/corrosion_model.json</code>, <code>public/pipeline/surfactants.json</code></li>
+    <li><code>README.md</code> (sections "The trained families", "The neural network you can train on the page", "How the models were trained", "Known failure modes"); <code>public/model/metrics.json</code>; <code>research/nn_vs_trees.json</code></li>
+    <li><code>public/model/materials/family.json</code>, <code>public/model/insulators/family.json</code>, <code>public/model/polymers/family.json</code>; <code>domains/chemistry/work/reproductions/20261121_cpu.json</code></li>
+    <li><code>docs/MODEL_UNDERSTANDING.md</code>, section 5 (label against experiment)</li>
+    <li><code>docs/DECISIONS.md</code>: DEC-002, 003, 004, 009, 010, 011, 012, 014, 015, 016, 017, 018, 020, 022, 023, 024, 026, 028, 031, 033, 034, 035, 038, 039, 040, 041, 043, 045, 046; LES-006, LES-010</li>
+    <li>Ratios, factors and skill scores: computed for this chapter from <code>public/pipeline/index.json</code> with a short script; the chart is drawn from the same numbers.</li>
+    <li>I.-C. Yeh, "Modeling of strength of high-performance concrete using artificial neural networks", Cement and Concrete Research 28(12), 1797-1808 (1998). <a href="https://doi.org/10.1016/S0008-8846(98)00165-3">doi:10.1016/S0008-8846(98)00165-3</a></li>
+    <li>K. Choudhary et al., "The joint automated repository for various integrated simulations (JARVIS) for data-driven materials design", npj Computational Materials 6, 173 (2020). <a href="https://doi.org/10.1038/s41524-020-00440-1">doi:10.1038/s41524-020-00440-1</a></li>
+    <li>S. Kirklin et al., "The Open Quantum Materials Database (OQMD): assessing the accuracy of DFT formation energies", npj Computational Materials 1, 15010 (2015). <a href="https://doi.org/10.1038/npjcompumats.2015.10">doi:10.1038/npjcompumats.2015.10</a></li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Registry</dt><dd>The nightly pipeline's record of the current model, error and interval for each task, exported to <code>public/pipeline/index.json</code>.</dd>
+    <dt>Recommended model</dt><dd>The model a task's recipe names (trees, network or blend), chosen by a person and changed only by a reviewed commit.</dd>
+    <dt>Strongest trees</dt><dd>The tree model chosen without the test rows (by validation error or cross-fitting) as the opponent in each comparison.</dd>
+    <dt>Multiplicative error</dt><dd>The factor \(10^{e}\) by which a prediction is off when its error is \(e\) in base-10 logarithm units.</dd>
+    <dt>Skill relative to the mean</dt><dd>One minus the ratio of a model's MAE to the MAE of always predicting the training mean.</dd>
+    <dt>Marginal coverage</dt><dd>The share of all test rows whose interval holds the truth, which can hide subgroups where it fails.</dd>
+    <dt>Single-network count</dt><dd>How many individual network seeds were clearly better or worse than the trees, separating a network win from an averaging win.</dd>
+    <dt>Concrete forecast task</dt><dd>The nightly concrete task that trains on 1-7 day results and predicts 14-28 day strength, distinct from the designer.</dd>
+    <dt>Label error</dt><dd>The difference between a training label, such as a DFT value, and the quantity measured in experiment.</dd>
+    <dt>Extrapolation ceiling</dt><dd>The inability of a tree ensemble to predict values above the largest label in its training data.</dd>
+    <dt>Stale evidence line</dt><dd>A recipe's recorded justification that no longer matches the current comparison numbers.</dd>
+    <dt>Vickers hardness</dt><dd>Indentation hardness in kgf/mm<sup>2</sup>; 1 HV is about 9.807 MPa.</dd>
+  </dl>
+</section>

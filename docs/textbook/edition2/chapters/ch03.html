@@ -1,0 +1,476 @@
+<section class="chapter" id="ch-03" data-part="Part I The project">
+  <header class="chhead">
+    <p class="chnum">Chapter 3</p>
+    <h2>Embodied carbon, exposure classes and the concrete designer's physical inputs</h2>
+    <p class="chlede">The concrete designer ranks candidate mixes by the carbon dioxide embodied in one cubic metre, and it tightens the strength target and the water/binder ratio when the user says where the concrete will live. This chapter derives both calculations from first principles, shows the code that does them, traces every factor and limit to the file it comes from and to the evidence behind it, and explains the two smaller physical models on the page: the estimated chemical formula of the paste and the CO<sub>2</sub>-per-strength ranking of 32 reference materials.</p>
+  </header>
+
+  <h3 id="ch-03-1">3.1 Embodied CO<sub>2</sub> per cubic metre is a weighted sum of the ingredient masses</h3>
+  <p>The <em>embodied carbon</em> of a material is the greenhouse gas emitted to produce it, expressed as a mass of carbon dioxide equivalent (CO<sub>2</sub>e): other gases such as methane and nitrous oxide are converted to the mass of CO<sub>2</sub> with the same warming effect over a stated horizon, usually 100 years. For a product made of ingredients, the simplest and most widely used model is linear. If ingredient \(i\) is used at mass \(m_i\) (kg per m<sup>3</sup> of concrete) and each kilogram of it carries an <em>emission factor</em> \(e_i\) (kg CO<sub>2</sub>e per kg), the embodied CO<sub>2</sub> of a cubic metre is</p>
+  \[ E = \sum_{i} m_i\, e_i \qquad \text{(kg CO}_2\text{e per m}^3\text{)} . \]
+  <p>The model assumes that emissions scale with mass and do not depend on how the ingredients are combined. That is reasonable for the production stages of raw materials, which dominate: cement is made the same way whatever mix it ends up in. It leaves out the energy of batching and mixing, transport from plant to site, the formwork, and everything after casting, including the slow re-absorption of CO<sub>2</sub> by carbonation over the structure's life. The <em>system boundary</em> of each factor says which stages it covers. The project's factors are, in the words of <code>public/model/factors.json</code>, "for Australian concrete and include transport to the batching plant", so they cover roughly the stages from quarry or factory gate to the concrete plant, sometimes called cradle-to-gate plus delivery <span class="unv">[unverified: the exact stages included in the original study]</span>.</p>
+  <h4>The code</h4>
+  <p>The whole calculation is six lines of JavaScript, with a companion that adds up volumes the same way:</p>
+  <pre><code class="lang-js">// Embodied CO2 of one cubic metre of a mix: each ingredient's mass (kg) times
+// its emission factor (kg CO2e per kg) from factors.json, added up.
+export function co2PerM3(mix, factors, ingredients) {
+  let total = 0
+  ingredients.forEach((name, i) =&gt; (total += mix[i] * factors[name].kgCO2e_per_kg))
+  return total
+}
+
+// Solid volume of a mix in cubic metres: mass divided by density, added up.
+// The designer uses it to keep each new mix the same size as its parent.
+export function absoluteVolume(mix, factors, ingredients) {
+  let v = 0
+  ingredients.forEach((name, i) =&gt; (v += mix[i] / factors[name].density_kg_m3))
+  return v
+}</code></pre>
+  <p class="codesrc">src/lib/co2.js, lines 1-15</p>
+  <p>A mix is an array of seven masses in a fixed order (cement, slag, fly ash, water, superplasticizer, coarse, fine); <code>ingredients</code> holds the names in that order, and <code>factors</code> is the parsed <code>ingredients</code> object of <code>factors.json</code>. <code>co2PerM3</code> is the weighted sum above. <code>absoluteVolume</code> is the absolute-volume sum of Chapter 2 (section 2.14): mass over density. Both use the same file, so the densities that decide how much aggregate a new mix can hold and the factors that score it come from one place. The designer calls <code>co2PerM3</code> once for every candidate that clears the strength target and once for every tested mix it compares against (Chapter 15).</p>
+  <h4>The factors and their status</h4>
+  <p>Every factor in the file carries a source and a statement of whether a second, independent search confirmed it, following ground rule 3 of <code>docs/AGENTS.md</code> ("run a second, independent search for each factor, and record whether it confirmed the value"). The file's note says the numbers were retrieved through literature search tools and that "We did not open the PDFs by hand".</p>
+  <div class="tw"><table>
+    <thead><tr><th>Ingredient</th><th class="n">kg CO<sub>2</sub>e per kg</th><th>Source and status of the factor</th><th class="n">Density, kg/m<sup>3</sup></th><th>Status of the density</th></tr></thead>
+    <tbody>
+      <tr><td>Portland cement</td><td class="n">0.82</td><td>Flower and Sanjayan (2007); confirmed by a second search</td><td class="n">3150</td><td>Confirmed</td></tr>
+      <tr><td>Blast-furnace slag</td><td class="n">0.143</td><td>Attributed to Flower and Sanjayan in a table in Kubissa, Jaskulski et al. (2019); seen only in that secondary table</td><td class="n">2880</td><td>One paper, not confirmed</td></tr>
+      <tr><td>Fly ash</td><td class="n">0.027</td><td>As slag: secondary tables only</td><td class="n">2200</td><td>One paper, not confirmed</td></tr>
+      <tr><td>Water</td><td class="n">0</td><td>Assumption: not counted; no sourced factor found</td><td class="n">1000</td><td>By definition</td></tr>
+      <tr><td>Superplasticizer</td><td class="n">2.98</td><td>Schiefer and Plank (2023); confirmed; the highest of three polymer types (2.40 to 2.98); "may overstate"</td><td class="n">1080</td><td>One commercial product, not confirmed</td></tr>
+      <tr><td>Coarse aggregate</td><td class="n">0.0459</td><td>Flower and Sanjayan, granite/hornfels value (basalt 0.0357); confirmed</td><td class="n">2680</td><td>Usual 2.6 to 2.7 range confirmed</td></tr>
+      <tr><td>Fine aggregate</td><td class="n">0.0139</td><td>Flower and Sanjayan; confirmed</td><td class="n">2650</td><td>Confirmed</td></tr>
+    </tbody>
+  </table></div>
+  <p>Source: <code>public/model/factors.json</code>. The densities other than water's come from Chandrakar and Singh (2017) for cement and Sudharsan et al. (2022) for the rest. The factors span two orders of magnitude, from 0.014 for sand to 2.98 for superplasticizer, and cement's 0.82 sits near the top. Chapter 2 (section 2.2) checked from first principles that 0.82 is the right size: about 0.51 kg of the CO<sub>2</sub> per kg of clinker is released by the calcination of limestone and cannot be avoided by changing fuel.</p>
+
+  <h3 id="ch-03-2">3.2 In an ordinary mix the cement carries most of the CO<sub>2</sub></h3>
+  <p>The sum is simple, but its terms are very unequal. The clearest way to see this is to work through the mix designed by the ACI 211 absolute-volume method in Chapter 2 (section 2.14), then replace part of its cement.</p>
+  <div class="example"><p class="exh">Worked example: the CO<sub>2</sub> of three illustrative mixes</p>
+    <p><strong>Mix A</strong> is the 30 MPa cement-only mix of Chapter 2: cement 438.6, water 193, coarse 1,072 and fine 669.8 kg per m<sup>3</sup>. <strong>Mix B</strong> keeps the binder (438.6 kg) and the water, but 40 percent of the binder by mass is slag: cement 263.2 and slag 175.4 kg. Slag is less dense than cement, so the binder takes slightly more room, and the sand is reduced to keep the absolute volume at 0.985 m<sup>3</sup> (1 m<sup>3</sup> with the 1.5 percent air): fine 656.0 kg. <strong>Mix C</strong> is a ternary blend of 30 percent cement, 35 percent slag and 35 percent fly ash by mass: 131.6, 153.5 and 153.5 kg, with the sand reduced to 601.9 kg for the lighter fly ash. All three amounts are illustrative; none is a project candidate.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Ingredient</th><th class="n">Factor</th><th class="n">A: kg</th><th class="n">A: kg CO<sub>2</sub>e</th><th class="n">B: kg</th><th class="n">B: kg CO<sub>2</sub>e</th><th class="n">C: kg</th><th class="n">C: kg CO<sub>2</sub>e</th></tr></thead>
+      <tbody>
+        <tr><td>Cement</td><td class="n">0.82</td><td class="n">438.6</td><td class="n">359.65</td><td class="n">263.2</td><td class="n">215.79</td><td class="n">131.6</td><td class="n">107.90</td></tr>
+        <tr><td>Slag</td><td class="n">0.143</td><td class="n">0</td><td class="n">0</td><td class="n">175.4</td><td class="n">25.09</td><td class="n">153.5</td><td class="n">21.95</td></tr>
+        <tr><td>Fly ash</td><td class="n">0.027</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">153.5</td><td class="n">4.14</td></tr>
+        <tr><td>Water</td><td class="n">0</td><td class="n">193</td><td class="n">0</td><td class="n">193</td><td class="n">0</td><td class="n">193</td><td class="n">0</td></tr>
+        <tr><td>Coarse aggregate</td><td class="n">0.0459</td><td class="n">1072</td><td class="n">49.20</td><td class="n">1072</td><td class="n">49.20</td><td class="n">1072</td><td class="n">49.20</td></tr>
+        <tr><td>Fine aggregate</td><td class="n">0.0139</td><td class="n">669.8</td><td class="n">9.31</td><td class="n">656.0</td><td class="n">9.12</td><td class="n">601.9</td><td class="n">8.37</td></tr>
+        <tr><td><strong>Total</strong></td><td class="n"></td><td class="n"></td><td class="n"><strong>418.2</strong></td><td class="n"></td><td class="n"><strong>299.2</strong></td><td class="n"></td><td class="n"><strong>191.6</strong></td></tr>
+        <tr><td>Cement's share</td><td class="n"></td><td class="n"></td><td class="n">86%</td><td class="n"></td><td class="n">72%</td><td class="n"></td><td class="n">56%</td></tr>
+      </tbody>
+    </table></div>
+    <p>In mix A the cement is 18 percent of the mass and 14 percent of the volume but 86 percent of the CO<sub>2</sub>. The aggregates are 73 percent of the mass and contribute 14 percent. Replacing 40 percent of the cement with slag removes 28 percent of the total; the ternary blend removes 54 percent.</p>
+  </div>
+  <figure class="fig"><svg viewBox="0 0 640 300" role="img" aria-label="Stacked horizontal bars of embodied CO2 per cubic metre for three illustrative mixes, split into cement, slag, fly ash and aggregates">
+    <line x1="150" y1="215" x2="610" y2="215" stroke="currentColor"/>
+    <g class="mut" stroke="currentColor" stroke-dasharray="2 4"><line x1="250" y1="30" x2="250" y2="215"/><line x1="350" y1="30" x2="350" y2="215"/><line x1="450" y1="30" x2="450" y2="215"/><line x1="550" y1="30" x2="550" y2="215"/></g>
+    <g font-size="13" fill="currentColor" text-anchor="middle"><text x="150" y="232">0</text><text x="250" y="232">100</text><text x="350" y="232">200</text><text x="450" y="232">300</text><text x="550" y="232">400</text><text x="380" y="252">kg CO2e per cubic metre</text></g>
+    <g font-size="13" fill="currentColor" text-anchor="end"><text x="140" y="63">A: cement only</text><text x="140" y="123">B: 40% slag</text><text x="140" y="183">C: 30/35/35</text></g>
+    <rect class="acc" x="150" y="40" width="359.7" height="36"/>
+    <rect class="soft" x="509.7" y="40" width="58.5" height="36" stroke="currentColor"/>
+    <rect class="acc" x="150" y="100" width="215.8" height="36"/>
+    <rect x="365.8" y="100" width="25.1" height="36" fill="currentColor" fill-opacity="0.55"/>
+    <rect class="soft" x="390.9" y="100" width="58.3" height="36" stroke="currentColor"/>
+    <rect class="acc" x="150" y="160" width="107.9" height="36"/>
+    <rect x="257.9" y="160" width="22.0" height="36" fill="currentColor" fill-opacity="0.55"/>
+    <rect x="279.9" y="160" width="4.1" height="36" fill="currentColor" fill-opacity="0.3"/>
+    <rect class="soft" x="284.0" y="160" width="57.6" height="36" stroke="currentColor"/>
+    <g font-size="13" fill="currentColor"><text x="576" y="63">418</text><text x="457" y="123">299</text><text x="349" y="183">192</text></g>
+    <rect class="acc" x="150" y="268" width="14" height="14"/><text x="170" y="280" font-size="13" fill="currentColor">Cement</text>
+    <rect x="245" y="268" width="14" height="14" fill="currentColor" fill-opacity="0.55"/><text x="265" y="280" font-size="13" fill="currentColor">Slag</text>
+    <rect x="320" y="268" width="14" height="14" fill="currentColor" fill-opacity="0.3"/><text x="340" y="280" font-size="13" fill="currentColor">Fly ash</text>
+    <rect class="soft" x="415" y="268" width="14" height="14" stroke="currentColor"/><text x="435" y="280" font-size="13" fill="currentColor">Coarse and fine aggregate</text>
+  </svg><figcaption>Embodied CO<sub>2</sub> of the three illustrative mixes of the worked example, computed with the factors of <code>public/model/factors.json</code>. The fly-ash sliver in mix C is 4.1 kg: at 0.027 kg CO<sub>2</sub>e per kg, 153.5 kg of fly ash emits less than the sand. The mixes have the same binder content and water, not the same strength (see the warning below).</figcaption></figure>
+  <aside class="warn"><p>Mixes A, B and C have the same binder and water, so the same water/binder ratio, but they would not have the same strength, especially at early ages (Chapter 2, section 2.10). Comparing their CO<sub>2</sub> per cubic metre is therefore not a fair ranking. The project avoids this trap by ranking only mixes that all clear the same strength target at the same age: the comparison is "least CO<sub>2</sub> among mixes predicted to be strong enough." A slag-rich mix that needs more binder to reach the target pays for it in the sum.</p></aside>
+  <h4>How the designer uses the sum</h4>
+  <p>Inside <code>design()</code>, every candidate passes through the same gate before its CO<sub>2</sub> is computed:</p>
+  <pre><code class="lang-js">    if (!withinWater(mix)) return void stats.overWaterLimit++
+    const x = featurize(mix, ageDays, spec)
+    const strength = predict(model, x)
+    if (strength &lt; targetMPa) return
+    // The two models are trained separately, so on a few mixes the cautious
+    // one comes out above the expected one. Never let it be the higher of the two.
+    const low = Math.min(predict(modelLow, x), strength)
+    if (opts.cautious &amp;&amp; low &lt; targetMPa) return
+    stats.meetTarget++
+    feasible.push({ mix, strength, low, gap, co2: co2PerM3(mix, factors, spec.ingredients) })
+  }
+  ...
+  for (const e of known.entries) for (let i = 0; i &lt; 40; i++) consider(variant(e.mix, rand, 1, opts, data))
+  // Second pass: fine-tune around the best mixes found so far.
+  feasible.sort((a, b) =&gt; a.co2 - b.co2)
+  for (const c of feasible.slice(0, 40)) for (let i = 0; i &lt; 60; i++) consider(variant(c.mix, rand, 0.4, opts, data))
+  feasible.sort((a, b) =&gt; a.co2 - b.co2)</code></pre>
+  <p class="codesrc">src/lib/design.js, lines 105-122</p>
+  <p>The first line drops a candidate whose water/binder ratio is above the exposure cap of section 3.5 (<code>withinWater</code>, line 81). The expected-strength model must reach the target, and when the cautious switch is on, so must the 10th-percentile model, taken as the lower of the two predictions (Chapter 11 explains the cautious model). Only then is the CO<sub>2</sub> computed and the candidate kept. The two loops make 40 variants of each of the 306 tested mixes, sort the survivors by CO<sub>2</sub>, and make 60 smaller variants of each of the best 40. CO<sub>2</sub> is therefore the only quantity being minimised; strength enters only as a constraint. Chapter 15 covers the generator and the "neighbours passed" check in detail.</p>
+  <div class="example"><p class="exh">Worked example: reading the demo's numbers</p>
+    <p>The project's demo script (<code>docs/DEMO.md</code>, "Numbers to have in your head") lists the results the page gave for two briefs. These are the page's numbers at the time the script was written; a retrained model or a changed factor would change them.</p>
+    <div class="tw"><table>
+      <thead><tr><th></th><th class="n">25 MPa, general</th><th class="n">Marine, 35 MPa</th></tr></thead>
+      <tbody>
+        <tr><td>Top new candidate, kg CO<sub>2</sub>e/m<sup>3</sup></td><td class="n">182</td><td class="n">241</td></tr>
+        <tr><td>Best mix a lab already tested</td><td class="n">192</td><td class="n">228</td></tr>
+        <tr><td>Best cement-only tested mix</td><td class="n">283</td><td class="n">446</td></tr>
+        <tr><td>Candidate against best tested</td><td class="n">−5%</td><td class="n">+6%</td></tr>
+        <tr><td>Candidate against cement-only</td><td class="n">−36%</td><td class="n">−46%</td></tr>
+      </tbody>
+    </table></div>
+    <p>The script also says, pointing at the 3D view, that cement is "half of this mix's CO2 with only 4 percent of its volume." A back-calculation checks the two statements against each other. Half of 182 is 91 kg CO<sub>2</sub>e, which at 0.82 kg per kg is \(91/0.82 = 111\) kg of cement; at 3,150 kg/m<sup>3</sup> that occupies \(111/3150 = 0.035\) m<sup>3</sup>, 3.5 percent of the cubic metre, which rounds to the script's "4 percent." So the top candidate is a very low-cement mix, with most of its binder from slag and fly ash, and its other 91 kg of CO<sub>2</sub>e come from aggregates (typically 55 to 60 kg, as in the table above), slag, fly ash and superplasticizer.</p>
+    <p>The cement-only comparison works the other way. Assuming typical aggregate amounts of 1,000 kg coarse and 800 kg fine (an assumption; the tested mix's amounts are in a file this book does not open), they contribute about \(45.9 + 11.1 = 57\) kg, leaving \(283 - 57 = 226\) kg CO<sub>2</sub>e for about 276 kg of cement.</p>
+    <p>Two lessons follow, and the demo script itself insists on both. First, the honest comparison is against the best tested mix, not against plain cement: 5 percent better, not 36 (the script: "Be straight about the size of the win"). Second, the tool can lose. In the marine brief the top candidate (241) is 6 percent worse than a tested mix (228), and on a 35 MPa structural brief the script reports 249 against 208, 20 percent worse: "Sometimes the answer is 'don't bother with a new mix', and it says so." One likely reason, not tested here, is an asymmetry in the comparison: tested mixes are judged by their measured strength, candidates by a cautious prediction that sits on average 5.46 MPa below the expected one (<code>public/model/metrics.json</code>), so a candidate needs extra binder to clear the same target.</p>
+  </div>
+  <p>Dividing by the target strength gives an intensity: the 25 MPa candidate emits at most \(182/25 = 7.3\) kg CO<sub>2</sub>e per m<sup>3</sup> per MPa (at most, because its predicted strength is at least 25 MPa). This is the same unit the materials shortlist ranks by (section 3.8).</p>
+
+  <h3 id="ch-03-3">3.3 Slag and fly ash dominate the ranking because each kilogram that replaces cement removes about 0.7 to 0.8 kg of CO<sub>2</sub></h3>
+  <p>Why does the generator's top list fill with slag- and fly-ash-rich mixes? Differentiate the sum. Replace a small mass \(\delta\) of cement by the same mass of a supplementary material with factor \(e_s\) and density \(\rho_s\). The direct change is \(\delta(e_s - e_c)\). The binder's volume also changes, by \(\delta(1/\rho_s - 1/\rho_c)\), and the generator keeps the total volume fixed by rescaling the aggregates (Chapter 2, section 2.14). Treating that as a change of sand alone, for simplicity, the sand mass changes by \(-\delta(1/\rho_s - 1/\rho_c)\rho_f\). So</p>
+  \[ \frac{\Delta E}{\delta} = (e_s - e_c) - \left(\frac{1}{\rho_s} - \frac{1}{\rho_c}\right)\rho_f\, e_f . \]
+  <div class="example"><p class="exh">Worked example: the marginal CO<sub>2</sub> of replacing a kilogram of cement</p>
+    <p>For slag: \(0.143 - 0.82 = -0.677\); volume term \((1/2880 - 1/3150) \times 2650 \times 0.0139 = 0.0789 \times 0.0139 = 0.0011\); total \(-0.678\) kg CO<sub>2</sub>e per kg replaced.</p>
+    <p>For fly ash: \(0.027 - 0.82 = -0.793\); volume term \((1/2200 - 1/3150) \times 2650 \times 0.0139 = 0.363 \times 0.0139 = 0.0050\); total \(-0.798\).</p>
+    <p>The volume correction is under one percent of the direct term. To first order, every kilogram of cement swapped for slag saves 0.68 kg of CO<sub>2</sub>e and every kilogram swapped for fly ash 0.80 kg, as long as strength is kept.</p>
+  </div>
+  <p>No other move available to the generator comes close. Cutting water saves nothing directly (water's factor is zero); its value is indirect, because a lower water/binder ratio lets a lower binder content reach the same strength (Chapter 2, sections 2.7 and 2.8). Changing aggregate saves hundredths of a kilogram per kilogram. So a CO<sub>2</sub>-minimising search pushes the slag and fly-ash shares as high as the strength constraint allows, and lowers water/binder to keep strength up. The search is stopped only by the cautious strength prediction and by the edges of the data: the shares the labs tested, at most 61.2 percent slag, 55.1 percent fly ash and 70.0 percent combined (<code>public/model/space.json</code>; <code>design.js</code>, lines 34-42). That is why top candidates tend to sit near those edges, where the model has the least data, and why the page shows how close each candidate is to its nearest tested mixes and whether those mixes passed (Chapter 15).</p>
+  <h4>Allocation: how much of a steel mill's CO<sub>2</sub> belongs to its slag?</h4>
+  <p>Slag and fly ash are by-products. A blast furnace exists to make iron, and a coal power station to make electricity; the question of how much of their emissions to charge to the slag or the ash is a choice, called <em>allocation</em>, and life-cycle assessment offers several answers.</p>
+  <ul>
+    <li><strong>Cut-off (no allocation).</strong> The by-product is treated as a waste that arrives free of burden; it carries only the emissions of its own processing after it leaves the main process: granulation, drying, grinding, handling, transport. Factors like 0.143 for slag and 0.027 for fly ash are of this kind <span class="unv">[unverified: what exactly Flower and Sanjayan included]</span>.</li>
+    <li><strong>Economic allocation.</strong> The main process's emissions are shared in proportion to the market value of the outputs. Slag is cheap compared with iron, so it receives a small share, but a share.</li>
+    <li><strong>Mass allocation.</strong> Emissions are shared in proportion to mass. A blast furnace produces a few hundred kilograms of slag per tonne of iron, so mass allocation would give slag a large fraction of the furnace's emissions.</li>
+  </ul>
+  <p>Chen et al. (2010) studied exactly this choice for mineral additions in concrete and found that the allocation rule can change the conclusion: under mass allocation the impacts attributed to slag and fly ash can approach or exceed those of Portland cement, while economic allocation gives a much smaller share <span class="unv">[unverified: the exact figures of that study]</span>. The standards used for construction product declarations have moved towards treating slag as a co-product with economic allocation <span class="unv">[unverified]</span>. The project's factors use the low, cut-off-like values, and the file says so only implicitly, through its sources.</p>
+  <p>How much does this matter for the ranking? Rerun the worked example with a higher slag factor, keeping fly ash at 0.027:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Slag factor, kg CO<sub>2</sub>e per kg</th><th class="n">Mix A</th><th class="n">Mix B (40% slag)</th><th class="n">Mix C (30/35/35)</th></tr></thead>
+    <tbody>
+      <tr><td>0.143 (the project's value)</td><td class="n">418.2</td><td class="n">299.2</td><td class="n">191.6</td></tr>
+      <tr><td>0.30 (illustrative)</td><td class="n">418.2</td><td class="n">326.7</td><td class="n">215.7</td></tr>
+      <tr><td>0.50 (illustrative)</td><td class="n">418.2</td><td class="n">361.8</td><td class="n">246.4</td></tr>
+      <tr><td>0.82 (equal to cement)</td><td class="n">418.2</td><td class="n">418.0</td><td class="n">295.5</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="fig"><svg viewBox="0 0 640 380" role="img" aria-label="Embodied CO2 of three illustrative mixes as the slag emission factor rises from 0 to 0.9">
+    <line x1="70" y1="320" x2="610" y2="320" stroke="currentColor"/>
+    <line x1="70" y1="40" x2="70" y2="320" stroke="currentColor"/>
+    <g class="mut" stroke="currentColor" fill="none" stroke-dasharray="2 4"><line x1="70" y1="257.8" x2="610" y2="257.8"/><line x1="70" y1="195.6" x2="610" y2="195.6"/><line x1="70" y1="133.3" x2="610" y2="133.3"/><line x1="70" y1="71.1" x2="610" y2="71.1"/><line x1="155.8" y1="40" x2="155.8" y2="320"/><line x1="562" y1="40" x2="562" y2="320"/></g>
+    <g font-size="13" fill="currentColor" text-anchor="middle"><text x="70" y="338">0</text><text x="190" y="338">0.2</text><text x="310" y="338">0.4</text><text x="430" y="338">0.6</text><text x="550" y="338">0.8</text><text x="340" y="366">Slag factor, kg CO2e per kg of slag</text></g>
+    <g font-size="13" fill="currentColor" text-anchor="end"><text x="62" y="324">0</text><text x="62" y="262">100</text><text x="62" y="200">200</text><text x="62" y="137">300</text><text x="62" y="75">400</text></g>
+    <text x="20" y="180" font-size="13" fill="currentColor" transform="rotate(-90 20 180)" text-anchor="middle">kg CO2e per cubic metre</text>
+    <path fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="7 4" d="M70,59.8 L610,59.8"/>
+    <path class="acc" fill="none" stroke="currentColor" stroke-width="2.5" d="M70,149.4 L610,51.2"/>
+    <path fill="none" stroke="currentColor" stroke-width="2" d="M70,214.5 L610,128.5"/>
+    <g font-size="13" fill="currentColor">
+      <text x="200" y="52">A: cement only, 418</text>
+      <text class="acc" x="330" y="122">B: 40% slag</text>
+      <text x="330" y="196">C: 30/35/35</text>
+      <text x="162" y="300" class="mut">0.143 in factors.json</text>
+      <text x="556" y="300" class="mut" text-anchor="end">0.82 = cement</text>
+    </g>
+  </svg><figcaption>Embodied CO<sub>2</sub> of the three illustrative mixes as the slag factor varies, everything else fixed. Mix B (accent) meets the cement-only mix only when slag's factor reaches cement's own, 0.82. The factors above 0.143 are illustrative, standing in for allocation choices; they are not values from a study.</figcaption></figure>
+  <p>Three conclusions follow. The <em>direction</em> of the ranking between cement-rich and slag-rich mixes is robust: slag's factor would have to rise to about cement's own before replacing cement stopped saving CO<sub>2</sub>. The <em>size</em> of the savings is not robust: at a slag factor of 0.5, mix B's saving over mix A shrinks from 119 to 56 kg. And the <em>order among blends</em> can change: with the project's factors, a kilogram of fly ash saves 0.12 kg more than a kilogram of slag, so the ranking prefers fly ash where strength allows; a different allocation could reverse that. A user comparing two candidates a few percent apart, such as the demo's 182 against 192, should read the difference as within the uncertainty of the factors, which is why the demo script calls a 5 percent gain "modest."</p>
+  <p>Availability is a separate matter the sum ignores. Both by-products are finite: fly-ash supply falls as coal plants close, and most slag that can be ground is already used <span class="unv">[unverified: general market observation]</span>. Replacing cement in one mix may only move a by-product from another; global savings come from new binders such as calcined clays (section 3.8, frontier).</p>
+
+  <h3 id="ch-03-4">3.4 Every factor carries a status, and the totals are for comparing mixes, not for reporting footprints</h3>
+  <p>Following the project's ground rule 2 ("Every number the model does not learn from data gets a citation, or a label saying it has none", <code>docs/AGENTS.md</code>) and DEC-002 (every number is labelled for what it is), the page shows the factor table with links and status. What does each status mean for the result?</p>
+  <div class="tw"><table>
+    <thead><tr><th>Factor</th><th>Status</th><th>Effect if it is wrong</th></tr></thead>
+    <tbody>
+      <tr><td>Cement 0.82</td><td>Confirmed; Australian data</td><td>Moves every total, roughly in proportion to cement content. Published factors for other countries differ; a common scale error largely cancels when candidates are compared, but not when they are reported as footprints.</td></tr>
+      <tr><td>Slag 0.143, fly ash 0.027</td><td>Secondary tables only; allocation choice implicit</td><td>Changes the size of every saving and possibly the order among blends (section 3.3).</td></tr>
+      <tr><td>Water 0</td><td>Assumption</td><td>Negligible; water treatment and pumping are small per kilogram.</td></tr>
+      <tr><td>Superplasticizer 2.98</td><td>Confirmed value, unclear basis; "may overstate"</td><td>Can be large for high-dose mixes (below).</td></tr>
+      <tr><td>Aggregates 0.0459, 0.0139</td><td>Confirmed; granite/hornfels coarse value</td><td>Small; about 57 kg per m<sup>3</sup> in every mix, nearly constant between candidates.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="example"><p class="exh">Worked example: how much the superplasticizer factor can matter</p>
+    <p>The dataset's superplasticizer goes up to 32.2 kg per m<sup>3</sup> (<code>space.json</code>). At 2.98 kg CO<sub>2</sub>e per kg that is \(32.2 \times 2.98 = 96\) kg CO<sub>2</sub>e, as much as about 117 kg of cement. A more typical 10 kg contributes 29.8 kg. If the dataset's amounts are of liquid product with about 30 percent solids (an inference from their size, Chapter 2, section 2.11) and the factor is per kilogram of dry polymer, the true figure for 10 kg would be about 8.9 kg, and the page overstates the term by about 21 kg. That is twice the 10 kg gap between the demo's top candidate and the best tested mix. The direction of the error is known: high-superplasticizer mixes are penalised, so low-water, high-strength candidates may be ranked lower than they deserve.</p>
+  </div>
+  <p>The file's own note draws the conclusion: "Other published factors differ, some by a lot, so treat the CO2 totals as a consistent way to compare mixes, not as exact footprints." The README's failure-modes list repeats that the slag and fly-ash factors were seen only in secondary tables and that "the superplasticizer factor is probably too high." A user who needs an environmental product declaration must use the factors of the actual cement plant, slag supplier and admixture, which differ between suppliers by tens of percent <span class="unv">[unverified]</span>.</p>
+
+  <h3 id="ch-03-5">3.5 Exposure classes turn an environment into a maximum water/binder ratio and a minimum strength</h3>
+  <p>Strength is not the only requirement on concrete. A mix strong enough to carry its load can still fail in decades if water, chlorides, sulfates or frost get in. Chapter 2 (section 2.9) explained the common defence: a low water/binder ratio makes the capillary pores discontinuous, so aggressive agents travel slowly. Design codes therefore attach limits to the environment.</p>
+  <h4>Four mechanisms</h4>
+  <ul>
+    <li><strong>Freezing and thawing (F).</strong> Water expands by about 9 percent when it freezes (the density of ice is about 0.917 g/cm<sup>3</sup>, and \(1/0.917 = 1.09\)). In saturated paste the expanding ice pushes unfrozen water through the pores and generates pressure that cracks the paste layer by layer; de-icing salts make it worse (section 3.6).</li>
+    <li><strong>Sulfate attack (S).</strong> Sulfate from soil or groundwater converts monosulfate back into expansive ettringite (Chapter 2, section 2.4) and can also attack portlandite and C-S-H.</li>
+    <li><strong>Water permeability (W).</strong> Some elements, such as tanks and basements, must be watertight in their own right.</li>
+    <li><strong>Corrosion of reinforcement (C).</strong> Steel in concrete is protected by the alkaline pore solution. Chlorides from de-icing salt or sea water, arriving by diffusion through the pores, break down that protection once they reach a threshold at the steel, and the rust's volume cracks the cover.</li>
+  </ul>
+  <h4>ACI 318-19 Table 19.3.2.1, as the project recorded it</h4>
+  <p>The American building code ACI 318-19 groups exposures into these four categories, each with classes of increasing severity, and gives each class a maximum water-to-cementitious-materials ratio (w/cm) and a minimum specified compressive strength \(f'_c\). "Cementitious materials" include slag and fly ash, so w/cm is the same quantity as the dataset's water/binder ratio. The project's research agents recorded the table in <code>research/aci318.json</code>:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Class</th><th>Condition (shortened)</th><th class="n">Max w/cm</th><th class="n">Min f'c, MPa</th><th>Evidence</th><th class="n">Sources seen</th></tr></thead>
+    <tbody>
+      <tr><td>F0</td><td>No freezing and thawing</td><td class="n">none</td><td class="n">17</td><td>typical</td><td class="n">0</td></tr>
+      <tr><td>F1</td><td>Freezing, limited exposure to water</td><td class="n">0.55</td><td class="n">24</td><td>sourced</td><td class="n">2</td></tr>
+      <tr><td>F2</td><td>Freezing, frequent exposure to water</td><td class="n">0.45</td><td class="n">31</td><td>sourced</td><td class="n">2</td></tr>
+      <tr><td>F3</td><td>As F2, with de-icing chemicals (plain concrete: 0.45, 31)</td><td class="n">0.40</td><td class="n">35</td><td>sourced</td><td class="n">2</td></tr>
+      <tr><td>S0</td><td>Negligible sulfate</td><td class="n">none</td><td class="n">17</td><td>typical</td><td class="n">0</td></tr>
+      <tr><td>S1</td><td>Moderate sulfate, or seawater</td><td class="n">0.50</td><td class="n">28</td><td>sourced</td><td class="n">2</td></tr>
+      <tr><td>S2</td><td>Severe sulfate</td><td class="n">0.45</td><td class="n">31</td><td>sourced</td><td class="n">2</td></tr>
+      <tr><td>S3</td><td>Very severe sulfate (option 2: 0.40, 35)</td><td class="n">0.45</td><td class="n">31</td><td>sourced</td><td class="n">2</td></tr>
+      <tr><td>W0</td><td>Dry in service</td><td class="n">none</td><td class="n">17</td><td>typical</td><td class="n">0</td></tr>
+      <tr><td>W1</td><td>In contact with water, low permeability not required</td><td class="n">none</td><td class="n">17</td><td>sourced</td><td class="n">1</td></tr>
+      <tr><td>W2</td><td>In contact with water, low permeability required</td><td class="n">0.50</td><td class="n">28</td><td>sourced</td><td class="n">2</td></tr>
+      <tr><td>C0</td><td>Dry or protected from moisture</td><td class="n">none</td><td class="n">17</td><td>typical</td><td class="n">0</td></tr>
+      <tr><td>C1</td><td>Moisture, no external chlorides</td><td class="n">none</td><td class="n">17</td><td>typical</td><td class="n">0</td></tr>
+      <tr><td>C2</td><td>Moisture and external chlorides</td><td class="n">0.40</td><td class="n">35</td><td>sourced</td><td class="n">3</td></tr>
+    </tbody>
+  </table></div>
+  <p>What "sourced" means here is spelled out in the file's notes, and it is weaker than it sounds. The code text is paywalled and was not opened. Only four w/cm-strength pairs were seen verbatim, in an abstract from ACI's <em>Concrete International</em> (2015, "SIP 2"): 0.40 with 35 MPa, 0.45 with 31, 0.50 with 28 and 0.55 with 24. The assignment of a pair to a class "was seen only in the built-in web search tool's own summary of third-party pages", a paraphrase. The README states the consequence: "Environment limits are ACI 318-19 values as reported by secondary sources. The code itself is paywalled and we did not open it. Class C1 and the wear minimum are recalled values we could not confirm, and the page marks them." The file also records that the class layout changed between editions: in ACI 318-14 there was no W2, and W1 meant 0.50 and 28 MPa.</p>
+  <p>For wear, ACI 318 has no class. The file records two committee guides, both "typical" and not seen in tool output: ACI 201.2R's minimum of 28 MPa for wearing surfaces, and ACI 302.1R's floor classes (about 21 MPa for foot traffic, 28 MPa for vehicular industrial floors, 31 MPa for heavy hard-wheeled traffic). The page uses 28 MPa.</p>
+  <h4>The code: strictest limit wins</h4>
+  <pre><code class="lang-js">export const HUMIDITY = [
+  { label: 'Moist or in contact with water, no chlorides', classes: ['C1', 'W1'] },
+  { label: 'In contact with water, must stay watertight', classes: ['W2'] },
+  { label: 'Wet with chlorides: de-icing salt or sea water', classes: ['W2', 'C2'] },
+]
+export const FREEZE = [
+  { label: 'Freezes, rarely wet', classes: ['F1'] },
+  { label: 'Freezes, often wet', classes: ['F2'] },
+  { label: 'Freezes, often wet, with de-icing salt', classes: ['F3'] },
+]
+export const WEAR = ['Light foot traffic (no extra limit for concrete)', 'Vehicles or carts', 'Heavy abrasion']
+
+export function concreteLimits(req, exposure) {
+  const applied = []
+  const add = (names) =&gt; {
+    for (const name of names) {
+      const c = exposure.classes[name]
+      if (c &amp;&amp; !applied.some((a) =&gt; a.name === name)) applied.push({ name, ...c })
+    }
+  }
+  if (req.humidity.on) add(HUMIDITY[req.humidity.level - 1].classes)
+  if (req.freeze.on) add(FREEZE[req.freeze.level - 1].classes)
+  let maxWaterBinder = null
+  let minStrengthMPa = 0
+  for (const c of applied) {
+    if (c.max_w_cm != null) maxWaterBinder = maxWaterBinder == null ? c.max_w_cm : Math.min(maxWaterBinder, c.max_w_cm)
+    if (c.min_fc_MPa != null) minStrengthMPa = Math.max(minStrengthMPa, c.min_fc_MPa)
+  }
+  // Light foot traffic needs no extra strength; from vehicles upward the wear minimum applies.
+  const wear = req.wear.on &amp;&amp; req.wear.level &gt;= 2 ? exposure.wear : null
+  if (wear) minStrengthMPa = Math.max(minStrengthMPa, wear.min_fc_MPa)
+  return { applied, wear, maxWaterBinder, minStrengthMPa }
+}</code></pre>
+  <p class="codesrc">src/lib/exposure.js, lines 4-36</p>
+  <p>The three tables map slider positions to class names: the humidity slider's three levels to C1 and W1, to W2, and to W2 and C2; the freeze slider's to F1, F2 and F3. <code>concreteLimits</code> collects the classes of the switched-on sliders without duplicates, looks each up in the page's <code>exposure.json</code> (which this book did not open; the values above are from the research file the agents wrote, and they agree with the demo script's marine example), and combines them as ACI does when several classes apply: the <em>lowest</em> maximum ratio and the <em>highest</em> minimum strength. A class with no ratio limit (<code>null</code>) leaves the cap unchanged. Wear adds its minimum from level 2 upward. Sulfate classes are in the research file but no slider reaches them.</p>
+  <p>The result is used in two places. The cap goes to the generator, which clamps each variant's ratio and drops any candidate above it (section 3.2). The minimum strength raises the target:</p>
+  <pre><code class="lang-js">      // The environment can cap the water/binder ratio and raise the strength the concrete needs.
+      const limits = concreteLimits(req, data.exposure)
+      const needed = Math.max(mpa, limits.minStrengthMPa)
+      setResult({
+        ...design({ targetMPa: needed, ageDays: age, allowSlag, allowFlyAsh, cautious, onlySupported, maxWaterBinder: limits.maxWaterBinder }, data),</code></pre>
+  <p class="codesrc">src/App.jsx, lines 178-182</p>
+  <div class="example"><p class="exh">Worked example: three kinds of work</p>
+    <p>The "What are you building?" menu presets the sliders (<code>src/lib/requirements.js</code>, whose header says "These starting points are our choices, not values from a standard"):</p>
+    <pre><code class="lang-js">export const FIELDS = {
+  general: { label: 'General (nothing switched on)', objective: 'co2', set: {} },
+  civil: { label: 'Building or bridge', objective: 'co2', set: { humidity: { on: true, level: 1 }, life: { on: true, years: 50 } } },
+  pavement: { label: 'Pavement or industrial floor', objective: 'co2', set: { humidity: { on: true, level: 1 }, freeze: { on: true, level: 2 }, wear: { on: true, level: 2 }, life: { on: true, years: 30 } } },
+  marine: { label: 'Marine or coastal', objective: 'co2', set: { humidity: { on: true, level: 3 }, life: { on: true, years: 50 } } },
+  ...</code></pre>
+    <p class="codesrc">src/lib/requirements.js, lines 24-28</p>
+    <p><strong>Building or bridge</strong>, humidity level 1: classes C1 and W1, neither with a ratio limit, both 17 MPa. With the default 25 MPa target, nothing changes; the service-life switch affects only the reference-materials table.</p>
+    <p><strong>Marine or coastal</strong>, humidity level 3: classes W2 (0.50, 28 MPa) and C2 (0.40, 35 MPa). Cap \(\min(0.50, 0.40) = 0.40\); minimum \(\max(28, 35) = 35\) MPa. A 25 MPa request becomes 35 MPa at a ratio of at most 0.40, exactly what the demo script narrates: "strength raised from 25 to 35 MPa, and water to binder capped at 0.4."</p>
+    <p><strong>Pavement or industrial floor</strong>, humidity 1, freeze 2, wear 2: classes C1 (none, 17), W1 (none, 17), F2 (0.45, 31) and the wear minimum (28). Cap 0.45; minimum \(\max(17, 17, 31, 28) = 31\) MPa. Because freezing is on, the page also shows the entrained-air warning of section 3.6.</p>
+  </div>
+  <aside class="warn"><p><strong>An open question: at what age is the minimum strength applied?</strong> ACI's \(f'_c\) is normally specified at 28 days. The page raises the target to the class minimum at the age the user chose (<code>ageDays: age</code> in the excerpt). At 28 days this matches the code's intent. At 7 days it is stricter than the code requires; at 90 days it is laxer, because a slag-rich mix that reaches 35 MPa only at 90 days would pass a marine brief that the code would test at 28 days. Whether this is intended is not recorded in the repository.</p></aside>
+  <p>Two smaller observations about the code. The wear levels "Vehicles or carts" and "Heavy abrasion" give the same 28 MPa; the ACI 302.1R floor classes in the research file would give 31 MPa or more for heavy hard-wheeled traffic, but no second number was wired in. And the limits the research file lists as <em>not</em> modelled are real parts of durability design: cement type and SCM requirements for the S classes, chloride-ion limits for the C classes, cover to reinforcement, and, for F3, caps on the share of fly ash and slag (in ACI 318, roughly 25 percent fly ash, 50 percent slag and 50 percent combined <span class="unv">[unverified]</span>). The generator allows up to 70 percent combined in any brief, so an F3 candidate can exceed those caps.</p>
+
+  <h3 id="ch-03-6">3.6 Freezing exposure needs entrained air, which the data cannot describe</h3>
+  <p>Low water/binder ratio slows frost damage but does not prevent it in saturated concrete. The proven protection is <em>entrained air</em>: an air-entraining admixture, a surfactant, stabilises millions of microscopic bubbles, typically 10 µm to 1 mm across, during mixing. When pore water freezes, the expanding ice drives water into the nearest empty bubble instead of building up pressure in the paste. The protection depends on every point of the paste being close to a bubble: the <em>spacing factor</em>, roughly the largest distance from paste to the nearest void, should be below about 0.20 mm <span class="unv">[unverified]</span>. ACI 318 specifies total air contents for the F classes that depend on the maximum aggregate size, for 25 mm aggregate about 4.5 percent for F1 and 6 percent for F2 and F3 <span class="unv">[unverified]</span>. The European standard's freeze-thaw classes XF2 to XF4 carry a minimum of 4.0 percent air in the project's EN 206 research file, labelled "typical".</p>
+  <p>Air has a price in strength: each percentage point of air reduces compressive strength by roughly 5 percent <span class="unv">[unverified: a common rule of thumb]</span>. And it is invisible to the project's model. The UCI dataset records seven masses and an age, no air content, and none of its mixes is described as air-entrained. Every prediction on the page is therefore for concrete with ordinary entrapped air only.</p>
+  <div class="example"><p class="exh">Worked example: what entraining air would do to an F2 candidate</p>
+    <p>Suppose the pavement brief returns a candidate whose cautious predicted strength is 33 MPa, comfortably above F2's 31 MPa. The prediction is for a mix with, say, 1.5 percent entrapped air. Entraining air to 6 percent adds 4.5 points; at about 5 percent strength per point, the expected strength falls by roughly \(33 \times 0.05 \times 4.5 = 7.4\) MPa, to about 25.6 MPa, below the class minimum. In practice the designer would then lower the water/binder ratio (entrained air also improves workability, which partly allows it) and test again. The numbers are illustrative; the direction is not.</p>
+  </div>
+  <p>The README's failure modes state it ("ACI also requires air entrainment for freezing exposure, which the dataset does not record and the app does not model"), and on 2026-12-12 commit 134c78c also put it on the page, next to the result, whenever the freeze slider is on:</p>
+  <pre><code class="lang-js">// Freezing exposure: the classes the page applies (ACI 318 F1 to F3) also require entrained air, which the data does not record.
+export const FREEZE_AIR =
+  'Freezing exposure also requires entrained air (ACI 318). The dataset records no air content, so these mixes meet only the ' +
+  'strength and water / binder limits; air content has to be designed and checked separately.'</code></pre>
+  <p class="codesrc">src/lib/otherSplits.js, lines 27-30</p>
+  <p>The constant is shown in a warning paragraph under the run summary (<code>src/components/RunSummary.jsx</code>, line 23, and <code>src/App.jsx</code>, line 453) and added to the evidence statements of each candidate (<code>src/lib/evidence.js</code>, line 38); the freeze slider's own label adds "Also needs entrained air, which this tool cannot design" (<code>src/components/Requirements.jsx</code>, line 26). This is the project's general response to a gap it cannot close with data: say so where the user is looking, in plain words. The tool narrows the list of mixes to try; it does not certify a mix for frost (ground rule 4 of <code>docs/AGENTS.md</code>).</p>
+  <h4>Why the European limits were dropped</h4>
+  <p>The research agents also compiled the European standard EN 206's Table F.1, with exposure classes such as XC (carbonation), XD and XS (chlorides), XF (freeze-thaw) and XA (chemical attack), each with a maximum w/c, minimum strength class and minimum cement content. The file's own honesty summary says its 17 rows are "'typical' = recalled from the standard ..., NOT confirmed tonight", because the pages that reproduce the table were blocked by the session's network settings. The README draws the conclusion: "We looked for the EN 206 exposure table too, but could confirm only 11 of its 60 values tonight, so the app uses ACI 318 only." It is a small example of the project's rule that an unconfirmed table should not drive a user-facing limit.</p>
+
+  <h3 id="ch-03-7">3.7 The paste formula is the bulk composition of cement, slag, fly ash and water per silicon atom</h3>
+  <p>Under each mix name the page shows something like a chemical formula. Concrete has no formula: it is a mixture of rock and a paste that is itself a mixture of phases (Chapter 2). The page computes the next best thing, the <em>bulk elemental composition</em> of the paste, normalised to one silicon atom, as chemists write empirical formulas for minerals.</p>
+  <pre><code class="lang-js">const OXIDES = ['CaO', 'SiO2', 'Al2O3', 'Fe2O3', 'MgO', 'SO3']
+
+export function pasteFormula(mix, oxides) {
+  const M = oxides.molar_masses_g_per_mol
+  const mass = { cement: mix[0], slag: mix[1], flyash: mix[2] }
+  // moles of each oxide in the binder (any consistent unit; only ratios matter)
+  const n = Object.fromEntries(OXIDES.map((ox) =&gt; [ox, 0]))
+  for (const [binder, kg] of Object.entries(mass)) {
+    for (const ox of OXIDES) n[ox] += (kg * (oxides.binders[binder][ox] ?? 0)) / 100 / M[ox]
+  }
+  const atoms = {
+    Ca: n.CaO, Si: n.SiO2, Al: 2 * n.Al2O3, Fe: 2 * n.Fe2O3, Mg: n.MgO, S: n.SO3,
+    O: n.CaO + 2 * n.SiO2 + 3 * n.Al2O3 + 3 * n.Fe2O3 + n.MgO + 3 * n.SO3,
+  }
+  const perSi = (v) =&gt; v / atoms.Si
+  return {
+    // [element, atoms per silicon atom], leaving out anything under 0.005
+    parts: ['Ca', 'Si', 'Al', 'Fe', 'Mg', 'S', 'O'].map((el) =&gt; [el, perSi(atoms[el])]).filter(([, v]) =&gt; v &gt;= 0.005),
+    water: perSi(mix[3] / M.H2O), // H2O molecules per silicon atom
+    caSi: perSi(atoms.Ca),
+  }
+}</code></pre>
+  <p class="codesrc">src/lib/formula.js, lines 6-27</p>
+  <p>Line by line. The three binders' masses are taken from the mix; aggregates and superplasticizer are ignored. For each binder and each of six oxides, the mass of oxide is the binder mass times its mass percentage over 100, and dividing by the oxide's molar mass gives moles (kilomoles, since the mass is in kilograms; only ratios matter). A missing percentage counts as zero (<code>?? 0</code>), which matters below. Oxide moles become atom moles through the formulas: one Ca per CaO, two Al per Al<sub>2</sub>O<sub>3</sub>, and oxygen summed over all six oxides. Every count is divided by the silicon count, entries under 0.005 are dropped, and the water, in moles of H<sub>2</sub>O, is divided the same way. Because every oxide is electrically neutral, the formula is charge-balanced by construction: \(2\,\text{Ca} + 4\,\text{Si} + 3\,\text{Al} + 3\,\text{Fe} + 2\,\text{Mg} + 6\,\text{S} = 2\,\text{O}\) for any mix.</p>
+  <h4>The oxide data and their quality</h4>
+  <p>The page reads the oxide analyses from <code>public/model/oxides.json</code>, which this book did not open. Two research files hold the candidates the agents found, and the README describes what the page uses.</p>
+  <div class="tw"><table>
+    <thead><tr><th>File and binder</th><th class="n">CaO</th><th class="n">SiO<sub>2</sub></th><th class="n">Al<sub>2</sub>O<sub>3</sub></th><th class="n">Fe<sub>2</sub>O<sub>3</sub></th><th class="n">MgO</th><th class="n">SO<sub>3</sub></th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>oxides_a: cement</td><td class="n">63.5</td><td class="n">20.5</td><td class="n">5.0</td><td class="n">3.0</td><td class="n">2.0</td><td class="n">2.8</td><td>typical (a sourced range from Costa Rican cements brackets it)</td></tr>
+      <tr><td>oxides_a: slag</td><td class="n">40</td><td class="n">35</td><td class="n">12</td><td class="n">0.5</td><td class="n">8</td><td class="n">1.0</td><td>typical</td></tr>
+      <tr><td>oxides_a: fly ash (Class F)</td><td class="n">3.5</td><td class="n">55</td><td class="n">25</td><td class="n">7</td><td class="n">1.5</td><td class="n">0.8</td><td>typical</td></tr>
+      <tr><td>oxides_b: cement</td><td class="n">63</td><td class="n">22</td><td class="n">5.5</td><td class="n">3.0</td><td class="n">missing</td><td class="n">missing</td><td>midpoints of ranges in one repository abstract (Saing 2021)</td></tr>
+      <tr><td>oxides_b: slag</td><td class="n">35.36</td><td class="n">33.5</td><td class="n">13.385</td><td class="n">0.145</td><td class="n">5.345</td><td class="n">0.955</td><td>midpoints of ranges in a 1996 patent abstract</td></tr>
+      <tr><td>oxides_b: fly ash</td><td class="n">missing</td><td class="n">48.04</td><td class="n">27.62</td><td class="n">11.78</td><td class="n">missing</td><td class="n">missing</td><td>one XRF analysis in an abstract (Syahyadi et al. 2026)</td></tr>
+    </tbody>
+  </table></div>
+  <p>The README: "cement and slag are midpoints of published ranges (the slag one from a patent abstract), and fly ash comes from one abstract with three oxides missing, counted as zero. They describe other materials than the dataset's own, whose chemistry is not recorded. The calcium figure depends most on the slag value, which is uncertain." That description matches <code>oxides_b</code>, so the worked example below uses it, with missing values counted as zero as the README says. Standard molar masses are used (CaO 56.077, SiO<sub>2</sub> 60.084, Al<sub>2</sub>O<sub>3</sub> 101.961, Fe<sub>2</sub>O<sub>3</sub> 159.687, MgO 40.304, SO<sub>3</sub> 80.063, H<sub>2</sub>O 18.015 g/mol).</p>
+  <div class="example"><p class="exh">Worked example: the paste formula of mix C, by hand</p>
+    <p>Mix C has cement 131.6, slag 153.5, fly ash 153.5 and water 193 kg. Moles of each oxide, in mol (kg × percent / 100 / molar mass × 1000):</p>
+    <div class="tw"><table>
+      <thead><tr><th>Binder</th><th class="n">CaO</th><th class="n">SiO<sub>2</sub></th><th class="n">Al<sub>2</sub>O<sub>3</sub></th><th class="n">Fe<sub>2</sub>O<sub>3</sub></th><th class="n">MgO</th><th class="n">SO<sub>3</sub></th></tr></thead>
+      <tbody>
+        <tr><td>Cement 131.6 kg</td><td class="n">1478.5</td><td class="n">481.9</td><td class="n">71.0</td><td class="n">24.7</td><td class="n">0</td><td class="n">0</td></tr>
+        <tr><td>Slag 153.5 kg</td><td class="n">967.9</td><td class="n">855.8</td><td class="n">201.5</td><td class="n">1.4</td><td class="n">203.6</td><td class="n">18.3</td></tr>
+        <tr><td>Fly ash 153.5 kg</td><td class="n">0</td><td class="n">1227.3</td><td class="n">415.8</td><td class="n">113.2</td><td class="n">0</td><td class="n">0</td></tr>
+        <tr><td><strong>Total</strong></td><td class="n">2446.4</td><td class="n">2565.0</td><td class="n">688.3</td><td class="n">139.4</td><td class="n">203.6</td><td class="n">18.3</td></tr>
+      </tbody>
+    </table></div>
+    <p>For instance, cement CaO: \(131.6 \times 0.63 / 56.077 \times 1000 = 1478.5\) mol. Atoms: Ca 2446.4; Si 2565.0; Al \(2 \times 688.3 = 1376.6\); Fe \(2 \times 139.4 = 278.7\); Mg 203.6; S 18.3; O \(2446.4 + 2(2565.0) + 3(688.3) + 3(139.4) + 203.6 + 3(18.3) = 10317.9\). Water: \(193{,}000/18.015 = 10713.3\) mol.</p>
+    <p>Dividing by Si = 2565.0: Ca 0.954, Al 0.537, Fe 0.109, Mg 0.079, S 0.007, O 4.023, water 4.177. The page would print</p>
+    \[ \mathrm{Ca_{0.95}\,Si\,Al_{0.54}\,Fe_{0.11}\,Mg_{0.08}\,S_{0.01}\,O_{4.02}\cdot 4.18\,H_2O} \]
+    <p>Charge check: \(2(0.954) + 4 + 3(0.537) + 3(0.109) + 2(0.079) + 6(0.007) = 8.045\) positive, \(2(4.023) = 8.045\) negative.</p>
+  </div>
+  <p>The same calculation for the other two mixes gives Ca<sub>3.07</sub>SiAl<sub>0.29</sub>Fe<sub>0.10</sub>O<sub>5.66</sub> · 6.67 H<sub>2</sub>O for cement-only mix A and Ca<sub>2.09</sub>SiAl<sub>0.38</sub>Fe<sub>0.05</sub>Mg<sub>0.12</sub>S<sub>0.01</sub>O<sub>4.90</sub> · 5.52 H<sub>2</sub>O for slag mix B. The calcium-to-silicon ratio (<code>caSi</code>) falls from 3.07 to 2.09 to 0.95 as cement is replaced. This is the most informative number in the formula. A Portland cement paste has far more calcium than its C-S-H can hold (C-S-H has a Ca/Si near 1.7, Chapter 2, section 2.4), and the excess forms portlandite. Slag and especially fly ash bring silica and alumina with little calcium, so the bulk Ca/Si of a blend falls, the portlandite is consumed by pozzolanic reaction, and the C-S-H formed has a lower Ca/Si. A bulk Ca/Si below about 1, as in mix C, signals a binder in which portlandite could run out if the fly ash reacted fully; in practice much of it does not react, so the bulk number is an upper limit on what the reacted paste sees, not a measurement.</p>
+  <h4>How uncertain is it?</h4>
+  <p>The README warns that "the calcium figure depends most on the slag value." The patent abstract gives slag CaO as 28.3 to 42.42 percent, and <code>oxides_b.json</code> records another source at 42.41 to 44.1. Using the midpoint of the second range, 43.255 percent, adds \(153.5 \times (0.43255 - 0.3536)/56.077 \times 1000 = 216.1\) mol of CaO to mix C, and its Ca/Si rises from 0.95 to 1.04. A ten percent change in one oxide of one binder moves the headline ratio by ten percent. Counting missing oxides as zero also biases the formula: filling cement's missing MgO and SO<sub>3</sub> with the typical 2.0 and 2.8 percent changes mix C's Mg from 0.08 to 0.10 and S from 0.01 to 0.03, and fly ash's missing CaO (3.5 percent in the typical Class F analysis) would raise Ca further.</p>
+  <p>The README's example formula, Ca<sub>0.93</sub>SiAl<sub>0.53</sub>Fe<sub>0.11</sub>Mg<sub>0.11</sub>S<sub>0.01</sub>O<sub>4.02</sub> · 4.09 H<sub>2</sub>O, is close to mix C but not identical; in particular its Mg of 0.11 is not reproduced by any combination of the research values tried for this book. Since the page's <code>oxides.json</code> was not opened, the reason is left as an open question. None of this affects the strength prediction or the CO<sub>2</sub> ranking: the formula is a description, labelled as an estimate on the page.</p>
+
+  <h3 id="ch-03-8">3.8 The materials shortlist ranks 32 reference materials by CO<sub>2</sub> per unit of strength</h3>
+  <p>Next to the concrete designer the page shows a table of existing materials from six families, so that a user can see where concrete stands. The ranking uses a <em>material index</em> in the sense of Ashby's materials selection. Consider a short member that must carry a force \(F\) in compression or tension, with length \(L\) fixed. Its cross-section must be at least \(A = F/\sigma\), where \(\sigma\) is the strength; its volume is \(AL = FL/\sigma\); its mass is \(\rho FL/\sigma\); and its embodied CO<sub>2</sub> is \(e\rho FL/\sigma\). For fixed \(F\) and \(L\), the material with the least CO<sub>2</sub> minimises</p>
+  \[ I_{\mathrm{CO_2}} = \frac{\rho\, e}{\sigma} \qquad \text{(kg CO}_2\text{e per m}^3\text{ per MPa)} . \]
+  <p>For a beam in bending of fixed span and stiffness or strength requirement the index changes (for strength-limited bending, \(\rho e/\sigma^{2/3}\)), and for a panel it changes again <span class="unv">[unverified: exponents quoted from standard materials-selection theory]</span>. The page uses the simplest, axial index.</p>
+  <pre><code class="lang-js">export const OBJECTIVES = {
+  co2: { label: 'Least CO₂ for the strength', unit: 'kg CO₂e per m³ per MPa', lowerIsBetter: true },
+  mass: { label: 'Least mass for the strength', unit: 'kg per m³ per MPa', lowerIsBetter: true },
+  strength: { label: 'Strongest', unit: 'MPa', lowerIsBetter: false },
+}
+
+// A long service life asks for one more step of humidity and wear resistance.
+// This is our rule of thumb, not a value from a standard.
+const longLife = (req) =&gt; (req.life.on &amp;&amp; req.life.years &gt;= 50 ? 1 : 0)
+export const humidityNeed = (req) =&gt; Math.min(5, [3, 4, 5][req.humidity.level - 1] + longLife(req))
+export const wearNeed = (req) =&gt; Math.min(5, [2, 3, 4][req.wear.level - 1] + longLife(req))
+
+export function rankMaterials(materials, req, strengthMPa, objective) {
+  ...
+  for (const m of materials) {
+    const fails = []
+    if (m.strength_MPa &lt; strengthMPa) fails.push('strength')
+    if (req.serviceTemp.on &amp;&amp; !(m.max_service_temp_C &gt;= req.serviceTemp.value)) fails.push('temperature')
+    if (req.humidity.on &amp;&amp; m.humidity_resistance_1to5 &lt; humidityNeed(req)) fails.push('humidity')
+    if (req.wear.on &amp;&amp; m.wear_resistance_1to5 &lt; wearNeed(req)) fails.push('wear')
+    ...
+    let index = null
+    if (objective === 'co2') index = m.embodied_CO2_kg_per_kg == null ? null : (m.density_kg_m3 * m.embodied_CO2_kg_per_kg) / m.strength_MPa
+    else if (objective === 'mass') index = m.density_kg_m3 / m.strength_MPa
+    else index = m.strength_MPa
+    rows.push({ m, index })
+  }
+  ...</code></pre>
+  <p class="codesrc">src/lib/rank.js, lines 4-38</p>
+  <p>A material is excluded if it is weaker than the requested strength, if its maximum service temperature is below the requested one, or if its humidity or wear rating (1 to 5) is below what the slider asks; a service life of 50 years or more adds one step to both needs, which the comment calls "our rule of thumb, not a value from a standard." The survivors get the index: CO<sub>2</sub> per kilogram times density over strength. A material with no CO<sub>2</sub> figure gets <code>null</code> and is sorted last. Since commit a0019a6 (2026-12-03), <code>groupByStrengthKind</code> (lines 40-53) splits the ranked rows by the kind of strength (compressive, tensile yield, tensile ultimate, flexural) and ranks each kind on its own, because "They are not the same quantity."</p>
+  <div class="example"><p class="exh">Worked example: CO<sub>2</sub> index of some reference materials, and of the demo candidate</p>
+    <div class="tw"><table>
+      <thead><tr><th>Material (research file)</th><th class="n">Density, kg/m<sup>3</sup></th><th class="n">kg CO<sub>2</sub>e per kg</th><th class="n">Strength, MPa (kind)</th><th class="n">Index</th></tr></thead>
+      <tbody>
+        <tr><td>Normal-strength concrete, ~30 MPa</td><td class="n">2400</td><td class="n">0.13</td><td class="n">30 (compressive)</td><td class="n">10.4</td></tr>
+        <tr><td>High-strength concrete, ~70 MPa</td><td class="n">2450</td><td class="n">0.19</td><td class="n">70 (compressive)</td><td class="n">6.65</td></tr>
+        <tr><td>UHPC</td><td class="n">2450</td><td class="n">0.33</td><td class="n">150 (compressive)</td><td class="n">5.39</td></tr>
+        <tr><td>Geopolymer concrete</td><td class="n">2350</td><td class="n">0.05</td><td class="n">30 (compressive)</td><td class="n">3.92</td></tr>
+        <tr><td>Fired clay brick</td><td class="n">1720</td><td class="n">0.24</td><td class="n">21 (compressive)</td><td class="n">19.7</td></tr>
+        <tr><td>Structural softwood, along the grain</td><td class="n">453</td><td class="n">0.3</td><td class="n">40 (compressive)</td><td class="n">3.40</td></tr>
+        <tr><td>Structural steel A36</td><td class="n">7850</td><td class="n">2.6</td><td class="n">250 (tensile yield)</td><td class="n">81.6</td></tr>
+        <tr><td>Aluminium 6061-T6</td><td class="n">2700</td><td class="n">8.2</td><td class="n">270 (tensile yield)</td><td class="n">82.0</td></tr>
+        <tr><td>Demo candidate, 25 MPa (section 3.2)</td><td class="n"></td><td class="n"></td><td class="n">25 (compressive, predicted)</td><td class="n">≤ 7.3</td></tr>
+      </tbody>
+    </table></div>
+    <p>For normal concrete: \(2400 \times 0.13 / 30 = 10.4\). The demo candidate's \(182/25 = 7.3\) is about 30 percent below the reference normal concrete, consistent with the 36 percent saving against cement-only concrete. High-strength concrete and UHPC score better per MPa than normal concrete because the index rewards strength, which they deliver with less than proportionally more CO<sub>2</sub>; that is a real advantage only if the design can use the strength, by making sections thinner, which compression members governed by stiffness or buckling often cannot. Steel and aluminium are an order of magnitude worse per MPa, but their strengths are tensile, which concrete barely has (about a tenth of its compressive strength, Chapter 2, section 2.1). That is why the page now groups by strength kind: the indices are comparable within a group, not across.</p>
+  </div>
+  <h4>How much of the table is sourced</h4>
+  <p>The README is explicit: "The materials table was compiled by AI research agents. 56 of its 232 numbers were seen in a search tool's summary of a cited paper (some after a unit conversion) and carry a dot on the page. The other 176 are typical handbook-level values recalled by the AI and not individually checked. The 1 to 5 humidity and wear ratings are AI judgments." Counting the per-field evidence labels in the six <code>research/materials_*.json</code> files (32 materials: 5, 6, 5, 5, 5 and 6 per family) gives 56 "sourced", 203 "typical", 10 "n/a" and 6 unlabelled. The 56 agrees with the README; the 203 against 176 is not reconciled here (the page file may hold fewer fields than the research files). Of the sourced numbers, 18 are strengths and only 4 are CO<sub>2</sub> factors: normal-strength concrete, UHPC, A36 steel and ductile cast iron. The concrete values are themselves unit conversions, for example normal concrete's "sourced 290-320 kg CO2-e/m3 (midpoint 305) divided by a typical density of 2400 kg/m3 = 0.127 kg/kg, rounded to 0.13", from Flower and Sanjayan. So the CO<sub>2</sub> ranking of the reference table rests mostly on recalled values, and the page says so with the dot.</p>
+  <p>It is worth comparing the reference concrete's 305 kg per m<sup>3</sup> with the illustrative mix A's 418 in section 3.2. Both use Flower and Sanjayan's factors. Mix A is high because it was designed with a conservative required average strength (38.3 MPa for 30 specified) and no supplementary materials, giving 438.6 kg of cement; a typical commercial 30 MPa mix uses less cement and often some fly ash or slag <span class="unv">[unverified]</span>. The reference value and the demo's "best cement-only tested mix, 283" are of the same order.</p>
+  <h4>The research frontier</h4>
+  <p>Below the table the page lists eight research-stage materials, each "with one headline number read in the abstract of the linked paper" (README), from <code>research/frontier.json</code>, whose metadata warns that "All sourced numbers come from abstracts, not full text." The one directly relevant to this chapter is limestone calcined clay cement (LC3): its headline is "CO2 emissions reduced by approximately 40% compared with ordinary Portland cement", from Zunino, Martirena and Scrivener (2021), with "early commercial" readiness and a stated barrier of less predictable setting time and workability and the need for suitable local clay. LC3 attacks the problem of section 3.3 at its root: it replaces clinker with calcined clay and limestone, which are abundant, instead of with by-products that are not. The UCI dataset contains no LC3 mixes, so the designer cannot propose one.</p>
+
+  <h3 id="ch-03-9">3.9 What these numbers can support, and what remains open</h3>
+  <p>Collecting the limits of this chapter in one place:</p>
+  <ul>
+    <li><strong>CO<sub>2</sub> totals are comparative.</strong> The factors are Australian, partly secondary, and embody an implicit allocation choice for slag and fly ash. They support "this candidate emits less than that one, under these factors", with differences of a few percent inside the uncertainty. They do not support a footprint declaration.</li>
+    <li><strong>The superplasticizer term is probably overstated</strong>, by an amount that can exceed the gap between the top candidate and the best tested mix.</li>
+    <li><strong>Exposure limits are secondary-source values</strong> of a paywalled code; C1, W1's strength and the wear minimum are recalled. Sulfate classes, chloride limits, cover, cement type and SCM caps are not applied, and air content cannot be.</li>
+    <li><strong>The class minimum strength is applied at the user's chosen age</strong>, not necessarily at 28 days.</li>
+    <li><strong>The paste formula depends on oxide analyses of other materials</strong> than the dataset's own, with three fly-ash oxides missing; its calcium figure is uncertain by at least ten percent.</li>
+    <li><strong>The reference materials table is mostly recalled values</strong>, with 4 of 32 CO<sub>2</sub> factors sourced and AI-judged ratings.</li>
+  </ul>
+  <p>Open questions a reader could take up: replacing the cut-off factors for slag and fly ash with economically allocated ones and rerunning the demo briefs; testing whether the candidates' advantage over tested mixes survives a lower superplasticizer factor; applying the exposure minimum at 28 days regardless of the chosen age, and measuring how many candidates change; and adding the F3 SCM caps to the generator. Each is a small change to <code>factors.json</code>, <code>exposure.js</code> or <code>design.js</code>, and each would be judged, as everything in this project is, against a rule written before the result was seen (Chapter 6).</p>
+
+  <div class="exercises"><h3 id="ch-03-ex">Exercises</h3><ol>
+    <li>A mix has cement 300, slag 100, water 180, superplasticizer 5, coarse 1,000 and fine 800 kg. Compute its embodied CO<sub>2</sub> with the project's factors and its absolute volume. Is it a valid cubic metre? <details><summary>Answer</summary><p>CO<sub>2</sub>: \(246 + 14.3 + 0 + 14.9 + 45.9 + 11.12 = 332.2\) kg CO<sub>2</sub>e. Volume: \(0.0952 + 0.0347 + 0.180 + 0.0046 + 0.3731 + 0.3019 = 0.990\) m<sup>3</sup>, leaving 1.0 percent for air: a valid cubic metre. Cement is 74 percent of the CO<sub>2</sub>; superplasticizer, at 0.5 percent of the volume, is 4.5 percent of it.</p></details></li>
+    <li>Using the marginal formula of section 3.3, find the slag factor at which replacing cement with slag saves nothing, and explain why the answer is slightly above 0.82. <details><summary>Answer</summary><p>Set \((e_s - 0.82) - 0.0011 = 0\): \(e_s = 0.8211\). Slag is less dense than cement, so a kilogram of slag displaces 0.079 kg of sand, whose 0.0011 kg of CO<sub>2</sub>e is also saved; slag can therefore carry that much more than cement before the swap stops paying.</p></details></li>
+    <li>A user switches on freezing at level 3 and humidity at level 2, and wear at level 3. Which classes apply, and what cap and minimum does <code>concreteLimits</code> return? Would wear level 2 give a different answer? <details><summary>Answer</summary><p>F3 (0.40, 35 MPa) and W2 (0.50, 28 MPa), plus wear (28 MPa). Cap \(\min(0.40, 0.50) = 0.40\); minimum \(\max(35, 28, 28) = 35\) MPa. Wear levels 2 and 3 both add the same 28 MPa minimum, so no difference; the F3 class dominates anyway.</p></details></li>
+    <li>For a cement-only paste with 400 kg of the <code>oxides_a</code> cement (CaO 63.5, SiO<sub>2</sub> 20.5 percent) and 160 kg of water, compute the Ca/Si ratio and the water per silicon atom. Does the Ca/Si depend on the cement content? <details><summary>Answer</summary><p>CaO: \(400 \times 0.635/56.077 = 4.530\) kmol; SiO<sub>2</sub>: \(400 \times 0.205/60.084 = 1.365\) kmol; Ca/Si = 3.32. Water: \(160/18.015 = 8.882\) kmol, so 6.51 H<sub>2</sub>O per Si. Ca/Si is independent of the cement content (both scale with it); the water per Si is \((w/c) \times\) a constant.</p></details></li>
+    <li>The page's 25 MPa candidate has a CO<sub>2</sub> index of at most 7.3 and A36 steel one of 81.6. Why would it be wrong to conclude that concrete is eleven times better than steel for a beam? <details><summary>Answer</summary><p>The steel figure uses tensile yield strength and the concrete figure compressive strength; a beam needs tension capacity, which plain concrete barely has (roughly a tenth of its compressive strength), so concrete beams carry steel reinforcement. The axial index also does not apply to bending, where the index is \(\rho e/\sigma^{2/3}\) for a strength-limited beam. That is why the page groups by strength kind.</p></details></li>
+    <li>A candidate contains 12 kg of superplasticizer. How much CO<sub>2</sub>e does the page charge for it? If the true basis were dry polymer and the product were 35 percent solids, how much would be overstated, and could that change its rank against a tested mix 10 kg CO<sub>2</sub>e higher with no superplasticizer? <details><summary>Answer</summary><p>\(12 \times 2.98 = 35.8\) kg. True: \(12 \times 0.35 \times 2.98 = 12.5\) kg; overstated by 23.2 kg. Corrected, the candidate's lead over the tested mix grows from 10 to about 33 kg; the error penalises the candidate, so it cannot make a worse candidate look better, but it can hide a better one when the tested mix has less superplasticizer.</p></details></li>
+    <li>Under the pavement brief a candidate's cautious predicted strength is 34 MPa with no entrained air. Using the rule of thumb of 5 percent strength per point of air, how much entrained air could it take before falling below the F2 minimum? What does the page do about this? <details><summary>Answer</summary><p>\(34(1 - 0.05a) \ge 31\) gives \(a \le 1.76\) points, far less than the roughly 4.5 points needed to go from 1.5 to 6 percent air. The page cannot model air; it shows the <code>FREEZE_AIR</code> warning that air content "has to be designed and checked separately."</p></details></li>
+    <li>If an allocation study doubled slag's factor to 0.286, would mix C still emit less than mix B? By how much? <details><summary>Answer</summary><p>C: \(191.6 + 153.5 \times 0.143 = 213.5\); B: \(299.2 + 175.4 \times 0.143 = 324.3\). Yes, by 110.8 kg. The gap at 0.143 was \(299.2 - 191.6 = 107.6\) kg; it widens slightly because mix B contains more slag (175.4 kg) than mix C (153.5 kg), so a dearer slag penalises B more.</p></details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-03-src">Sources for this chapter</h3><ul>
+    <li>Repository files: <code>public/model/factors.json</code>; <code>public/model/space.json</code>; <code>public/model/metrics.json</code>; <code>src/lib/co2.js</code>; <code>src/lib/design.js</code>; <code>src/lib/exposure.js</code>; <code>src/lib/requirements.js</code>; <code>src/lib/otherSplits.js</code>; <code>src/lib/evidence.js</code>; <code>src/lib/formula.js</code>; <code>src/lib/rank.js</code>; <code>src/App.jsx</code>; <code>src/components/RunSummary.jsx</code>; <code>src/components/Requirements.jsx</code>; <code>src/components/Formula.jsx</code>; <code>research/aci318.json</code>; <code>research/en206.json</code>; <code>research/oxides_a.json</code>; <code>research/oxides_b.json</code>; <code>research/materials_composites.json</code>, <code>materials_construction.json</code>, <code>materials_ferrous.json</code>, <code>materials_high_temp.json</code>, <code>materials_light_alloys.json</code>, <code>materials_polymers.json</code>; <code>research/frontier.json</code>; <code>README.md</code> ("Environment sliders and the materials shortlist", "What is live", "Known failure modes", "How we used MCP servers"); <code>docs/DEMO.md</code>; <code>docs/AGENTS.md</code> (ground rules); <code>docs/DECISIONS.md</code> (DEC-002); git commits 134c78c and a0019a6.</li>
+    <li>Flower, D. J. M. and Sanjayan, J. G. (2007). Green house gas emissions due to concrete manufacture. <em>International Journal of Life Cycle Assessment</em> 12, 282-288. <a href="https://doi.org/10.1007/s11367-007-0327-3">doi:10.1007/s11367-007-0327-3</a>.</li>
+    <li>Schiefer and Plank (2023), <em>Journal of Cleaner Production</em>: CO<sub>2</sub> of superplasticizer polymer types, as cited in <code>research/references/concrete.md</code>. <a href="https://doi.org/10.1016/j.jclepro.2023.138785">doi:10.1016/j.jclepro.2023.138785</a>.</li>
+    <li>Kubissa, Jaskulski et al. (2019), <em>Architecture Civil Engineering Environment</em>, Table 1: the secondary table in which the slag and fly-ash factors were seen. The repository did not record its title or DOI, and it was not located for this book.</li>
+    <li>Chen, C., Habert, G., Bouzidi, Y., Jullien, A. and Ventura, A. (2010). LCA allocation procedure used as an incitative method for waste recycling: an application to mineral additions in concrete. <em>Resources, Conservation and Recycling</em> 54(12), 1231-1240. <a href="https://doi.org/10.1016/j.resconrec.2010.04.001">doi:10.1016/j.resconrec.2010.04.001</a>.</li>
+    <li>Chen, C., Habert, G., Bouzidi, Y. and Jullien, A. (2010). Environmental impact of cement production: detail of the different processes and cement plant variability evaluation. <em>Journal of Cleaner Production</em> 18, 478-485. <a href="https://doi.org/10.1016/j.jclepro.2009.12.014">doi:10.1016/j.jclepro.2009.12.014</a>.</li>
+    <li>Sudharsan, Gosh and Sood (2022), the densities of slag, fly ash, superplasticizer and aggregates used in <code>factors.json</code>. <a href="https://doi.org/10.22214/ijraset.2022.41047">doi:10.22214/ijraset.2022.41047</a>. Chandrakar and Singh (2017), cement density: <a href="https://openalex.org/W2776940741">OpenAlex W2776940741</a> (no DOI on record).</li>
+    <li>"SIP 2: Limits on water-cementitious materials ratio", ACI <em>Concrete International</em> (2015), the abstract in which the four w/cm-strength pairs were seen, as linked in <code>research/aci318.json</code>: <a href="https://consensus.app/papers/details/w:f0f86ce9-836a-4de4-bff7-d5c24b12cb5b/">consensus.app record</a>. ACI technical FAQ 904: <a href="https://www.concrete.org/frequentlyaskedquestions.aspx?faqid=904">concrete.org</a>.</li>
+    <li>Syahyadi, R. et al. (2026). Comprehensive characterization of fly ash as a sustainable supplementary cementitious material. <em>Civil Engineering Journal</em>. <a href="https://doi.org/10.28991/cej-2026-012-02-015">doi:10.28991/cej-2026-012-02-015</a>.</li>
+    <li>Zunino, F., Martirena, F. and Scrivener, K. L. (2021). Limestone calcined clay cements (LC3). <em>ACI Materials Journal</em>. <a href="https://doi.org/10.14359/51730422">doi:10.14359/51730422</a>.</li>
+    <li>Taylor, H. F. W. (1997). <em>Cement Chemistry</em>, 2nd edition. Thomas Telford. <a href="https://doi.org/10.1680/cc.25929">doi:10.1680/cc.25929</a>. (C-S-H composition, sulfate attack.)</li>
+    <li>Standards and guides referred to, not opened for this book: ACI 318-19 (Table 19.3.2.1 and the air-content table for freezing exposure), ACI 201.2R (Guide to Durable Concrete), ACI 302.1R (floor classes), EN 206 (Table F.1). Materials-selection indices follow M. F. Ashby, <em>Materials Selection in Mechanical Design</em> (Butterworth-Heinemann, several editions).</li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Embodied carbon</dt><dd>The greenhouse gas emitted to produce a material, expressed as a mass of CO2 equivalent.</dd>
+    <dt>CO2 equivalent (CO2e)</dt><dd>A mass of carbon dioxide with the same warming effect, over a stated horizon, as a mix of greenhouse gases.</dd>
+    <dt>Emission factor</dt><dd>The embodied CO2e per kilogram of an ingredient, multiplied by its mass to give its contribution.</dd>
+    <dt>System boundary</dt><dd>The set of production and transport stages an emission factor includes.</dd>
+    <dt>Allocation</dt><dd>The rule for sharing a process's emissions between its main product and its by-products.</dd>
+    <dt>Cut-off approach</dt><dd>Treating a by-product as burden-free waste that carries only the emissions of its own processing.</dd>
+    <dt>Economic allocation</dt><dd>Sharing a process's emissions between outputs in proportion to their market value.</dd>
+    <dt>Marginal CO2 of replacement</dt><dd>The change in a mix's embodied CO2 when one kilogram of cement is replaced by another binder at constant volume.</dd>
+    <dt>Exposure class</dt><dd>A code category describing an environment, each with a maximum water/cementitious ratio and a minimum strength.</dd>
+    <dt>Water-to-cementitious ratio (w/cm)</dt><dd>Mass of water divided by the mass of cement plus slag, fly ash and other cementitious materials.</dd>
+    <dt>Freeze-thaw damage</dt><dd>Cracking of saturated concrete caused by the expansion of water as it freezes in the pores.</dd>
+    <dt>Entrained air</dt><dd>Deliberately stabilised microscopic bubbles that relieve freezing pressure in concrete.</dd>
+    <dt>Spacing factor</dt><dd>An index of the largest distance from any point of the paste to the nearest air void.</dd>
+    <dt>Chloride-induced corrosion</dt><dd>Rusting of reinforcing steel once chlorides that diffuse through the concrete reach a threshold at the steel.</dd>
+    <dt>Sulfate attack</dt><dd>Expansion and cracking of concrete when external sulfate forms ettringite and other products in the hardened paste.</dd>
+    <dt>Paste formula</dt><dd>The bulk elemental composition of a mix's cement, slag, fly ash and water, written per silicon atom.</dd>
+    <dt>Calcium-to-silicon ratio</dt><dd>The molar ratio of calcium to silicon in a binder or in its C-S-H, which falls as slag and fly ash replace cement.</dd>
+    <dt>Material index</dt><dd>A combination of properties, such as density times CO2 per kg over strength, that a best material minimises for a given loading.</dd>
+    <dt>Strength kind</dt><dd>Whether a listed strength is compressive, tensile yield, tensile ultimate or flexural, which makes values comparable only within a kind.</dd>
+    <dt>Limestone calcined clay cement (LC3)</dt><dd>A blended cement in which calcined clay and limestone replace part of the clinker.</dd>
+  </dl>
+</section>

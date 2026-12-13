@@ -1,0 +1,14 @@
+{
+  "name": "textbook-pdf",
+  "private": true,
+  "description": "Prints docs/textbook/edition2/textbook.html as a 6 x 8 in PDF for e-readers. See docs/textbook/README.md.",
+  "scripts": { "build": "./build.sh" },
+  "dependencies": {
+    "@fontsource/inter": "5.1.1",
+    "@fontsource/jetbrains-mono": "5.1.1",
+    "@fontsource/spectral": "5.1.1",
+    "mathjax": "3.2.2",
+    "mermaid": "10.9.1",
+    "playwright": "1.63.0"
+  }
+}

@@ -1,0 +1,1521 @@
+<section class="chapter" id="ch-04" data-part="Part II The other materials">
+<header class="chhead"><p class="chnum">Chapter 04</p><h2>The science of the other eight families</h2><p class="chlede">Besides concrete, the project predicts eight other kinds of property: the hardness of an alloy, the glass transition of a polymer, the ionic conductivity of a solid electrolyte, the permittivity of an insulator, five DFT-calculated crystal properties, the micelle concentration and surface tension of a surfactant, the water solubility of a compound and the corrosion rate of a metal. For each one, this chapter derives the physics or chemistry behind the target and describes the data. It then places the model's error beside the simple rule a scientist would try first, because a score only means something next to what that rule already explains.</p></header>
+
+<h3 id="ch-04-1">4.1 All eight families are evaluated the same way, but each target has its own physics</h3>
+
+<p>Chapters 2 and 3 cover concrete. This chapter covers the other eight families. Each has its own page, its own folder under <code>domains/</code>, its own loader in <code>gpu/data.py</code> and its own row in the nightly report. All eight share the machinery of later chapters:</p>
+<ul>
+<li>grouped cross-validation (Chapter 5);</li>
+<li>a paired bootstrap over groups, whose verdict is "clearly better" or "no clear difference" (Chapter 6);</li>
+<li>gradient-boosted trees, a small network, and a no-fit blend of the two (Chapters 7 and 8);</li>
+<li>conformal 90% intervals (Chapter 11).</li>
+</ul>
+<p>What differs is the science. Each target has its own mechanism, its own simple rule that a chemist or metallurgist would apply first, and its own way of misleading a model.</p>
+
+<p>Each family gets one section with the same six parts:</p>
+<ol>
+<li>(a) the quantity and its physics;</li>
+<li>(b) the dataset: its licence, what a row is, and the group used for splits;</li>
+<li>(c) the inputs;</li>
+<li>(d) the simple rule or baseline;</li>
+<li>(e) the page and the current scores;</li>
+<li>(f) the known limits.</li>
+</ol>
+<p>Section 4.10 compares the eight side by side.</p>
+
+<h4>Two sets of numbers, and how to read them</h4>
+
+<p>Two kinds of score appear below.</p>
+<ul>
+<li><strong>Nightly scores</strong> come from the GPU pipeline (Chapter 13). They are summarised in <code>docs/results/20261211T061729Z_nightly_REPORT.md</code> and exported to <code>public/pipeline/index.json</code>. They are cross-validated errors on each family's training rows, plus any rows a decision added. For crystals they are errors on held-out chemical systems.</li>
+<li><strong>Page scores</strong> belong to the models the pages actually run. A page runs either a browser network trained on the original rows (scores in <code>domains/*/result.json</code>) or exported trees with their own cross-validated error.</li>
+</ul>
+<p>Each section says which kind it is quoting. Under <code>docs/AGENTS.md</code>:</p>
+<ul>
+<li>every concrete score from <code>gpu/</code> is exploratory;</li>
+<li>"clearly better" needs the whole 95% paired-bootstrap interval on one side of zero;</li>
+<li>an interval that includes zero is "no clear difference". Ties are ties.</li>
+</ul>
+
+<div class="tw"><table>
+<thead><tr><th>Family (page slug)</th><th>Target, unit</th><th>Rows / groups (nightly)</th><th>Recommended model</th><th>Its MAE</th><th>Strongest trees MAE</th><th>90% half-width (coverage)</th></tr></thead>
+<tbody>
+<tr><td>Alloys (<code>alloys</code>)</td><td>Vickers hardness, HV</td><td class="n">577 / 437</td><td>trees</td><td class="n">59.93</td><td class="n">59.93</td><td class="n">143.9 (0.889)</td></tr>
+<tr><td>Polymers (<code>polymers</code>)</td><td>glass transition \(T_g\), K</td><td class="n">1,025 / 779</td><td>blend</td><td class="n">20.2</td><td class="n">20.77</td><td class="n">48.36 (0.9005)</td></tr>
+<tr><td>Solid electrolytes (<code>electrolytes</code>)</td><td>\(\log_{10}\sigma\), \(\sigma\) in S/cm</td><td class="n">630 / 201</td><td>trees</td><td class="n">1.311</td><td class="n">1.311</td><td class="n">3.041 (0.9048)</td></tr>
+<tr><td>Insulators (<code>insulators</code>)</td><td>\(\log_{10}\varepsilon_{\text{poly}}\), DFT</td><td class="n">843 / 771</td><td>blend</td><td class="n">0.1164</td><td class="n">0.1223</td><td class="n">0.2462 (0.9051)</td></tr>
+<tr><td>Crystals (<code>crystals</code>)</td><td>five DFT properties</td><td colspan="5">see the table in Section 4.6 (held-out chemical systems)</td></tr>
+<tr><td>Surfactants, CMC (<code>surfactants</code>)</td><td>pCMC \(=-\log_{10}\) CMC, CMC in mol/L</td><td class="n">1,395 / 115</td><td>trees</td><td class="n">0.5266</td><td class="n">0.5266</td><td class="n">1.242 (0.8989)</td></tr>
+<tr><td>Surfactants, tension</td><td>\(\gamma_{\text{CMC}}\), mN/m</td><td class="n">972 / 190</td><td>trees</td><td class="n">4.844</td><td class="n">4.844</td><td class="n">10.23 (0.9002)</td></tr>
+<tr><td>Solubility (<code>solubility</code>)</td><td>\(\log S\), S in mol/L</td><td class="n">7,982 / 7,736</td><td>blend</td><td class="n">0.7298</td><td class="n">0.7736</td><td class="n">1.667 (0.9005)</td></tr>
+<tr><td>Corrosion (<code>corrosion</code>)</td><td>\(\log_{10} r\), r in mm/yr</td><td class="n">5,761 / 191</td><td>trees</td><td class="n">0.7793</td><td class="n">0.7793</td><td class="n">1.632 (0.9002)</td></tr>
+</tbody></table></div>
+<p class="codesrc">Recommended model, MAE and interval: docs/results/20261211T061729Z_nightly_REPORT.md. Rows, groups and the strongest-trees MAE: public/pipeline/index.json. Nothing was retrained that night; each task keeps the model of its last training run.</p>
+
+<h4>Five of the targets are logarithms, and a logarithmic error is a factor</h4>
+
+<p>Five of the eight families have logarithmic targets: electrolytes, insulators, the CMC, solubility and corrosion. So do two of the five crystal tasks, the bulk and shear moduli. The reason is physical. Each of these quantities is positive and spans several decades. Corrosion rates in the project's data run from \(2.5\times10^{-5}\) to 58,000 mm/yr (<code>domains/corrosives/README.md</code>), and electrolyte conductivities from \(4.2\times10^{-18}\) to \(2.5\times10^{-2}\) S/cm (<code>domains/electrolytes/README.md</code>). The laws that govern these quantities are multiplicative:</p>
+<ul>
+<li>an Arrhenius factor \(e^{-E_a/k_BT}\);</li>
+<li>a CMC that halves with each extra carbon in the tail;</li>
+<li>a permittivity that diverges as a denominator approaches zero.</li>
+</ul>
+<p>A logarithm turns each of these products into a sum, which trees and networks fit far more easily. It also makes an error in one decade count as much as an error in any other.</p>
+
+<p>The price is that errors must be read as factors. Let \(y=\log_{10}v\) be the target and \(\hat y\) the prediction. An error \(e=\hat y-y\) then means</p>
+\[
+\frac{\hat v}{v}=10^{\hat y-y}=10^{e},
+\]
+<p>so a model that misses by \(e\) log units over- or under-estimates the property by a factor of \(10^{|e|}\). The same holds for intervals. A 90% interval of half-width \(w\) in log units, centred on \(\hat y\), becomes the range \([\hat v\,10^{-w},\;\hat v\,10^{w}]\) in the property's own unit. That is a factor of \(10^w\) either way, so the range is \(10^{2w}\) wide from end to end.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 300" role="img" aria-label="Bar chart of the 90 percent interval half-width, in log10 units, of the seven logarithmic tasks, labelled with the equivalent multiplicative factor">
+<line x1="200" y1="250" x2="500" y2="250" fill="none" stroke="currentColor"/>
+<line x1="200" y1="250" x2="200" y2="255" fill="none" stroke="currentColor"/><text x="200" y="270" font-size="13" text-anchor="middle">0</text>
+<line x1="295" y1="250" x2="295" y2="255" fill="none" stroke="currentColor"/><text x="295" y="270" font-size="13" text-anchor="middle">1</text>
+<line x1="390" y1="250" x2="390" y2="255" fill="none" stroke="currentColor"/><text x="390" y="270" font-size="13" text-anchor="middle">2</text>
+<line x1="485" y1="250" x2="485" y2="255" fill="none" stroke="currentColor"/><text x="485" y="270" font-size="13" text-anchor="middle">3</text>
+<line x1="295" y1="25" x2="295" y2="250" fill="none" stroke="currentColor" class="mut" stroke-dasharray="3 4"/>
+<line x1="390" y1="25" x2="390" y2="250" fill="none" stroke="currentColor" class="mut" stroke-dasharray="3 4"/>
+<line x1="485" y1="25" x2="485" y2="250" fill="none" stroke="currentColor" class="mut" stroke-dasharray="3 4"/>
+<text x="190" y="43" font-size="13" text-anchor="end">Bulk modulus (DFT)</text><rect x="200" y="30" width="13.1" height="18" class="soft" stroke="currentColor"/><text x="219" y="43" font-size="13">×1.4</text>
+<text x="190" y="73" font-size="13" text-anchor="end">Insulators</text><rect x="200" y="60" width="23.4" height="18" class="soft" stroke="currentColor"/><text x="229" y="73" font-size="13">×1.8</text>
+<text x="190" y="103" font-size="13" text-anchor="end">Shear modulus (DFT)</text><rect x="200" y="90" width="27.3" height="18" class="soft" stroke="currentColor"/><text x="233" y="103" font-size="13">×1.9</text>
+<text x="190" y="133" font-size="13" text-anchor="end">Surfactant CMC</text><rect x="200" y="120" width="118.0" height="18" class="soft" stroke="currentColor"/><text x="324" y="133" font-size="13">×17</text>
+<text x="190" y="163" font-size="13" text-anchor="end">Corrosion rate</text><rect x="200" y="150" width="155.0" height="18" class="soft" stroke="currentColor"/><text x="361" y="163" font-size="13">×43</text>
+<text x="190" y="193" font-size="13" text-anchor="end">Water solubility</text><rect x="200" y="180" width="158.4" height="18" class="soft" stroke="currentColor"/><text x="364" y="193" font-size="13">×46</text>
+<text x="190" y="223" font-size="13" text-anchor="end">Ionic conductivity</text><rect x="200" y="210" width="288.9" height="18" class="acc"/><text x="470" y="244" font-size="13" text-anchor="end">×1,100</text>
+<text x="350" y="292" font-size="13" text-anchor="middle" class="mut">90% half-width w, log10 units (label: the factor 10^w)</text>
+</svg><figcaption>The 90% half-widths of the recommended models on the seven logarithmic tasks, from docs/results/20261211T061729Z_nightly_REPORT.md. Each bar is labelled with the multiplicative uncertainty it implies. The two DFT moduli and the insulators are known to within a factor of two. The ionic-conductivity interval spans a factor of about 1,100 either way, which is why the electrolyte designer ranks by a cautious estimate rather than by its central prediction.</figcaption></figure>
+
+<aside class="key"><p>Read every log-target MAE as a factor. A corrosion MAE of 0.78 means the typical prediction is off by a factor of about \(10^{0.78}\approx 6\). An electrolyte MAE of 1.31 means a factor of about 20. Neither is small. Both are still useful against a property that spans nine to sixteen decades, but only for screening, never for a specification.</p></aside>
+
+<p>The intervals are marginal (Chapter 11). Over rows like the training rows, about 90% of true values fall inside them. That is no promise for any particular row, least of all an unusual one. The nightly report also warns that every number comes from historical data or DFT calculations, and that "none of it is evidence of a discovery".</p>
+
+<h3 id="ch-04-2">4.2 Alloys: dissolved atoms of different sizes harden a metal by pinning dislocations</h3>
+
+<p>The <code>alloys</code> page (family id <code>materials</code> in <code>src/lib/domains.js</code>) "Trains a network in your browser, then proposes new alloy compositions for a hardness you choose". The alloys are multi-principal-element alloys: four, five or more metals in similar amounts, instead of one base metal with small additions. This section explains what hardness measures, why mixing many elements changes it, and which descriptors the project computes to capture that.</p>
+
+<h4>(a) Vickers hardness is force divided by the area of a pyramid imprint</h4>
+
+<p>A Vickers test presses a square-based diamond pyramid into a polished surface under a force \(F\) and then measures the two diagonals of the square imprint. The angle between opposite faces of the pyramid is 136°. Hardness is defined as force per unit area of the sloping contact surface, not of the projected square.</p>
+<p>Let \(d\) be the mean diagonal. The imprint is then a square of side \(d/\sqrt2\) and projected area \(d^2/2\). Opposite faces are 136° apart, so each face makes an angle of \(90^\circ-68^\circ=22^\circ\) with the surface. The sloping area is therefore the projected area divided by \(\cos 22^\circ=\sin 68^\circ\):</p>
+\[
+\begin{aligned}
+A &amp;= \frac{d^2/2}{\sin 68^\circ} = \frac{d^2}{2\sin 68^\circ},\\
+\mathrm{HV} &amp;= \frac{F}{A} = \frac{2F\sin 68^\circ}{d^2} \approx \frac{1.8544\,F}{d^2}.
+\end{aligned}
+\]
+<p>Here \(F\) is in kilograms-force and \(d\) in millimetres. HV is therefore in kgf/mm², by convention written without a unit, and 1 HV corresponds to 9.807 MPa. A soft annealed copper is around 50 HV, a hardened tool steel 700 to 900 HV <span class="unv">[unverified]</span>. The project's alloy rows run from 94.7 to 1,183 HV (<code>domains/materials/README.md</code>).</p>
+
+<p>Hardness is not a fundamental property, but it is closely tied to one. Under the indenter the metal flows plastically. Tabor's analysis of a fully plastic indentation gives an average pressure of about three times the flow stress:</p>
+\[
+H \approx C\,\sigma_y,\qquad C\approx 3,
+\]
+<p>where \(H\) is hardness in pressure units and \(\sigma_y\) the flow stress. So 300 HV suggests \(\sigma_y\approx9.807\times300/3\approx980\) MPa. That is a rough guide only, since \(C\) varies with the material <span class="unv">[unverified]</span>. The physics of hardness is therefore the physics of plastic flow.</p>
+
+<h4>Plastic flow is the glide of dislocations, and dissolved atoms resist it</h4>
+
+<p>Metals deform by the glide of dislocations. These are line defects that displace the crystal by one lattice vector, the Burgers vector \(\mathbf b\). Anything that resists glide raises the flow stress:</p>
+<ul>
+<li>the lattice itself, through the Peierls stress, which is high in body-centred cubic (BCC) and low in face-centred cubic (FCC) metals;</li>
+<li>grain boundaries, through the Hall-Petch effect, \(\sigma_y=\sigma_0+k_y d_g^{-1/2}\) for grain size \(d_g\);</li>
+<li>precipitates;</li>
+<li>dissolved atoms, which give solid-solution strengthening.</li>
+</ul>
+
+<p>A dissolved atom of a different size distorts the lattice around it. The dislocation's own stress field interacts with that distortion, so the dislocation has to be pushed past it. Write the size misfit as \(\varepsilon_b=\frac{1}{b}\frac{db}{dc}\) and the modulus misfit as \(\varepsilon_G=\frac1G\frac{dG}{dc}\), with \(c\) the solute concentration and \(G\) the shear modulus. The two classical dilute theories then give, with \(\varepsilon\) a combination of the two misfits:</p>
+\[
+\Delta\tau_{\text{Fleischer}}\propto G\,\varepsilon^{3/2}c^{1/2},\qquad
+\Delta\tau_{\text{Labusch}}\propto G\,\varepsilon^{4/3}c^{2/3}.
+\]
+<p>In a multi-principal-element alloy every atom is a solute in its neighbours' lattice. Concentrated-alloy theories of the Varvenne-Curtin type make the strength rise with the spread of the atoms' misfit volumes and with the shear modulus <span class="unv">[unverified]</span>. Either way, <em>the spread of atomic sizes is a direct physical driver of hardness</em>, and so is the crystal structure. Both appear among the project's inputs.</p>
+
+<h4>The entropy of mixing, derived from counting arrangements</h4>
+
+<p>Multi-principal-element alloys are often called high-entropy alloys, after the reasoning of Yeh et al. and Cantor et al. (2004). The argument is that mixing many elements in similar amounts raises the configurational entropy, and a high entropy can stabilise a simple solid solution against compounds. The entropy follows from counting.</p>
+<p>Put \(N\) atoms on \(N\) lattice sites, with \(N_i=c_iN\) atoms of element \(i\) and \(\sum_i c_i = 1\). The number of distinct arrangements is the multinomial coefficient, and Boltzmann's formula gives its entropy. Stirling's approximation \(\ln N!\approx N\ln N-N\) then simplifies it:</p>
+\[
+\begin{aligned}
+\Omega &amp;= \frac{N!}{\prod_i N_i!},\qquad S = k_B\ln\Omega,\\
+\ln\Omega &amp;\approx N\ln N - N - \sum_i \left(N_i\ln N_i - N_i\right)
+= -\sum_i N_i \ln\frac{N_i}{N} = -N\sum_i c_i\ln c_i,\\
+\Delta S_{\text{mix}} &amp;= -R\sum_i c_i \ln c_i \quad\text{per mole of atoms.}
+\end{aligned}
+\]
+<p>Here \(k_B\) is Boltzmann's constant and \(R=N_Ak_B=8.314\) J/(mol K) the gas constant. For \(n\) elements in equal amounts, \(c_i = 1/n\) and \(\Delta S_{\text{mix}}=R\ln n\). The five-element Cantor alloy CoCrFeMnNi therefore has \(\Delta S_{\text{mix}} = R\ln 5 = 1.609R = 13.4\) J/(mol K). At 1,273 K the term \(T\Delta S_{\text{mix}}\) lowers the Gibbs energy of mixing, \(\Delta G_{\text{mix}}=\Delta H_{\text{mix}}-T\Delta S_{\text{mix}}\), by about 17 kJ/mol. That is enough to compete with the mixing enthalpies of many metal pairs, though not with those of strong compound formers. The project stores this quantity as <code>mix_entropy_R</code>, in units of \(R\).</p>
+
+<p>Two other composition-weighted descriptors come from the same alloy-design literature. The atomic size mismatch is</p>
+\[
+\delta = 100\sqrt{\sum_i c_i\left(1-\frac{r_i}{\bar r}\right)^2}\ \%,\qquad \bar r=\sum_i c_i r_i,
+\]
+<p>with \(r_i\) the metallic radius of element \(i\). Solid solutions are usually reported when \(\delta\) is below about 6.6% (Zhang et al. 2008) <span class="unv">[unverified]</span>. The valence electron concentration is the composition-weighted count of valence electrons, d electrons included:</p>
+\[
+\mathrm{VEC}=\sum_i c_i\,\mathrm{VEC}_i .
+\]
+<p>Guo, Ng, Lu and Liu (2011) found that alloys with \(\mathrm{VEC}\ge 8.0\) tend to be face-centred cubic (FCC), those with \(\mathrm{VEC}\lt 6.87\) body-centred cubic (BCC), and those in between a mixture of the two. The rule matters for hardness because BCC alloys of this kind are usually much harder than FCC ones. Taken together, these descriptors are a modern form of the Hume-Rothery rules: similar size, similar electronegativity and the right electron count favour a solid solution.</p>
+
+<h4>(b) The data: 530 literature hardness values, plus 151 titanium alloys at night</h4>
+
+<p>The rows come from the MPEA dataset of Borg et al., <em>Scientific Data</em> 7, 430 (2020). A row is one reported Vickers hardness of one composition, made by one processing route and taken from one paper. The family's README and result file (<code>domains/materials/README.md</code>, <code>domains/materials/result.json</code>) give these counts:</p>
+<ul>
+<li>530 rows with a hardness, in 377 composition groups;</li>
+<li>426 training rows and 104 test rows;</li>
+<li>processing labels: CAST 292, UNKNOWN 73, ANNEAL 64, POWDER 57, WROUGHT 30, OTHER 14.</li>
+</ul>
+<p>The group is the normalised formula. Two papers that measured the same alloy therefore always land on the same side of a split, and a model cannot score well just by recognising a composition it has seen.</p>
+
+<p>The same result file also measures how noisy the labels are. Sixty-two cells (a formula with a processing route) were measured more than once, in 174 rows. Those repeats sit on average 37.3 HV from their own cell mean. No model with these inputs can predict the hardness of a repeated measurement more precisely than the measurements agree with one another. The data audit (<code>research/data_audit_2026-11-28.md</code>, finding 6) adds two warnings:</p>
+<ul>
+<li>21 rows were measured hot (one reference has 16 rows at 200 to 800 °C), and the model has no temperature input;</li>
+<li>one reference's Cantor-alloy series reads 2.5 to 3 times higher than the others, perhaps another scale or nanoindentation.</li>
+</ul>
+
+<p>Night-time training adds the dax-ti dataset of Salvador et al. (Zenodo 2022, CC BY 4.0): 151 titanium alloys with 73 to 86 at.% Ti, from 46 papers (DEC-031). Each added composition goes, largest first, to the smallest fold (<code>gpu/data.py</code>, <code>load_alloys</code>). The nightly cross-validation therefore holds 426 + 151 = 577 rows in 437 groups.</p>
+<p>The extra rows barely moved the error on the original rows: 70.45 to 70.20 HV, [−1.74, +1.26], no clear difference. On the titanium rows themselves, the error fell from 127 to 29 HV, because without them the model had never seen a dilute titanium alloy.</p>
+
+<aside class="warn"><p>The licence of the main rows is recorded three ways:</p>
+<ul>
+<li>Apache License 2.0, in <code>docs/DATA_SOURCES.md</code>, <code>README.md</code> and (since 2026-12-12) <code>research/data_sources.md</code>, from the GitHub LICENSE file;</li>
+<li>CC BY 4.0 for the figshare copy, in the data audit;</li>
+<li>"licence not confirmed", in <code>public/model/materials/family.json</code>.</li>
+</ul>
+<p>Both open licences allow the use. The stale page field is a documentation gap to fix.</p></aside>
+
+<h4>(c) The inputs: 37 numbers, nine of them physical descriptors</h4>
+
+<p>The alloy model sees only the formula and the processing route (<code>domains/materials/prepare.py</code>). From them it builds 37 inputs:</p>
+<ul>
+<li>the atomic fraction of each of the 21 elements that appear in at least five rows (Al, B, C, Co, Cr, Cu, Fe, Hf, Mn, Mo, Nb, Ni, Pd, Re, Si, Sn, Ta, Ti, V, W, Zr), plus one fraction <code>x_other</code> for the rest;</li>
+<li>six one-hot processing flags;</li>
+<li>nine descriptors computed from a small element table.</li>
+</ul>
+<p>The table gives, for each element:</p>
+<ul>
+<li>metallic radius in pm (Senkov &amp; Miracle 2001, as reused by Guo &amp; Liu 2011);</li>
+<li>Pauling electronegativity;</li>
+<li>valence electron count (Guo et al. 2011);</li>
+<li>melting point in K.</li>
+</ul>
+<p>The script's own comment says the table was "typed in by hand (from memory, not re-checked against the sources in this session)". The browser rebuilds the same inputs with a JavaScript copy of the Python code, and <code>scripts/alloy_check.mjs</code> checks that copy against all 530 rows to a precision of \(10^{-6}\):</p>
+
+<pre><code class="lang-js">export function descriptors(frac, table) {
+  const els = Object.keys(frac).filter((el) =&gt; frac[el] &gt; 0)
+  const xs = els.map((el) =&gt; frac[el])
+  const props = els.map((el) =&gt; {
+    const p = table.table[el]
+    if (!p) throw new Error(`element ${el} is not in the property table`)
+    return p
+  })
+  const dot = (k) =&gt; xs.reduce((s, x, i) =&gt; s + x * props[i][k], 0)
+  const rbar = dot(0), cbar = dot(1), vbar = dot(2)
+  const spread = (k, bar) =&gt; Math.sqrt(xs.reduce((s, x, i) =&gt; s + x * (props[i][k] - bar) ** 2, 0))
+  return {
+    n_elements: els.length,
+    mix_entropy_R: -xs.reduce((s, x) =&gt; s + x * Math.log(x), 0),
+    radius_mean_pm: rbar,
+    radius_mismatch_pct: 100 * Math.sqrt(xs.reduce((s, x, i) =&gt; s + x * (1 - props[i][0] / rbar) ** 2, 0)),
+    eneg_mean: cbar,
+    eneg_spread: spread(1, cbar),
+    vec_mean: vbar,
+    vec_spread: spread(2, vbar),
+    tmelt_mean_K: dot(3),
+  }
+}</code></pre>
+<p class="codesrc">src/lib/alloyFeatures.js, lines 12-34</p>
+
+<p>Each returned field is one of the formulas above:</p>
+<ul>
+<li><code>dot(k)</code> is a composition-weighted mean, \(\sum_i c_i p_{ik}\), where \(p_{ik}\) is property \(k\) of element \(i\);</li>
+<li><code>spread</code> is the composition-weighted standard deviation, \(\sqrt{\sum_i c_i (p_{ik}-\bar p_k)^2}\);</li>
+<li><code>mix_entropy_R</code> is \(-\sum c_i\ln c_i\), in units of \(R\);</li>
+<li><code>radius_mismatch_pct</code> is \(\delta\);</li>
+<li><code>vec_mean</code> is VEC.</li>
+</ul>
+<p>The line that filters out zero fractions matters. Without it, \(0\cdot\ln 0\) would produce <code>NaN</code> in the entropy.</p>
+
+<div class="example"><p class="exh">Worked example: the descriptors of the Cantor alloy and of AlCoCrFeNi</p>
+<p>Take the element table in <code>public/model/materials/alloys.json</code>, with radius (pm), electronegativity, VEC and melting point (K):</p>
+<ul>
+<li>Co: 125.1, 1.88, 9, 1,768</li>
+<li>Cr: 124.9, 1.66, 6, 2,180</li>
+<li>Fe: 124.1, 1.83, 8, 1,811</li>
+<li>Mn: 135.0, 1.55, 7, 1,519</li>
+<li>Ni: 124.6, 1.91, 10, 1,728</li>
+<li>Al: 143.2, 1.61, 3, 933</li>
+</ul>
+<p>For equimolar CoCrFeMnNi (\(c_i = 0.2\)):</p>
+<ol>
+<li>Mean radius: \(\bar r = 0.2(125.1+124.9+124.1+135.0+124.6) = 126.74\) pm.</li>
+<li>The terms \((1-r_i/\bar r)^2\) are \(1.67\times10^{-4}\) (Co), \(2.11\times10^{-4}\) (Cr), \(4.34\times10^{-4}\) (Fe), \(4.25\times10^{-3}\) (Mn) and \(2.85\times10^{-4}\) (Ni). Their sum is \(5.34\times10^{-3}\). Multiplied by 0.2 this gives \(1.069\times10^{-3}\), and the square root is 0.0327, so \(\delta = 3.27\%\). Most of it comes from manganese, the one large atom.</li>
+<li>\(\mathrm{VEC}=0.2(9+6+8+7+10)=8.0\). That lies exactly on the FCC boundary, and the rule says FCC.</li>
+<li>Entropy \(1.609R\); mean melting point 1,801 K.</li>
+</ol>
+<p>Replace Mn by Al to get AlCoCrFeNi:</p>
+<ol>
+<li>\(\bar r=128.38\) pm and \(\delta=5.78\%\), because aluminium is much larger than the transition metals.</li>
+<li>\(\mathrm{VEC}=0.2(3+9+6+8+10)=7.2\), which falls between 6.87 and 8.0. The rule says FCC+BCC.</li>
+</ol>
+<p>The literature reports the Cantor alloy as a single FCC phase and AlCoCrFeNi as BCC-based, with an ordered B2 component <span class="unv">[unverified]</span>. Its hardness is several times higher. The descriptors carry this difference even before the network sees a single hardness value. (Numbers from a short re-implementation of the formulas above, run for this chapter on the table in <code>public/model/materials/alloys.json</code>.)</p></div>
+
+<p>The trees agree. Their most important inputs in the family's test were (<code>domains/materials/README.md</code>):</p>
+<ul>
+<li><code>vec_mean</code>, 0.383 of the importance;</li>
+<li>the mean radius, 0.099;</li>
+<li>the aluminium fraction, 0.073;</li>
+<li>the electronegativity spread, 0.068;</li>
+<li>the radius mismatch, 0.059.</li>
+</ul>
+<p>VEC dominates because it sorts soft FCC alloys from hard BCC ones.</p>
+
+<h4>(d) The simple rules: the VEC phase rule, and hard spheres for the cell</h4>
+
+<p>Metallurgists have no simple formula for the hardness of a five-element alloy. They do have a rule for its crystal structure, which is the first thing that sets hardness. The project uses that rule. It does not feed the rule into the network; it uses it to draw the 3D picture of a proposed alloy. <code>src/lib/alloyLattice.js</code> implements the VEC rule and the cell-size estimate:</p>
+
+<pre><code class="lang-js">export function vecPhase(vec) {
+  if (vec &gt;= VEC_FCC) return 'FCC'
+  if (vec &lt; VEC_BCC) return 'BCC'
+  return 'FCC+BCC'
+}</code></pre>
+<p class="codesrc">src/lib/alloyLattice.js, lines 26-30</p>
+
+<pre><code class="lang-js">export const latticeConstant = (phase, radiusPm) =&gt; (phase === 'BCC' ? (4 * radiusPm) / Math.sqrt(3) : 2 * Math.SQRT2 * radiusPm) / 100</code></pre>
+<p class="codesrc">src/lib/alloyLattice.js, line 66</p>
+
+<p>The constants are <code>VEC_FCC = 8.0</code> and <code>VEC_BCC = 6.87</code>, cited in the file to Guo, Ng, Lu &amp; Liu (2011). The lattice constant comes from treating atoms as hard spheres of radius \(\bar r\) that touch along the most closely packed direction.</p>
+<ul>
+<li><strong>FCC.</strong> Atoms touch along a face diagonal, which holds four radii: \(\sqrt2\,a = 4\bar r\), so \(a=2\sqrt2\,\bar r\).</li>
+<li><strong>BCC.</strong> They touch along the body diagonal: \(\sqrt3\,a=4\bar r\), so \(a=4\bar r/\sqrt3\).</li>
+</ul>
+<p>Dividing by 100 converts pm to Å. For the Cantor alloy, \(a_{\text{FCC}} = 2\sqrt2\times126.74/100 = 3.585\) Å, close to the measured value of about 3.59 to 3.60 Å <span class="unv">[unverified]</span>.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 270" role="img" aria-label="Hard-sphere geometry: an FCC cube face with atoms touching along the face diagonal, and the BCC diagonal plane with atoms touching along the body diagonal">
+<rect x="60" y="50" width="160" height="160" fill="none" stroke="currentColor"/>
+<circle cx="60" cy="50" r="56.6" fill="none" stroke="currentColor" class="mut"/>
+<circle cx="220" cy="50" r="56.6" fill="none" stroke="currentColor" class="mut"/>
+<circle cx="60" cy="210" r="56.6" fill="none" stroke="currentColor" class="mut"/>
+<circle cx="220" cy="210" r="56.6" fill="none" stroke="currentColor" class="mut"/>
+<circle cx="140" cy="130" r="56.6" fill="none" stroke="currentColor"/>
+<line x1="60" y1="210" x2="220" y2="50" fill="none" stroke="currentColor" class="acc" stroke-width="2"/>
+<text x="140" y="236" font-size="13" text-anchor="middle">a</text>
+<text x="140" y="262" font-size="13" text-anchor="middle">FCC face: diagonal √2·a = 4r</text>
+<rect x="320" y="70" width="169.7" height="120" fill="none" stroke="currentColor"/>
+<circle cx="320" cy="70" r="52" fill="none" stroke="currentColor" class="mut"/>
+<circle cx="489.7" cy="70" r="52" fill="none" stroke="currentColor" class="mut"/>
+<circle cx="320" cy="190" r="52" fill="none" stroke="currentColor" class="mut"/>
+<circle cx="489.7" cy="190" r="52" fill="none" stroke="currentColor" class="mut"/>
+<circle cx="404.85" cy="130" r="52" fill="none" stroke="currentColor"/>
+<line x1="320" y1="190" x2="489.7" y2="70" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="404.85" y="214" font-size="13" text-anchor="middle">√2·a</text>
+<text x="300" y="134" font-size="13" text-anchor="end">a</text>
+<text x="404.85" y="262" font-size="13" text-anchor="middle">BCC diagonal plane: body diagonal √3·a = 4r</text>
+</svg><figcaption>Where the two lattice-constant formulas come from. Left: a face of the FCC cube, with corner atoms and the face-centre atom touching along the face diagonal (highlighted), so \(a=2\sqrt2\,r\). Right: the rectangular plane through two opposite cube edges of a BCC cell, of size \(a\times\sqrt2 a\), with the body-centre atom touching the corners along the body diagonal, so \(a=4r/\sqrt3\). The page draws whole blocks of such cells: 3×3×3 FCC cells (108 sites) or 4×4×4 BCC cells (128 sites).</figcaption></figure>
+
+<p>How good is the phase rule on the project's own data? <code>vecRuleCheck</code>, in the same file, compares the rule with the structure each paper reported. Re-implemented for this chapter on <code>public/model/materials/alloys.json</code>, counting each distinct composition once per reported label:</p>
+<ul>
+<li>173 compositions were reported as FCC, BCC or FCC+BCC;</li>
+<li>the rule names the reported structure for 131 of them (75.7%): 30 of 47 FCC, 57 of 72 BCC, and 44 of 54 FCC+BCC;</li>
+<li>it never calls an FCC alloy BCC, or the reverse.</li>
+</ul>
+<p>As a phase guide the rule works. As a hardness model it is incomplete, since two FCC alloys can differ threefold in hardness.</p>
+
+<p>The hardness baseline the project actually reports is the plainest one: predict the training mean. On the family's test split that scores 176.8 HV. The browser network scores 78.16 HV (\(R^2=0.672\)) and the trees 73.29 HV (<code>domains/materials/README.md</code>). The physics descriptors and the composition together remove a little more than half of the error of a constant guess.</p>
+
+<h4>(e) What the page does, and how the models score</h4>
+
+<p>The page trains a network in the browser on the 426 original training rows. The dax-ti rows are not in it (<code>docs/DATA_SOURCES.md</code>). The network has hidden layers of 32 and 16, weight decay 0.01, 300 epochs, five members and an input clip of 3, and its outputs are clamped to 107 to 1,072 HV (<code>domains/materials/result.json</code>, <code>public/model/materials/family.json</code>).</p>
+<p>The generator (<code>src/lib/alloyGen.js</code>) proposes compositions in steps of 0.001 and tiers them by L1 distance to the nearest tested composition:</p>
+<ul>
+<li>under 0.10: not new;</li>
+<li>0.10 to 0.40: interpolation, near or far;</li>
+<li>beyond 0.40: dropped.</li>
+</ul>
+<p>Each candidate is judged by its cautious estimate, the prediction minus the half-width \(q\), and shown with its three nearest distinct tested compositions. The "only supported" filter keeps a candidate only if two of those three reached the target and its processing route has been tested (LES-004). The 3D panel draws the VEC-rule lattice, which the file header calls "a random solid solution; real alloys can order (B2, L1₂) or form other phases (Laves, sigma), which it does not show".</p>
+
+<p>The nightly scores (<code>public/pipeline/index.json</code>, 577 rows, 437 groups):</p>
+<ul>
+<li><strong>Errors.</strong> Network 64.16 HV, trees 59.93 HV, blend 58.92 HV, against 170.4 HV for the training mean.</li>
+<li><strong>Network against trees: no clear difference.</strong> The network minus the trees is +4.226 HV, interval [−0.1472, +8.772]. Each of the five single networks, taken alone, is clearly worse than the trees (5 of 5; mean single-network MAE 69.14 HV).</li>
+<li><strong>Blend against trees: no clear difference.</strong> The blend minus the trees is −1.01 HV, interval [−3.204, +1.228].</li>
+<li><strong>Recommendation.</strong> Under DEC-018 the recommended model stays the trees.</li>
+<li><strong>Interval.</strong> The trees' 90% interval is ±143.9 HV, with coverage 0.889.</li>
+</ul>
+
+<p>An interval of ±144 HV can span both a soft FCC alloy and a hard BCC one. That is why the page ranks by the cautious estimate and asks for support from tested neighbours. Swept along aluminium content, the network's prediction rises from 136.8 to 525.3 HV (<code>domains/materials/README.md</code>). That is the right direction for an FCC-to-BCC transition, but it comes from one sweep, not a test.</p>
+
+<h4>(f) Known limits</h4>
+<ul>
+<li><strong>Noisy labels.</strong> Repeats disagree by 37.3 HV on average. 21 rows were measured hot, and one series may be on another scale.</li>
+<li><strong>Coarse processing.</strong> There are five labels plus UNKNOWN, with no temperatures, times or grain sizes, so Hall-Petch and precipitation strengthening are invisible.</li>
+<li><strong>No ordering.</strong> B2, L1₂, Laves and sigma phases change hardness strongly, but the VEC rule speaks only of FCC and BCC. The element table was typed from memory.</li>
+<li><strong>Hardness is not service strength.</strong> A plan for yield strength against temperature (<code>domains/alloys_hot/README.md</code>) is not trained.</li>
+<li><strong>Unseen systems are harder.</strong> With whole chemical systems held out, the network scores 102 HV and the trees 95 HV, against 174 HV for the mean (<code>domains/materials/README.md</code>).</li>
+</ul>
+
+<h3 id="ch-04-3">4.3 Polymers: the glass transition is where chains gain enough free volume to move, and copolymers follow the Fox rule</h3>
+
+<p>The <code>polymers</code> page "Trains a small model in your browser on measured glass-transition data, then proposes new copolymer pairs and ratios for a Tg you choose" (<code>src/lib/domains.js</code>). The target is the glass-transition temperature \(T_g\), in kelvin. Below \(T_g\) an amorphous polymer is a rigid glass. Above it, the polymer is a rubber or a viscous melt. \(T_g\) is the main number that decides whether a plastic is stiff or soft at its service temperature.</p>
+
+<h4>(a) What the glass transition is, in the free-volume picture</h4>
+
+<p>As an amorphous polymer cools, its chain segments slow down until, over a narrow range, they stop rearranging on the time scale of the experiment. The volume-temperature curve bends, and the bend is \(T_g\). The transition is kinetic: faster cooling gives a higher \(T_g\), by a few kelvin per tenfold change in rate <span class="unv">[unverified]</span>. That is one reason laboratories disagree.</p>
+
+<p>The free-volume picture explains where the bend comes from. The volume of a liquid splits into the volume occupied by the molecules and a free volume \(V_f\), the unoccupied space in which segments can move. Doolittle's equation ties viscosity \(\eta\) to the free volume fraction \(f=V_f/V\):</p>
+\[
+\ln\eta = \ln A + \frac{B}{f},
+\]
+<p>with \(A\) and \(B\) constants (\(B\approx1\)). Assume that \(f\) grows linearly above \(T_g\), \(f = f_g + \alpha_f (T-T_g)\), where \(f_g\) is the free volume fraction at \(T_g\) and \(\alpha_f\) the expansion coefficient of the free volume. Subtracting the value at \(T_g\) then gives the Williams-Landel-Ferry equation for the shift factor \(a_T=\eta(T)/\eta(T_g)\):</p>
+\[
+\begin{aligned}
+\log_{10} a_T &amp;= \frac{B}{2.303}\left(\frac{1}{f_g+\alpha_f(T-T_g)}-\frac{1}{f_g}\right)\\
+&amp;= -\frac{(B/2.303f_g)\,(T-T_g)}{f_g/\alpha_f + (T-T_g)}
+= -\frac{C_1 (T-T_g)}{C_2 + T - T_g}.
+\end{aligned}
+\]
+<p>The "universal" constants \(C_1=17.44\) and \(C_2 = 51.6\) K correspond to \(f_g\approx0.025\) and \(\alpha_f\approx4.8\times10^{-4}\) K⁻¹. In words, a polymer vitrifies when its free volume has shrunk to about 2.5% of the total. Whatever reduces free volume or stiffens the chain raises \(T_g\):</p>
+<ul>
+<li>rings in the backbone;</li>
+<li>bulky or polar side groups;</li>
+<li>hydrogen bonds;</li>
+<li>a higher molar mass. By the Flory-Fox relation, \(T_g=T_{g,\infty}-K/M_n\), because chain ends carry extra free volume.</li>
+</ul>
+<p>Flexible links such as ether oxygens, long alkyl side chains and siloxane bonds lower it.</p>
+
+<h4>The Fox and Gordon-Taylor equations for a copolymer</h4>
+
+<p>A random copolymer of two units A and B usually has a \(T_g\) between those of the two homopolymers. Two classic mixing rules predict where, from the weight fractions \(w_A\) and \(w_B=1-w_A\).</p>
+
+<p>Gordon and Taylor (1952) assumed volume additivity. Each component contributes its own specific volume, with its own jump in expansion coefficient \(\Delta\alpha_i\) at its own \(T_{g,i}\). Write the total volume of the mixture as the sum of the two components' volumes, extrapolated to temperature \(T\). Then impose the condition that defines \(T_g\) in the free-volume picture: the mixture's free volume reaches the same critical value as at each component's own \(T_g\), so that</p>
+\[
+w_A\,\Delta\alpha_A\,(T_g-T_{g,A})/\rho_A + w_B\,\Delta\alpha_B\,(T_g-T_{g,B})/\rho_B = 0 .
+\]
+<p>Here \(\rho_i\) are the densities. Solving for \(T_g\) gives</p>
+\[
+T_g=\frac{w_A T_{g,A} + k\,w_B T_{g,B}}{w_A + k\,w_B},\qquad k=\frac{\rho_A\,\Delta\alpha_B}{\rho_B\,\Delta\alpha_A}.
+\]
+<p>Simha and Boyer's empirical rule, \(\Delta\alpha\,T_g\approx\) constant <span class="unv">[unverified]</span>, makes \(k\approx (\rho_A/\rho_B)(T_{g,A}/T_{g,B})\). Take equal densities as well, so that \(k=T_{g,A}/T_{g,B}\). Substituting and dividing numerator and denominator by \(T_{g,A}\) gives</p>
+\[
+\begin{aligned}
+T_g &amp;= \frac{w_A T_{g,A}+w_B T_{g,A}}{w_A + w_B\,T_{g,A}/T_{g,B}}
+=\frac{1}{w_A/T_{g,A}+w_B/T_{g,B}},\\
+\frac{1}{T_g} &amp;= \frac{w_A}{T_{g,A}}+\frac{w_B}{T_{g,B}} = \sum_i \frac{w_i}{T_{g,i}} .
+\end{aligned}
+\]
+<p>This is the Fox equation (1956). It needs no fitted constant, only the two homopolymer values and the composition by weight. Because \(1/T_g\) is linear in \(w\), \(T_g\) itself sags below the straight line between the two endpoints. Positive interactions between unlike units (hydrogen bonds between A and B, say) make \(k\) smaller and lift the curve above the Fox line. Sequence effects, such as alternating rather than random placement, and strongly unequal units break both rules.</p>
+
+<figure class="fig"><svg viewBox="0 0 540 300" role="img" aria-label="Glass transition of a copolymer against weight fraction: the linear mixing line, the Fox curve sagging below it, and a Gordon-Taylor curve with k equal to 0.5 lying above it">
+<line x1="70" y1="250" x2="480" y2="250" fill="none" stroke="currentColor"/>
+<line x1="70" y1="250" x2="70" y2="25" fill="none" stroke="currentColor"/>
+<text x="70" y="268" font-size="13" text-anchor="middle">0</text><text x="170" y="268" font-size="13" text-anchor="middle">0.25</text><text x="270" y="268" font-size="13" text-anchor="middle">0.5</text><text x="370" y="268" font-size="13" text-anchor="middle">0.75</text><text x="470" y="268" font-size="13" text-anchor="middle">1</text>
+<text x="62" y="254" font-size="13" text-anchor="end">200</text><text x="62" y="199" font-size="13" text-anchor="end">250</text><text x="62" y="144" font-size="13" text-anchor="end">300</text><text x="62" y="89" font-size="13" text-anchor="end">350</text><text x="62" y="34" font-size="13" text-anchor="end">400</text>
+<polyline points="70.0,229.1 110.0,212.2 150.0,195.2 190.0,178.3 230.0,161.3 270.0,144.4 310.0,127.5 350.0,110.5 390.0,93.6 430.0,76.6 470.0,59.7" fill="none" stroke="currentColor" class="mut" stroke-dasharray="5 4"/>
+<polyline points="70.0,229.1 110.0,218.7 150.0,207.4 190.0,195.0 230.0,181.4 270.0,166.4 310.0,149.8 350.0,131.2 390.0,110.3 430.0,86.7 470.0,59.7" fill="none" stroke="currentColor" class="acc" stroke-width="2.5"/>
+<polyline points="70.0,229.1 110.0,198.3 150.0,172.6 190.0,150.9 230.0,132.3 270.0,116.2 310.0,102.1 350.0,89.6 390.0,78.5 430.0,68.6 470.0,59.7" fill="none" stroke="currentColor"/>
+<circle cx="270" cy="166.4" r="4" class="acc"/>
+<text x="280" y="183" font-size="13">Fox: 276 K</text>
+<text x="200" y="125" font-size="13" text-anchor="end">Gordon-Taylor, k = 0.5</text>
+<text x="330" y="135" font-size="13" class="mut">linear: 296 K</text>
+<text x="275" y="292" font-size="13" text-anchor="middle">weight fraction of the high-Tg unit, w (Tg,A = 373 K, Tg,B = 219 K)</text>
+<text x="18" y="140" font-size="13" text-anchor="middle" transform="rotate(-90 18 140)">Tg, K</text>
+</svg><figcaption>Three mixing rules for a copolymer of a 373 K unit and a 219 K unit. These are illustrative values, roughly those of polystyrene and a soft acrylate <span class="unv">[unverified]</span>. At \(w=0.5\) the Fox equation gives \(1/(0.5/373+0.5/219)=276\) K, 20 K below the straight line. Gordon-Taylor with \(k=0.5\) lies above the line. Fox is the special case \(k=T_{g,A}/T_{g,B}=1.70\).</figcaption></figure>
+
+<h4>(b) The data: 666 rows from one curated file, plus 511 rows at night</h4>
+
+<p>The page's data come from the experimental file of Bhati, Afzal, Chew, Browning and Halls (Schrödinger), Zenodo 2026, DOI 10.5281/zenodo.19242815, CC BY 4.0 (<code>docs/DATA_SOURCES.md</code>). The family's <code>domains/polymers/result.json</code> gives the counts:</p>
+<ul>
+<li>666 rows, of which 351 are true copolymers and 315 homopolymers;</li>
+<li>315 distinct monomers and 85 copolymer systems;</li>
+<li>386 groups, a group being a copolymer system;</li>
+<li>514 training rows and 152 test rows.</li>
+</ul>
+<p>A row is a pair of repeat units (a homopolymer is a unit paired with itself), a composition, and a measured \(T_g\). The file does not state its composition basis. The column <code>x1</code> looks like a mole fraction, so the project treats compositions as mole percent and converts them to weight fractions, using the repeat-unit molar masses, for the Fox estimate. That is recorded in the result file as an assumption, not a fact.</p>
+
+<aside class="warn"><p><code>public/model/polymers/family.json</code> still reads "citation and licence not confirmed". The family's README and <code>docs/DATA_SOURCES.md</code> record that the Zenodo record was confirmed on 2026-11-27 as CC BY 4.0. Only the page card is behind.</p></aside>
+
+<p>At night two more sources are added, on the training side only:</p>
+<ul>
+<li><strong>DEC-029.</strong> 129 poly(aryl ether ketone) rows (71 homopolymers, 58 two-unit copolymers) from Brierley-Croft et al., <em>Macromolecules</em> 2025, a University of Leeds and Victrex study released under CC BY 4.0. Their \(T_g\) values are averages of up to two references, from the literature and from Victrex R&amp;D.</li>
+<li><strong>DEC-030.</strong> 382 homopolymers: 182 from the PolyMetriX curated set (Kunchapu and Jablonka 2025, CC BY 4.0, only its rows not traced to GREA) and 200 from OpenPoly (Wang et al. 2025, MIT, means over literature reports). The 7,170 GREA rows, which trace back to PoLyInfo, are held back for rights.</li>
+</ul>
+<p>Both selections followed rules written before any model was scored with them. The nightly cross-validation therefore holds 514 + 129 + 382 = 1,025 rows in 779 groups (<code>public/pipeline/index.json</code>).</p>
+
+<p>Neither addition clearly lowered the error on the original 514 rows. PAEK moved it from 15.43 to 15.10 K, interval [−0.84, +0.15]. The homopolymers then moved it from 15.10 to 15.02 K, interval [−0.85, +0.70]. Both are "no clear difference". The value was in coverage. On the 382 new structures, a model trained without them was off by 42.8 K on average, and by 32.1 K once they joined the training folds (DEC-030). DEC-030 also records the noise. On the 81 structures OpenPoly shares with the original file, its values differ by a median of 7.2 K, and by more than 20 K for 21 of them.</p>
+
+<h4>(c) The inputs: chain chemistry, composition, and a leave-own-system-out Fox estimate</h4>
+
+<p><code>domains/polymers/prepare.py</code> turns each repeat-unit SMILES, with chain-end placeholders replaced by <code>[*]</code>, into 17 RDKit descriptors:</p>
+<ul>
+<li>size and polarity: molar mass, logP, TPSA, H-bond donors and acceptors, heavy atoms;</li>
+<li>stiffness: rotatable bonds, rings, aromatic rings, sp³ fraction, backbone length, side-chain atoms, rotatable bonds per atom, aromatic-atom and backbone-ring fractions;</li>
+<li>special atoms: halogens, silicon.</li>
+</ul>
+<p>Each is a free-volume proxy. Rotatable bonds and silicon add flexibility, backbone rings remove it, and polarity adds cohesion. A row then carries 56 inputs:</p>
+<ul>
+<li>the composition-weighted mean of the 17 descriptors;</li>
+<li>their absolute difference;</li>
+<li>\(x\) and \(4x(1-x)\);</li>
+<li>a four-number Fox block;</li>
+<li>16 Morgan count bits, as \(\log(1+n)\).</li>
+</ul>
+<p> The Morgan bits earned their place by cross-validation of a gradient-boosting model: 19.37 K without them, 15.89 K with them (<code>domains/polymers/result.json</code>). The Fox block is where the physics enters directly:</p>
+
+<pre><code class="lang-python">def fox_block(a, b, wa, g, lookup, fill):
+    parts = [(a, wa)] if a == b else [(a, wa), (b, 1 - wa)]
+    known_w = 0.0; s_lin = 0.0; s_inv = 0.0; ok = True
+    for mono, w in parts:
+        vals = [t for gg, t in lookup.get(mono, []) if gg != g]  # never the row's own system
+        if vals:
+            t = float(np.mean(vals)); known_w += w; s_lin += w * t; s_inv += w / t
+        elif w &gt; 1e-9:
+            ok = False
+    lin = s_lin / known_w if known_w &gt; 1e-9 else fill
+    fox = 1.0 / s_inv if (ok and s_inv &gt; 0) else lin
+    return [fox, 1.0 if (ok and known_w &gt; 1e-9) else 0.0, known_w, lin]</code></pre>
+<p class="codesrc">domains/polymers/prepare.py, lines 108-119</p>
+
+<p>Line by line:</p>
+<ol>
+<li>For each unit, the function looks up the measured homopolymer \(T_g\) values of that unit in the training rows, through <code>lookup</code>.</li>
+<li>It skips any value from the row's own group <code>g</code>. Without that guard, a homopolymer row would see its own label through the Fox input. It is the polymer form of the leakage Chapter 5 warns about.</li>
+<li>If every unit has a value, <code>s_inv</code> accumulates \(\sum w_i/T_{g,i}\), and the first output is the Fox estimate \(1/\sum w_i/T_{g,i}\).</li>
+<li>If some unit has no value, the estimate falls back to the known-weight mean <code>lin</code>, or to the training mean <code>fill</code> when no unit is known.</li>
+<li>The other three outputs (a flag that both units are known, the known weight, and the linear mean) let the model learn how far to trust the first.</li>
+</ol>
+<p>The family's own evaluation rebuilds this lookup for every fold and every split (<code>domains/polymers/result.json</code>, <code>fox_feature_note</code>). The nightly loader cannot do that. It reads the Fox inputs as fixed numbers, computed once from the main split's training rows, and it says so: cross-validation on these fixed features is "slightly optimistic compared with the agent's per-fold recomputation" (<code>gpu/data.py</code>, lines 304-305). A row's Fox input may therefore use a homopolymer value from a row that sits in its own validation fold.</p>
+
+<h4>(d) The simple rule: the Fox equation alone is within 7.5 K where it applies</h4>
+
+<p>The Fox equation is a real, no-fit baseline, and the family measured it. On the 36 test rows where both homopolymer values are known from other systems, it scores an MAE of 7.47 K with \(R^2=0.931\). The trees score 5.5 K and the network 5.97 K on the same rows, against 32.4 K for the training mean (<code>domains/polymers/result.json</code>, test split seed 42). The models add a little to a 70-year-old equation where that equation can be used, and the interval covers all 36 rows. The models earn their keep on the other 116 test rows, where Fox has no inputs: network 18.23 K, trees 21.28 K, training mean 77.01 K.</p>
+
+
+<h4>(e) What the page does, and how the models score</h4>
+
+<p>The page trains a network on the 514 original training rows in the browser. It has hidden layers of 128 and 64, a Huber loss, 200 epochs, weight decay 0.01 and five members (<code>domains/polymers/result.json</code>).</p>
+<p>The generator in <code>src/lib/polymerDesign.js</code> tries ratios in steps of 0.05 for pairs of monomers in the data. It rejects ratios within 0.05 of a measured one, and anything outside the training range. It judges "at least", "at most" or "near" a chosen \(T_g\) at the cautious edge of the 90% interval. Candidates are placed in tiers:</p>
+<ol>
+<li>a new ratio of a measured pair;</li>
+<li>a new pair of units both seen in copolymers;</li>
+<li>a pair with a unit measured only as a homopolymer.</li>
+</ol>
+<p>They are also flagged "unseen", "far", or "outside". The last flag means the prediction leaves the span of the two homopolymer values, because "random copolymers usually fall between their homopolymers". That is the Fox picture used as a check rather than an input.</p>
+
+<p>Scores on the family's own test split (152 rows) are in <code>domains/polymers/result.json</code>:</p>
+<ul>
+<li>network 15.33 K, trees 17.54 K, training mean 66.44 K;</li>
+<li>on the 93 true copolymer rows, network 5.84 K and trees 6.21 K;</li>
+<li>on the 59 homopolymer rows, network 30.28 K and trees 35.39 K;</li>
+<li>over eight repeated splits, the network minus the trees is −0.79 K, with a paired \(t\) interval of [−1.67, +0.08]: no clear difference.</li>
+</ul>
+<p>Copolymers are easy because their two endpoints are usually in the training data. Homopolymers are hard because they are, in effect, new chemistry.</p>
+
+<p>The nightly scores (<code>public/pipeline/index.json</code>, 1,025 rows, 779 groups):</p>
+<ul>
+<li><strong>Errors.</strong> Network 21.96 K, trees 20.77 K, blend 20.2 K, against 88.58 K for the mean.</li>
+<li><strong>Network against trees: no clear difference.</strong> +1.195 K, interval [−0.08823, +2.44]. All five single networks, taken alone, are clearly worse than the trees.</li>
+<li><strong>Blend against trees: no clear difference.</strong> −0.5711 K, interval [−1.305, +0.1148].</li>
+<li><strong>Recommendation.</strong> The recommended model is the blend, with a 90% half-width of ±48.36 K and coverage 0.9005 (<code>docs/results/20261211T061729Z_nightly_REPORT.md</code>).</li>
+</ul>
+<p>Lesson LES-003 is a reminder of how this family's comparisons can mislead. Untuned trees once made the network's lead over the trees look bigger than it was.</p>
+
+<h4>(f) Known limits</h4>
+<ul>
+<li><strong>One interval width for two populations.</strong> On the test split, ±40.4 K covered 100% of copolymer rows but only 71.2% of homopolymer rows (<code>domains/polymers/result.json</code>).</li>
+<li><strong>Unrecorded conditions.</strong> Heating rate, method, molar mass, tacticity and moisture all shift \(T_g\), and the composition basis is assumed to be molar.</li>
+<li><strong>Two units per row.</strong> Terpolymers, blends and block copolymers are out of scope. DEC-029 dropped 11 three- and four-unit copolymers.</li>
+<li><strong>A check on shape, not accuracy.</strong> Swept along the ratio of 23 measured pairs, the network's prediction is strictly monotonic in 87% of sweeps and the piecewise-constant trees' in 17%. The measured systems are monotonic in 96% (<code>sanity_composition_sweep</code> in the same file).</li>
+</ul>
+
+<h3 id="ch-04-4">4.4 Solid electrolytes: ionic conductivity is thermally activated hopping, so the project learns its logarithm</h3>
+
+<p>The <code>electrolytes</code> page "Proposes new lithium solid-electrolyte compositions for a conductivity you choose, with the nearest measured ones" (<code>src/lib/domains.js</code>). A solid electrolyte carries lithium ions, but not electrons, between the electrodes of a solid-state battery. The property that decides whether it is useful is its room-temperature ionic conductivity \(\sigma\), in siemens per centimetre. Liquid battery electrolytes reach about \(10^{-2}\) S/cm <span class="unv">[unverified]</span>, and a solid needs roughly \(10^{-4}\) to \(10^{-3}\) S/cm to be practical.</p>
+
+<h4>(a) From a random walk to the Arrhenius law</h4>
+
+<p>Conductivity is current density per unit field, \(\mathbf j = \sigma\mathbf E\). If \(n\) mobile ions per unit volume, each of charge \(q\), drift with mean velocity \(\mathbf v=\mu\mathbf E\), where \(\mu\) is the mobility, then \(\sigma = nq\mu\). The Einstein relation ties mobility to the diffusion coefficient \(D\) of the same ions, \(\mu = qD/k_BT\), where \(k_B\) is Boltzmann's constant and \(T\) the absolute temperature. Combining the two gives the Nernst-Einstein equation:</p>
+\[
+\sigma = \frac{n q^2 D}{k_B T}.
+\]
+<p>In a crystal an ion moves by hopping between sites a distance \(a\) apart. In three dimensions a random walk of hops at rate \(\Gamma\) has \(D = \tfrac16 \Gamma a^2\). Each hop must climb an energy barrier \(E_a\), which it does with a probability set by the Boltzmann factor, so \(\Gamma=\nu_0 e^{-E_a/k_BT}\), where \(\nu_0\) is an attempt frequency of order \(10^{12}\) to \(10^{13}\) s⁻¹. Put together, with a correlation factor \(f\) for hops that undo one another, this gives</p>
+\[
+\begin{aligned}
+\sigma T &amp;= \frac{n q^2 f a^2 \nu_0}{6k_B}\,e^{-E_a/k_BT} \equiv A\,e^{-E_a/k_BT},\\
+\log_{10}(\sigma T) &amp;= \log_{10}A - \frac{E_a}{k_B\ln 10}\cdot\frac1T .
+\end{aligned}
+\]
+<p>This Arrhenius form explains two things:</p>
+<ul>
+<li>why conductivity is plotted as \(\log(\sigma T)\) against \(1/T\), a line of slope \(-E_a/(k_B\ln10)\);</li>
+<li>why values span decades: barriers of 0.3 and 0.6 eV differ by a factor \(e^{0.3/0.0257}\approx10^5\) at room temperature.</li>
+</ul>
+<p>That is why the logarithm is the natural target.</p>
+<p>Good conductors have low barriers, typically 0.2 to 0.3 eV <span class="unv">[unverified]</span>. Their structure offers a connected network of partly empty, face-sharing sites, and a high carrier concentration \(n\).</p>
+
+<div class="example"><p class="exh">Worked example: what a 50 K rise does, and what a barrier error costs</p>
+<p><strong>A 50 K rise.</strong> Take \(E_a = 0.3\) eV and \(k_B=8.617\times10^{-5}\) eV/K, and warm the electrolyte from 298 K to 348 K.</p>
+<ol>
+<li>\(\sigma T\) grows by \(\exp\!\left[\frac{0.3}{8.617\times10^{-5}}\left(\frac1{298}-\frac1{348}\right)\right]=e^{1.68}=5.35\).</li>
+<li>\(\sigma\) itself grows by \(5.35\times298/348=4.58\), that is by 0.66 in \(\log_{10}\).</li>
+</ol>
+<p><strong>A barrier error.</strong> McHaffie et al.'s table holds room-temperature values extrapolated from measurements at 353 K or hotter (135 of its 571 rows; DEC-025). An error of 0.1 eV in the barrier used for such an extrapolation shifts the 298 K value by \(\frac{0.1}{8.617\times10^{-5}\ln10}\left(\frac1{298}-\frac1{353}\right)=0.26\) in \(\log_{10}\). That is a factor of 1.8 from the extrapolation alone. The project took no extrapolated rows (see (b)).</p></div>
+
+<figure class="fig"><svg viewBox="0 0 540 300" role="img" aria-label="Arrhenius plot of log10 of sigma times T against 1000 over T, with six measured points between 353 and 453 kelvin and three extrapolations to 298 kelvin for barriers of 0.25, 0.35 and 0.45 electronvolts">
+<line x1="70" y1="250" x2="490" y2="250" fill="none" stroke="currentColor"/>
+<line x1="70" y1="250" x2="70" y2="30" fill="none" stroke="currentColor"/>
+<text x="100" y="268" font-size="13" text-anchor="middle">2.2</text><text x="190" y="268" font-size="13" text-anchor="middle">2.5</text><text x="280" y="268" font-size="13" text-anchor="middle">2.8</text><text x="370" y="268" font-size="13" text-anchor="middle">3.1</text><text x="460" y="268" font-size="13" text-anchor="middle">3.4</text>
+<text x="62" y="44" font-size="13" text-anchor="end">0</text><text x="62" y="114" font-size="13" text-anchor="end">−1</text><text x="62" y="184" font-size="13" text-anchor="end">−2</text><text x="62" y="254" font-size="13" text-anchor="end">−3</text>
+<line x1="289.9" y1="30" x2="289.9" y2="250" fill="none" stroke="currentColor" class="mut" stroke-dasharray="3 4"/>
+<line x1="446.8" y1="30" x2="446.8" y2="250" fill="none" stroke="currentColor" class="mut" stroke-dasharray="3 4"/>
+<text x="289.9" y="24" font-size="13" text-anchor="middle" class="mut">353 K</text><text x="446.8" y="24" font-size="13" text-anchor="middle" class="mut">298 K</text>
+<line x1="102.4" y1="64.5" x2="289.9" y2="141.6" fill="none" stroke="currentColor"/>
+<circle cx="102.4" cy="64.5" r="4"/><circle cx="132.7" cy="77.0" r="4"/><circle cx="166.3" cy="90.8" r="4"/><circle cx="203.5" cy="106.1" r="4"/><circle cx="244.3" cy="122.9" r="4"/><circle cx="289.9" cy="141.6" r="4"/>
+<line x1="289.9" y1="141.6" x2="446.8" y2="206.2" fill="none" stroke="currentColor" class="acc" stroke-width="2" stroke-dasharray="6 4"/>
+<line x1="289.9" y1="141.6" x2="446.8" y2="187.8" fill="none" stroke="currentColor" class="mut" stroke-dasharray="2 3"/>
+<line x1="289.9" y1="141.6" x2="446.8" y2="224.7" fill="none" stroke="currentColor" class="mut" stroke-dasharray="2 3"/>
+<text x="452" y="191" font-size="13">0.25 eV</text><text x="452" y="210" font-size="13">0.35 eV</text><text x="452" y="229" font-size="13">0.45 eV</text>
+<text x="120" y="56" font-size="13">measured, 353 to 453 K</text>
+<text x="280" y="292" font-size="13" text-anchor="middle">1000 / T, K⁻¹</text>
+<text x="18" y="140" font-size="13" text-anchor="middle" transform="rotate(-90 18 140)">log10(σT / S K cm⁻¹)</text>
+</svg><figcaption>An Arrhenius plot with illustrative numbers: six measurements between 353 and 453 K, fitted with a barrier of 0.35 eV, then extrapolated (dashed) to room temperature. A barrier uncertainty of ±0.1 eV spreads the 298 K value over about ±0.26 decades. Extrapolated rows carry this extra uncertainty, so the project's selection rule for added rows kept only values measured near room temperature (DEC-025).</figcaption></figure>
+
+<p>There is also a ceiling. With \(n\approx2\times10^{22}\) cm⁻³ lithium ions and a liquid-like \(D\approx10^{-5}\) cm²/s, the Nernst-Einstein equation gives \(\sigma\approx1\) S/cm. No known solid lithium conductor exceeds this. In logarithms the ceiling is \(\log_{10}\sigma\le0\). <code>docs/MODEL_UNDERSTANDING.md</code> uses it as a physics probe (E2): the largest prediction the model makes is −2.11, so it passes.</p>
+
+<h4>Structure families</h4>
+
+<p>A few crystal families dominate, each building open lithium pathways in its own way:</p>
+<ul>
+<li>garnets such as Li₇La₃Zr₂O₁₂ (LLZO), doped with Al, Ga, Nb or Ta to keep the conducting cubic phase, at roughly \(10^{-4}\) to \(10^{-3}\) S/cm <span class="unv">[unverified]</span>;</li>
+<li>NASICON-type phosphates such as LATP;</li>
+<li>perovskites such as LLTO, with high bulk conductivity but resistive grain boundaries;</li>
+<li>sulfides such as the argyrodite Li₆PS₅Cl and Li₁₀GeP₂S₁₂, at about \(10^{-2}\) S/cm (Kamaya et al. 2011);</li>
+<li>halides such as Li₃YCl₆.</li>
+</ul>
+<p>Large, polarisable sulfide and halide anions soften the lattice and lower the barrier. That is one reason element fractions alone carry information.</p>
+
+<h4>(b) The data: OBELiX, with 152 rows from McHaffie et al. at night</h4>
+
+<p>The rows come from OBELiX (Therrien et al., <em>Digital Discovery</em> 2025, DOI 10.1039/D5DD00441A, CC BY 4.0). The family README (<code>domains/electrolytes/README.md</code>) records:</p>
+<ul>
+<li>599 rows, split by the source into 478 training and 121 test rows;</li>
+<li>223 DOIs;</li>
+<li>321 CIF files, whose match to the composition is graded Match (260 rows), Close (61) or No match (278).</li>
+</ul>
+<p>A row is one composition with its room-temperature conductivity, its paper and, where available, a structure.</p>
+<p>The group joins rows into connected components wherever two rows share an exact composition string or a DOI token. A paper that reports ten doping levels of one garnet therefore stays on one side of every split. Before the merge, the 478 training rows formed 124 such groups, the largest of 106 rows, with 78 singletons (DEC-009, README). The official 121-row test side is never loaded by the nightly loader.</p>
+
+<p>DEC-025 added 152 rows from McHaffie, Laskowski, Iton, Bienz and See (Caltech Data 2025, CC0), chosen by a rule written before scoring:</p>
+<ul>
+<li>measured near room temperature;</li>
+<li>a formula no OBELiX row has;</li>
+<li>a paper that supplied no OBELiX test row;</li>
+<li>not a hydrate or composite.</li>
+</ul>
+<p>The nightly set is therefore 478 + 152 = 630 rows in 201 groups (<code>public/pipeline/index.json</code>).</p>
+
+<p>DEC-033 settles the strangest feature of the data. OBELiX records 37 poor conductors, 29 of them on the training side, as exactly \(10^{-15}\) S/cm. The source reports these only as "below \(10^{-10}\) S/cm". The value \(10^{-15}\) is a placeholder, and the data audit found these rows carried about 20% of the error (<code>research/data_audit_2026-11-28.md</code>, finding 2). These are censored labels: the truth is known only to be below a bound. The loader trains them at the bound by default:</p>
+
+<pre><code class="lang-python">OBELIX_PLACEHOLDER = 1e-15         # OBELiX writes poor conductors it reports only as "below 1e-10 S/cm" as exactly this (data audit 2026-11-28)
+CENSOR_LIMIT_LOG10 = -10.0          # the bound the source gives for those rows: their true log10 conductivity is at most this</code></pre>
+<p class="codesrc">gpu/data.py, lines 400-401</p>
+
+<pre><code class="lang-python">    y = np.log10(np.array([float(r['Ionic conductivity (S cm-1)']) for r in allrows]))
+    assert censored in ('as_recorded', 'at_limit', 'drop'), censored
+    cens = np.array([i &lt; len(tr) and float(r['Ionic conductivity (S cm-1)']) == OBELIX_PLACEHOLDER for i, r in enumerate(allrows)])
+    if censored == 'at_limit':
+        y = np.where(cens, CENSOR_LIMIT_LOG10, y)</code></pre>
+<p class="codesrc">gpu/data.py, lines 434-438</p>
+
+<p>The target is \(\log_{10}\sigma\) for every row. Only OBELiX rows (<code>i &lt; len(tr)</code>) can be censored, because the McHaffie table uses another convention, and a censored row's target is replaced by −10.</p>
+<p>The decision tested three variants on the 449 measured OBELiX rows:</p>
+<ul>
+<li>A: train the censored rows at −15. Error 1.101.</li>
+<li>B: train them at −10. Error 1.121.</li>
+<li>C: leave them out of training. Error 1.209.</li>
+</ul>
+<p>A minus B was −0.020 [−0.108, +0.066]: no clear difference. B was chosen because −10 is the source's own bound, while −15 is a number the source never gave. DEC-033 warns that the all-rows error falls sharply once these targets move five decades towards the predictions, which is "a scoring artefact, not a better model". Out of fold, the model puts only 4 of the 29 rows at or below −10. The export <code>public/pipeline/tab_electrolytes.json</code> shows their tree predictions ranging from −11.18 to −5.44. From composition alone, the model cannot tell these poor conductors apart.</p>
+
+<h4>(c) The inputs: element fractions, and nothing else</h4>
+
+<p>The nightly model sees only the atomic fraction of each element in the formula. That is 55 elements in the exported page model (<code>public/pipeline/electrolyte_model.json</code>), each fraction being the element's count divided by the total count (<code>gpu/data.py</code>, lines 427-433). There is no temperature (all rows are room temperature), no structure, no density, no processing. Fractions still carry real information:</p>
+<ul>
+<li>the lithium fraction approximates the carrier concentration \(n\);</li>
+<li>S, Cl, Br, I or O identify the anion sublattice, which sets the barrier;</li>
+<li>framework elements such as La and Zr (garnet), Ti, Al and P (NASICON), or Ge and P (LGPS) identify the structure family;</li>
+<li>small amounts of Al, Ga, Ta or Nb mark the dopants that stabilise the good garnet phase.</li>
+</ul>
+<p>What fractions cannot see is how the atoms are arranged. LLZO in its tetragonal and cubic forms has the same formula but conductivities about two decades apart <span class="unv">[unverified]</span>.</p>
+
+<h4>(d) The baselines: the mean, per-family errors, and the physics the model lacks</h4>
+
+<p>There is no closed-form rule for the conductivity of a new composition. The Arrhenius law needs \(E_a\) and \(A\), which are themselves the unknowns. The project's baselines are therefore statistical. Before the McHaffie merge, the family README reports, on the 124 groups:</p>
+<ul>
+<li>predicting the mean: an MAE of 2.55 log units;</li>
+<li>a ridge regression: 2.72;</li>
+<li>extra-trees with three-sample leaves: 2.45;</li>
+<li>extra-trees with single-sample leaves: 1.52 (\(R^2\) 0.57).</li>
+</ul>
+<p>The last is a typical miss of a factor of about 33. With the group labels shuffled, extra-trees scored 1.59 to 1.71. The README breaks that 1.52 down by structure family, and the result reads like a summary of the physics above:</p>
+
+<div class="tw"><table>
+<thead><tr><th>Structure family</th><th>Rows / groups</th><th>MAE, log10 S/cm</th></tr></thead>
+<tbody>
+<tr><td>Garnet-like</td><td class="n">71 / 16</td><td class="n">0.38</td></tr>
+<tr><td>Other sulfides</td><td class="n">67 / 21</td><td class="n">1.05</td></tr>
+<tr><td>NASICON-like</td><td class="n">121 / 10</td><td class="n">1.17</td></tr>
+<tr><td>Perovskite-like</td><td class="n">23 / 6</td><td class="n">1.21</td></tr>
+<tr><td>Argyrodite-like</td><td class="n">50 / 3</td><td class="n">1.47</td></tr>
+<tr><td>Halides</td><td class="n">15 / 12</td><td class="n">2.62</td></tr>
+<tr><td>Other oxides</td><td class="n">120 / 55</td><td class="n">2.72</td></tr>
+</tbody></table></div>
+<p class="codesrc">domains/electrolytes/README.md (extra-trees baseline on the OBELiX training rows, grouped folds)</p>
+
+<p>Garnets are easy: many papers on doping one well-known frame give a smooth composition-to-conductivity map. "Other oxides" and halides are hard: few rows per chemistry, many groups, and conductivities from \(10^{-15}\) to \(10^{-3}\).</p>
+
+<p>The physics probes of <code>docs/MODEL_UNDERSTANDING.md</code> give a mixed picture:</p>
+<ul>
+<li><strong>E2 passes.</strong> The model stays under the Nernst-Einstein ceiling.</li>
+<li><strong>No Arrhenius form</strong> is built into the model.</li>
+<li><strong>E1 fails.</strong> Removing lithium should lower the conductivity, but it lowered the prediction in only 76% of compositions and raised it in 23%.</li>
+</ul>
+<p>The model has learned correlations among formulas, not the role of the carrier.</p>
+
+<h4>(e) What the page does, and how the models score</h4>
+
+<p>The page uses exported gradient boosting: 300 trees of depth 3, learning rate 0.05, 55 elements, trained on the 630 rows. Its cross-validated MAE is 1.536, its half-width 3.124, and the mean baseline 1.982 (<code>public/pipeline/electrolyte_model.json</code>). The designer (<code>src/components/sim/ElectrolyteDesigner.jsx</code>) works like this:</p>
+<ol>
+<li>It starts from measured compositions, with target presets of −4, −3 and −2.</li>
+<li>It proposes nudges: swapping one element for another, or moving 2% to 5% of the atoms in 0.5% steps, never more than half of the donor. Anions are handled separately, and hydrogen is never moved.</li>
+<li>It ranks by the cautious estimate, the prediction minus the half-width.</li>
+</ol>
+<p>It warns that nudged compositions are not charge-balanced. The 3D cell (<code>src/lib/electrolyteCell.js</code>) relabels sites of the parent's OBELiX CIF and is not relaxed.</p>
+
+<p>The nightly scores (630 rows, 201 groups):</p>
+<ul>
+<li><strong>Errors.</strong> Network 1.44, trees 1.311, blend 1.316, against 2.026 for the mean.</li>
+<li><strong>Network against trees: no clear difference.</strong> +0.1294, interval [−0.006719, +0.3047]. Three of five single networks, taken alone, are clearly worse than the trees.</li>
+<li><strong>Blend against trees: no clear difference.</strong> +0.005242, interval [−0.07567, +0.1018].</li>
+<li><strong>Recommendation.</strong> The trees, with a 90% half-width of ±3.041 at coverage 0.9048 (<code>docs/results/20261211T061729Z_nightly_REPORT.md</code>).</li>
+</ul>
+<p>An MAE of 1.31 is a typical factor of 20. The interval is a factor of 1,100 either way. The page is honest about this: it shows each proposal next to its nearest measured compositions, so the user can see which real material the number leans on.</p>
+
+<div class="example"><p class="exh">Worked example: three rows from the export</p>
+<p><code>public/pipeline/tab_electrolytes.json</code> holds every row with its out-of-fold predictions.</p>
+<ul>
+<li><strong>The garnet Li₆.₅La₃Zr₁.₅Nb₀.₅O₁₂</strong> (a McHaffie row) has a measured \(\log_{10}\sigma=-2.857\). The trees predict −3.266, a miss of 0.41, or a factor of 2.6.</li>
+<li><strong>Li₂OHCl</strong> appears twice in the McHaffie rows, at −6.854 and −8.169. That is 1.3 decades of disagreement between two reports of one formula. The trees predict −4.98 for both. No model can fit two labels that far apart for one input. Repeated labels like these set a floor under the error that better models cannot remove.</li>
+</ul></div>
+
+<h4>(f) Known limits</h4>
+<ul>
+<li><strong>Composition is not structure.</strong> Polymorphs, grain boundaries, density and processing can matter by decades, and none of them is an input.</li>
+<li><strong>Censored and duplicated rows.</strong> The 29 censored rows are trained at their bound. Six pairs of identical formulas written differently still sit in different folds; DEC-025 deferred the fix.</li>
+<li><strong>Unchecked proposals.</strong> Nudged compositions need not balance charge, and their structures are not relaxed. All targets are room-temperature values.</li>
+</ul>
+
+<h3 id="ch-04-5">4.5 Insulators: a dielectric constant is an electronic part plus an ionic part, and both shrink as the band gap grows</h3>
+
+<p>The <code>insulators</code> page "Trains a small model in your browser on DFT-calculated dielectric constants, then proposes new compounds by swapping one element of a known crystal" (<code>src/lib/domains.js</code>). The target is the static relative permittivity \(\varepsilon_r\), the dielectric constant, of inorganic compounds. Its value decides how much charge a capacitor stores and how thin a transistor's gate insulator can be. Every value in this family is a calculation, not a measurement (DEC-002).</p>
+
+<h4>(a) Polarisation, the local field, and the Clausius-Mossotti relation</h4>
+
+<p>An electric field \(\mathbf E\) displaces the charges in an insulator and creates a dipole moment per unit volume, the polarisation \(\mathbf P\). The electric displacement is</p>
+\[
+\mathbf D=\varepsilon_0\mathbf E+\mathbf P=\varepsilon_0\varepsilon_r\mathbf E,\qquad \varepsilon_r = 1+\chi,\quad \mathbf P=\varepsilon_0\chi\mathbf E,
+\]
+<p>where \(\varepsilon_0\) is the vacuum permittivity and \(\chi\) the susceptibility. In an ionic solid, two mechanisms contribute:</p>
+<ul>
+<li><strong>Electronic.</strong> The electron clouds shift against their nuclei. This is fast, up to ultraviolet frequencies, and gives \(\varepsilon_\infty\), the square of the refractive index.</li>
+<li><strong>Ionic.</strong> Cations and anions move apart. This responds up to infrared frequencies and gives \(\varepsilon_{\text{ion}}\).</li>
+</ul>
+<p>The static constant predicted here is the sum, \(\varepsilon_r=\varepsilon_\infty+\varepsilon_{\text{ion}}\).</p>
+
+<p>The link between the microscopic polarisability \(\alpha\) of a unit and the macroscopic \(\varepsilon_r\) is not simple proportionality. Each unit feels the applied field plus the field of all the other polarised units. For a unit in a cubic environment, Lorentz's cavity argument gives the local field</p>
+\[
+\mathbf E_{\text{loc}}=\mathbf E+\frac{\mathbf P}{3\varepsilon_0}.
+\]
+<p>With \(N\) units per volume, \(\mathbf P=N\alpha\mathbf E_{\text{loc}}\). Write \(x=N\alpha/3\varepsilon_0\) and solve:</p>
+\[
+\begin{aligned}
+\mathbf P &amp;= N\alpha\left(\mathbf E+\frac{\mathbf P}{3\varepsilon_0}\right)
+\;\Rightarrow\; \mathbf P = \frac{N\alpha}{1-x}\,\mathbf E,\\
+\varepsilon_r-1 &amp;= \frac{P}{\varepsilon_0E}=\frac{3x}{1-x}
+\;\Rightarrow\; \varepsilon_r=\frac{1+2x}{1-x},\\
+\frac{\varepsilon_r-1}{\varepsilon_r+2} &amp;= \frac{N\alpha}{3\varepsilon_0}.
+\end{aligned}
+\]
+<p>The last line is the Clausius-Mossotti relation. Its middle form shows the point that matters for this family. As \(x\) approaches 1, \(\varepsilon_r\) diverges, the "polarisation catastrophe". Packing more polarisable units into less volume raises \(\varepsilon_r\) gently, then explosively: \(x=0.5\), 0.8, 0.9 and 0.95 give 4, 13, 28 and 58. Hence the long upper tail, and the \(\log_{10}\) target.</p>
+
+<figure class="fig"><svg viewBox="0 0 540 300" role="img" aria-label="The Clausius-Mossotti relation: dielectric constant on a logarithmic axis against N alpha over 3 epsilon zero, rising slowly and then diverging near one">
+<line x1="70" y1="250" x2="490" y2="250" fill="none" stroke="currentColor"/>
+<line x1="70" y1="250" x2="70" y2="40" fill="none" stroke="currentColor"/>
+<text x="70" y="268" font-size="13" text-anchor="middle">0</text><text x="175" y="268" font-size="13" text-anchor="middle">0.25</text><text x="280" y="268" font-size="13" text-anchor="middle">0.5</text><text x="385" y="268" font-size="13" text-anchor="middle">0.75</text><text x="490" y="268" font-size="13" text-anchor="middle">1</text>
+<text x="62" y="254" font-size="13" text-anchor="end">1</text><text x="62" y="164" font-size="13" text-anchor="end">10</text><text x="62" y="74" font-size="13" text-anchor="end">100</text>
+<line x1="70" y1="160" x2="490" y2="160" fill="none" stroke="currentColor" class="mut" stroke-dasharray="3 4"/>
+<line x1="70" y1="70" x2="490" y2="70" fill="none" stroke="currentColor" class="mut" stroke-dasharray="3 4"/>
+<line x1="490" y1="40" x2="490" y2="250" fill="none" stroke="currentColor" class="mut" stroke-dasharray="6 4"/>
+<polyline points="70.0,250.0 82.6,246.5 95.2,243.2 107.8,239.8 120.4,236.6 133.0,233.4 145.6,230.2 158.2,227.1 170.8,223.9 183.4,220.8 196.0,217.7 208.6,214.5 221.2,211.4 233.8,208.1 246.4,204.9 259.0,201.5 271.6,198.1 284.2,194.6 296.8,191.0 309.4,187.3 322.0,183.4 334.6,179.3 347.2,174.9 359.8,170.3 372.4,165.4 385.0,160.0 397.6,154.1 410.2,147.4 422.8,139.8 435.4,130.9 448.0,119.8 460.6,105.0 473.2,82.3 477.4,70.8" fill="none" stroke="currentColor" class="acc" stroke-width="2.5"/>
+<circle cx="280" cy="195.8" r="4"/><text x="288" y="212" font-size="13">ε = 4</text>
+<circle cx="406" cy="149.7" r="4"/><text x="380" y="140" font-size="13" text-anchor="end">ε = 13</text>
+<circle cx="448" cy="119.8" r="4"/><text x="440" y="110" font-size="13" text-anchor="end">ε = 28</text>
+<text x="484" y="56" font-size="13" text-anchor="end" class="mut">catastrophe at x = 1</text>
+<text x="280" y="292" font-size="13" text-anchor="middle">x = Nα / 3ε₀</text>
+<text x="20" y="145" font-size="13" text-anchor="middle" transform="rotate(-90 20 145)">ε_r (log scale)</text>
+</svg><figcaption>The Clausius-Mossotti relation \(\varepsilon_r=(1+2x)/(1-x)\). Equal steps in the packed polarisability \(x\) give ever larger steps in \(\varepsilon_r\) as \(x\) approaches 1. On a log axis, most compounds sit on the gentle part of the curve, and a few near-unstable lattices sit on the steep part. The project's data run from 2.08 to 277.78 (DEC-032).</figcaption></figure>
+
+<p>The ionic part behaves the same way. A polar lattice vibration with effective charge \(Z^*e\), reduced mass \(\mu\) and transverse-optical frequency \(\omega_{TO}\) has polarisability \(\alpha_{\text{ion}}=(Z^*e)^2/\mu\omega_{TO}^2\). A soft mode makes it large, and near a ferroelectric instability (\(\omega_{TO}\to0\)) \(\varepsilon\) diverges. The Lyddane-Sachs-Teller relation \(\varepsilon_r/\varepsilon_\infty=\omega_{LO}^2/\omega_{TO}^2\), for one mode with longitudinal-optical frequency \(\omega_{LO}\), says the same thing. That is how SrTiO₃ reaches about 300 at room temperature <span class="unv">[unverified]</span>.</p>
+<p>Density-functional perturbation theory (DFPT), the method behind the labels, computes the ionic part as a sum over phonon modes of oscillator strength over \(\omega_m^2\), divided by the cell volume. The oscillator strengths come from the Born effective charges.</p>
+
+<h4>The band-gap trade-off</h4>
+
+<p>Why can't an insulator have both a huge dielectric constant and a wide band gap? For the electronic part, the Penn model treats the solid as having one average gap \(E_g\) between occupied and empty states. It gives</p>
+\[
+\varepsilon_\infty\approx1+\left(\frac{\hbar\omega_p}{E_g}\right)^2,
+\]
+<p>where \(\omega_p\) is the plasma frequency of the valence electrons. A wider gap means electrons are harder to displace. For the ionic part, wide-gap compounds tend to be light, stiff and strongly bound (fluorides, SiO₂, Al₂O₃), while soft polar lattices tend to involve heavier cations and narrower gaps. Robertson's review of gate oxides puts typical values at:</p>
+<ul>
+<li>SiO₂: \(\varepsilon\approx3.9\) with \(E_g\approx9\) eV;</li>
+<li>Al₂O₃: about 9 with 8.8 eV;</li>
+<li>HfO₂: about 25 with 5.8 eV;</li>
+<li>TiO₂: about 80 with 3.5 eV.</li>
+</ul>
+<p><span class="unv">[unverified]</span> The project measures this trade-off in its own data. On the family's test rows, the Spearman rank correlation between the true dielectric constant and the band gap is −0.60 (<code>domains/insulators/result.json</code>).</p>
+
+<h4>(b) The data: 1,056 DFPT calculations, and 5,697 more that stayed out</h4>
+
+<p>The rows are the dielectric constants of Petousis et al. (<em>Scientific Data</em> 2017), from the Foundry-ML set <code>dielectric_constant_v1-1</code>, DOI 10.18126/racd-go9m, CC BY 4.0 (<code>docs/DATA_SOURCES.md</code>). They were computed with DFPT at the PBE level on Materials Project structures. A row is one compound, with its structure-derived numbers and its <code>poly_total</code>: the polycrystalline average, the mean of the eigenvalues of the total dielectric tensor. The family's <code>domains/insulators/result.json</code> gives:</p>
+<ul>
+<li>1,056 rows in 964 reduced-formula groups;</li>
+<li>843 training rows and 213 test rows.</li>
+</ul>
+<p>The group is the reduced formula, so two polymorphs of the same compound never sit on both sides. The target is \(\log_{10}\) of <code>poly_total</code>, and the values run from 2.08 to 277.78 (DEC-032).</p>
+
+<p>DEC-032 recorded a deliberate refusal. The current Materials Project dielectric collection was read through its API: 7,332 records, of which 5,697 were kept by a rule written in advance, none with a formula already in the data. The rule said to merge them unless the strongest trees got clearly worse on the 843 original rows. They did: extra-trees went from 0.1212 to 0.1286, +0.0074 [+0.0002, +0.0147]. The new records are a different population (median 16 sites per cell against 8, denser, more oxides), so the loader keeps them out (<code>load_insulators</code>, <code>extra=False</code>).</p>
+<p>The two collections do share a method: on 1,035 matching records, the \(\log_{10}\) values differ by a median of 0.0001. The Materials Project licence is recorded as CC BY 4.0 [Likely], with an open item on redistribution (<code>docs/DATA_SOURCES.md</code>).</p>
+
+<h4>(c) The inputs: composition statistics plus the size and packing of the cell</h4>
+
+<p><code>domains/insulators/prepare.py</code> builds 42 inputs:</p>
+<ul>
+<li>the composition-weighted mean, range and standard deviation of seven element properties: atomic number, period, group, Pauling electronegativity, mass, covalent radius (after Cordero et al. 2008) and valence;</li>
+<li>the number of elements;</li>
+<li>the fractions of nine anions (O, S, Se, Te, F, Cl, Br, I, N);</li>
+<li>four cell numbers: volume per atom, sites, density and covalent packing fraction;</li>
+<li>seven crystal-system flags.</li>
+</ul>
+<p>They map onto Clausius-Mossotti:</p>
+<ul>
+<li>volume and packing set \(N\);</li>
+<li>mass and radius stand in for polarisability;</li>
+<li>electronegativity differences stand in for bond ionicity and Born charges;</li>
+<li>anion fractions identify the chemistry, with fluorides low and titanates high.</li>
+</ul>
+<p>The refractive index and <code>poly_electronic</code> were excluded as pieces of the answer (\(n^2\approx\varepsilon_\infty\)).</p>
+
+<p>The family's ablation, with trees (<code>domains/insulators/result.json</code>):</p>
+<ul>
+<li>all inputs: 0.1173;</li>
+<li>without the volume inputs: 0.1365;</li>
+<li>composition only: 0.1355;</li>
+<li>cell only: 0.1622;</li>
+<li>with the DFT band gap added: 0.1068.</li>
+</ul>
+<p>The page cannot use the band gap for compounds no one has calculated, but the last line confirms the trade-off above.</p>
+
+<h4>(d) The simple rule: copy a close parent, then adjust</h4>
+
+<p>A chemist designing a new dielectric does not compute Clausius-Mossotti from scratch. They take a known compound and substitute a chemically similar element, for example Sr for Ba or Zr for Hf, expecting the dielectric constant to change modestly. The project's designer does exactly that. It also uses the network only for the <em>change</em> the substitution makes:</p>
+
+<pre><code class="lang-js">// The designer's estimate for a candidate, log10: the parent's calculated value plus the change the network predicts between the parent
+// and the candidate. Against the Materials Project records (backtest) this beat the network's own value for the candidate, which
+// inherits the network's known under-prediction of large values; it is about as good as copying the parent's value.
+export const estimate = (c, predict) =&gt; c.parent.y + predict(c.x) - predict(c.parent.x)</code></pre>
+<p class="codesrc">src/lib/insulatorDesign.js, lines 254-257</p>
+
+<p>This is a difference estimator. If the network has a systematic bias \(b\) near the parent, so that \(\text{predict}(x)\approx y(x)+b\), the bias cancels in \(\text{predict}(c.x)-\text{predict}(c.\text{parent}.x)\). The parent's calculated value then supplies the level. It is the same reasoning as computing a substitution energy as a difference of two calculations rather than as two absolute numbers. The candidate's cell volume is guessed from the covalent radii:</p>
+
+<pre><code class="lang-js">export const volumeScale = (parent, next) =&gt; {
+  const sum = (c) =&gt; Object.entries(c).reduce((s, [e, n]) =&gt; s + n * EL[e][5], 0)
+  return (sum(next) / sum(parent)) ** 3
+}</code></pre>
+<p class="codesrc">src/lib/insulatorDesign.js, lines 179-182</p>
+
+<p>The ratio of summed covalent radii is cubed: if every bond length scales by the same factor, the volume scales by its cube. The comment above it (lines 176-178) says this rule beat both scaling by summed radius cubes and keeping the volume unchanged, on the Materials Project records the candidates match.</p>
+
+<p>How does the difference estimate do against the plainest baseline of all, copying the parent's value? DEC-037 measured it on the designer's 227 back-test checks against Materials Project calculations:</p>
+<ul>
+<li>the estimate with the page's network: MAE 0.160 \(\log_{10}\);</li>
+<li>copying the parent: 0.156;</li>
+<li>the same estimate with the five-seed crystal network: 0.165, no clear difference from the page's network (+0.0054, interval [−0.0126, +0.0238]).</li>
+</ul>
+<p>DEC-037 states plainly: "Neither network's estimate beats copying the parent's value". Here the machinery does not clearly beat the simplest chemical rule. The page keeps the estimate because it at least moves in the right direction where the parent is a poor guide, and because it says so.</p>
+
+<h4>(e) What the page does, and how the models score</h4>
+
+<p>The page trains a network in the browser on the 843 training rows. On the family's 213 test rows, it scores 0.1211 \(\log_{10}\) units (a factor of 1.32), against 0.1173 for the trees and 0.2131 for the mean. The 90% interval is ±0.245 (a factor of 1.76), with test coverage 0.892. Over eight repeated splits, the network minus the trees is −0.0018, interval [−0.0075, +0.0038]: no clear difference (<code>domains/insulators/result.json</code>).</p>
+<p>The designer (<code>src/lib/insulatorDesign.js</code>) enumerates every compound one same-group swap away from a known one, under four rules:</p>
+<ul>
+<li>the parent contains no hydrogen;</li>
+<li>charges balance with common oxidation states before and after the swap, in a check modelled on SMACT (Davies et al. 2016);</li>
+<li>the new element sits on the same side of every other element's electronegativity, so the anion stays the anion;</li>
+<li>a switch can leave out six toxic elements (Be, As, Cd, Hg, Tl, Pb).</li>
+</ul>
+<p>The 3D view (<code>src/lib/insulatorStructure.js</code>) draws the parent's Materials Project structure with the element swapped and the cell scaled uniformly by <code>volumeScale</code>. It is not relaxed.</p>
+
+<p>The nightly scores (843 rows, 771 groups):</p>
+<ul>
+<li><strong>Errors.</strong> Network 0.1178, trees 0.1223, blend 0.1164, against 0.207 for the mean.</li>
+<li><strong>Network against trees: no clear difference.</strong> −0.004575, interval [−0.009941, +0.0007338].</li>
+<li><strong>Blend against trees: clearly better.</strong> −0.005936, interval [−0.008694, −0.003129].</li>
+<li><strong>Recommendation.</strong> The blend, with a half-width of ±0.2462, a factor of 1.76, at coverage 0.9051.</li>
+</ul>
+<p>The difference between the blend and the trees is real but small: 0.006 \(\log_{10}\) units is a 1.4% change in the factor.</p>
+<p>DEC-036 tested a crystal-graph network trained on the Materials Project records against the page's network, on 193 held-out formulas, under a rule fixed in advance. The scores were 0.1018 against 0.1190, a difference of −0.0172 [−0.0360, +0.0033]: no clear difference, so nothing changed.</p>
+
+<h4>(f) Known limits</h4>
+<ul>
+<li><strong>The high tail fails.</strong> On the 18 test rows with a true value above 30, the network's MAE is 0.38 \(\log_{10}\), its median prediction is 0.52 times the truth, and the interval covers only 39% of them, against 89% overall. The largest test prediction is 36.6, against a true 278 (<code>domains/insulators/result.json</code>). Near the polarisation catastrophe, formula-plus-cell inputs cannot see the soft phonon.</li>
+<li><strong>The labels are calculations.</strong> PBE dielectric constants differ from experiment by 16.2% over 88 compounds (Petousis et al. 2016, cited in <code>docs/MODEL_UNDERSTANDING.md</code>). JARVIS and the Materials Project differ by more than 25% on 27.6% of 645 shared crystals (<code>research/data_sources.md</code>).</li>
+<li><strong>Unrelaxed, ideal geometry.</strong> A crystal network errs 0.028 less on each check's own calculated structure than on the swapped, unrelaxed one (DEC-037). Films, leakage and breakdown are not modelled.</li>
+</ul>
+
+<h3 id="ch-04-6">4.6 Crystals from DFT: the labels are calculations with known biases, so each target needs its own correction</h3>
+
+<p>The <code>crystals</code> page "Screens existing DFT-calculated crystals by modulus, formation energy and band gap" (<code>src/lib/domains.js</code>). It is the only family whose rows are all computed, and whose models are trained on tens of thousands of crystals rather than hundreds of measurements. Five targets come from the JARVIS-DFT database:</p>
+<ul>
+<li>the Voigt bulk modulus \(K_V\);</li>
+<li>the Voigt shear modulus \(G_V\);</li>
+<li>the formation energy per atom;</li>
+<li>the band gap from the OptB88vdW functional;</li>
+<li>the band gap from the TBmBJ potential.</li>
+</ul>
+<p>To read their scores, one needs to know what a DFT calculation computes and where it is wrong.</p>
+
+<h4>(a) Density functional theory in one page</h4>
+
+<p>A crystal's energy follows from the Schrödinger equation for all its electrons, but their wavefunction depends on \(3N\) coordinates, which is hopeless for a real solid. Hohenberg and Kohn (1964) proved that the ground-state density \(n(\mathbf r)\), a function of three coordinates, determines every ground-state property and minimises an energy functional \(E[n]\). Kohn and Sham (1965) replaced the interacting electrons by fictitious non-interacting ones that have the same density and move in an effective potential:</p>
+\[
+\begin{aligned}
+\left[-\frac{\hbar^2}{2m}\nabla^2+v_{\text{ext}}(\mathbf r)+v_H(\mathbf r)+v_{xc}(\mathbf r)\right]\psi_i(\mathbf r) &amp;= \epsilon_i\,\psi_i(\mathbf r),\\
+n(\mathbf r) &amp;= \sum_{i\,\in\,\text{occ}}|\psi_i(\mathbf r)|^2,\\
+v_H(\mathbf r) &amp;= \frac{e^2}{4\pi\varepsilon_0}\int\frac{n(\mathbf r')}{|\mathbf r-\mathbf r'|}\,d^3r',\qquad
+v_{xc}(\mathbf r)=\frac{\delta E_{xc}[n]}{\delta n(\mathbf r)} .
+\end{aligned}
+\]
+<p>Here \(\psi_i\) and \(\epsilon_i\) are the Kohn-Sham orbitals and eigenvalues, \(v_{\text{ext}}\) is the attraction of the nuclei, \(v_H\) the classical (Hartree) repulsion of the density with itself, and \(v_{xc}\) the exchange-correlation potential, the functional derivative of \(E_{xc}[n]\). The equations are solved self-consistently: guess \(n\), build the potential, solve, rebuild \(n\), and repeat. The total energy is</p>
+\[
+E[n]=T_s[n]+\int v_{\text{ext}}\,n\,d^3r+E_H[n]+E_{xc}[n],
+\]
+<p>where \(T_s\) is the kinetic energy of the non-interacting electrons and \(E_H\) the Hartree energy.</p>
+
+<p>Everything is exact except \(E_{xc}\), and its approximation, the functional, is what distinguishes one database from another. Approximations climb in cost and accuracy:</p>
+<ul>
+<li>the local density approximation (LDA) uses \(n\) at each point;</li>
+<li>generalised gradients (GGA, such as PBE) add \(\nabla n\);</li>
+<li>meta-GGAs add the kinetic-energy density;</li>
+<li>hybrids (such as HSE) mix in exact exchange.</li>
+</ul>
+<p>JARVIS-DFT uses OptB88vdW, the optB88 exchange combined with a non-local van der Waals correlation (Klimeš, Bowler and Michaelides). It describes layered and molecular crystals, held together by dispersion forces, much better than plain GGA. That is why JARVIS chose it.</p>
+
+<h4>Why OptB88vdW gaps are too small and TBmBJ gaps are closer</h4>
+
+<p>The fundamental band gap is a difference of total energies, the ionisation energy minus the electron affinity:</p>
+\[
+E_g = \underbrace{[E(N-1)-E(N)]}_{I} - \underbrace{[E(N)-E(N+1)]}_{A}.
+\]
+<p>The Kohn-Sham gap is a difference of eigenvalues, \(E_g^{KS}=\epsilon_{N+1}-\epsilon_N\). Even with the exact functional, the two differ by the derivative discontinuity \(\Delta_{xc}\): the jump in \(v_{xc}\) when the electron number crosses an integer (Perdew and Levy 1983; Sham and Schlüter 1983),</p>
+\[
+E_g = E_g^{KS}+\Delta_{xc}.
+\]
+<p>Local and semi-local functionals, including GGA and OptB88vdW, are smooth in \(N\). For them \(\Delta_{xc}=0\). Their self-interaction error also spreads the occupied states out and pushes them up. Both effects make the gap too small, typically by 30% to 50% <span class="unv">[unverified]</span>. The project's own count agrees. On the 54 crystals of the JARVIS-Leaderboard measured-gap benchmark, the OptB88vdW gap misses experiment by 1.355 eV on average, and every one of the 54 is an underestimate (DEC-022, <code>docs/MODEL_UNDERSTANDING.md</code> section 5).</p>
+
+<p>The Tran-Blaha modified Becke-Johnson potential (TBmBJ, 2009) is a cheap correction. It replaces the exchange potential by</p>
+\[
+v_x^{\text{TBmBJ}}(\mathbf r)=c\,v_x^{\text{BR}}(\mathbf r)+(3c-2)\frac1\pi\sqrt{\frac{5}{12}}\sqrt{\frac{2t(\mathbf r)}{n(\mathbf r)}},\qquad
+c=\alpha+\beta\left(\frac{1}{V_{\text{cell}}}\int_{\text{cell}}\frac{|\nabla n|}{n}\,d^3r\right)^{1/2}.
+\]
+<p>Here \(v_x^{\text{BR}}\) is the Becke-Roussel exchange potential and \(t\) the kinetic-energy density of the occupied orbitals. \(c\) is one number per crystal, from the cell average of \(|\nabla n|/n\), with fitted \(\alpha\approx-0.012\) and \(\beta\approx1.02\) bohr\(^{1/2}\) <span class="unv">[unverified]</span>.</p>
+<p>The second term grows where the density is low and varies quickly, which is typical of a gap region. It opens the gap, mimicking part of the missing discontinuity. TBmBJ is a potential, not the derivative of an energy functional, so it is used for band structures and not for total energies. It costs about as much as a GGA calculation. On the 53 benchmark crystals that have a TBmBJ value, its error against experiment is 0.476 eV, against 1.355 eV for OptB88vdW. A small set of six HSE values does better still, at 0.268 eV (<code>docs/MODEL_UNDERSTANDING.md</code>). This is why the project added a TBmBJ task (DEC-022). A model can only be as close to a measured gap as the label it learns.</p>
+
+<h4>Formation energy per atom</h4>
+
+<p>The formation energy per atom of a compound with \(n_i\) atoms of element \(i\) per cell is its total energy minus the energies of the same atoms in their elemental reference solids, divided by the number of atoms:</p>
+\[
+\Delta E_f=\frac{E_{\text{tot}}(\text{compound})-\sum_i n_i\,\mu_i}{\sum_i n_i},
+\]
+<p>where \(\mu_i\) is the total energy per atom of element \(i\)'s reference solid, computed with the same functional and settings so that systematic errors partly cancel. A negative \(\Delta E_f\) means the compound is stable against decomposition into its elements. Stability against all competing compounds, the distance to the convex hull, is a different and stricter quantity, and it is not one of the project's targets.</p>
+<p>For scale, the measured formation enthalpy of corundum Al₂O₃ is −1,675.7 kJ/mol <span class="unv">[unverified]</span>. Divided by five atoms and by 96.485 kJ/mol per eV, that is \(-3.47\) eV/atom. <code>docs/MODEL_UNDERSTANDING.md</code> reports the gap between DFT and experiment. JARVIS against experiment is quoted as 0.128 eV/atom on 1,317 materials, a figure the document itself marks [UNVERIFIED]. OQMD, whose elemental energies are fitted to experiment, reaches 0.096 eV/atom. Experiments differ from each other by about 0.082 eV/atom (Kirklin et al. 2015).</p>
+
+<h4>Elastic moduli and the Voigt averages</h4>
+
+<p>In the linear regime, stress and strain are related by the elastic stiffness tensor. In Voigt's six-index notation:</p>
+\[
+\sigma_i=\sum_{j=1}^{6}C_{ij}\,\varepsilon_j,\qquad i,j\in\{1,\dots,6\},
+\]
+<p>where indices 1 to 3 are normal components and 4 to 6 shear components. DFT obtains the 21 independent \(C_{ij}\) of a crystal by applying small strains and computing the stresses. A polycrystal or a powder needs single numbers, and the Voigt average assumes every grain carries the same uniform strain. Apply a pure dilatation \(\varepsilon_1=\varepsilon_2=\varepsilon_3=\varepsilon\), all shears zero. The strain energy density is</p>
+\[
+U=\tfrac12\sum_{i,j\le3}C_{ij}\,\varepsilon^2 .
+\]
+<p>For an isotropic solid with bulk modulus \(K\), the same dilatation changes the volume by \(3\varepsilon\), so \(U=\tfrac12K(3\varepsilon)^2=\tfrac92K\varepsilon^2\). Equating the two gives</p>
+\[
+\begin{aligned}
+K_V &amp;= \frac19\sum_{i,j=1}^{3}C_{ij}=\frac{(C_{11}+C_{22}+C_{33})+2(C_{12}+C_{23}+C_{31})}{9},\\
+G_V &amp;= \frac{(C_{11}+C_{22}+C_{33})-(C_{12}+C_{23}+C_{31})+3(C_{44}+C_{55}+C_{66})}{15}.
+\end{aligned}
+\]
+<p>The shear formula follows the same way, by averaging the shear strain energy over all orientations. Assuming uniform <em>stress</em> instead gives the Reuss averages \(K_R\) and \(G_R\), from the compliance tensor \(S=C^{-1}\). Hill showed that Voigt is an upper bound and Reuss a lower bound, and proposed their mean \(G_{VRH}=(G_V+G_R)/2\) as the best estimate.</p>
+<p>For a cubic crystal, \(K_V=(C_{11}+2C_{12})/3\) and \(G_V=(C_{11}-C_{12}+3C_{44})/5\). With textbook constants for silicon (\(C_{11}=165.7\), \(C_{12}=63.9\), \(C_{44}=79.6\) GPa <span class="unv">[unverified]</span>), these give \(K_V=97.8\) GPa and \(G_V=68.1\) GPa. The Reuss shear modulus is 65.0 GPa, so \(G_V/G_{VRH}=1.02\) for silicon. Over the JARVIS file the median of \(G_V/G_{VRH}\) is 1.072 (<code>research/data_sources.md</code>). The shear label is therefore systematically about 7% above the Hill value most experiments are compared with.</p>
+
+<p>The moduli are learned as \(\log_{10}\) GPa, for three reasons:</p>
+<ol>
+<li>They are positive, so a log-space model cannot predict a negative stiffness (<code>docs/MODEL_UNDERSTANDING.md</code> section 3).</li>
+<li>They span two to three decades, from soft crystals near 1 GPa to diamond near 440 GPa.</li>
+<li>Their errors are proportional. Matbench's <code>log_kvrh</code> and <code>log_gvrh</code> make the same choice.</li>
+</ol>
+<p>Formation energy and band gap can be zero or negative, so they are learned as they are:</p>
+
+<pre><code class="lang-python">TARGETS = {
+    'bulk_modulus_kv': {'transform': 'log10', 'label': 'log10(bulk modulus Kv / GPa), Voigt, OptB88vdW', 'unit': 'log10 GPa'},
+    'shear_modulus_gv': {'transform': 'log10', 'label': 'log10(shear modulus Gv / GPa), Voigt, OptB88vdW', 'unit': 'log10 GPa'},
+    'formation_energy_peratom': {'transform': 'identity', 'label': 'formation energy per atom, eV/atom, OptB88vdW', 'unit': 'eV/atom'},
+    'optb88vdw_bandgap': {'transform': 'identity', 'label': 'band gap, eV, OptB88vdW (a known underestimate of real gaps)', 'unit': 'eV'},
+    # TBmBJ (meta-GGA) gaps, for the 21,559 crystals JARVIS computed them for: much closer to measured gaps than OptB88vdW (DEC-022).
+    # 'exclude': crystals left out of this task entirely (train, validation AND test), so its models can later be scored against measured gaps.
+    # Since DEC-026 the file also lists their chemical systems, and every crystal of those systems is left out too.
+    'mbj_bandgap': {'transform': 'identity', 'label': 'band gap, eV, TBmBJ (closer to measured gaps than OptB88vdW)', 'unit': 'eV',
+                    'exclude': 'bandgap_benchmark_holdout.json'},
+}</code></pre>
+<p class="codesrc">gpu/structure/train_structure.py, lines 40-50</p>
+
+<p>The labels themselves say what each target is: the functional, the averaging, and, for the OptB88vdW gap, "a known underestimate of real gaps". The loader drops excluded crystals and systems, non-numeric values and, for log targets, values that are not positive (<code>load_records</code>, lines 75-104).</p>
+
+<h4>(b) The data: 93,902 JARVIS crystals, split by chemical system</h4>
+
+<p>The source is the JARVIS-DFT 3D file of 2025-09-24 (<code>jdft_3d-9-24-2025.json.zip</code>; Choudhary et al., figshare DOI 10.6084/m9.figshare.6815699, CC BY 4.0). It holds 93,902 crystals. A row is one crystal structure, identified by its JARVIS id, with its calculated properties. Most structures originally came from other databases: 57,345 from the Materials Project, 10,723 from AFLOW and 4,492 from Alexandria (<code>research/data_sources.md</code>). Not every crystal has every label, as the flow below shows.</p>
+
+<pre class="mermaid">flowchart LR
+  A["JARVIS-DFT file: 93,902 crystals"] --> B["formation energy and OptB88vdW gap: all 93,902"]
+  A --> C["bulk modulus Kv: 31,897 after 61,469 na and 536 non-positive"]
+  A --> D["shear modulus Gv: 29,766 after 2,667 non-positive"]
+  A --> E["TBmBJ gap: 21,559 values, 12,234 exactly zero"]
+  E --> F["minus 53 benchmark crystals and 455 more in their 50 systems"]
+  F --> G["21,051 crystals: train 16,884, validation 2,040, test 2,127"]
+  B --> H["held-out systems: train 74,920, validation 9,675, test 9,307"]
+</pre>
+<p class="codesrc">Counts from gpu/README.md (bulk modulus), research/data_sources.md (elastic records), DEC-022 and DEC-026 (TBmBJ), docs/results/20261202T065614Z_nightly_REPORT.md (split sizes).</p>
+
+<p>The group is the chemical system: the sorted set of elements, such as Fe-O. In the held-out-systems split (DEC-014), every crystal of a system goes to the same side, so a test crystal's element combination was never seen in training. DEC-014 introduced this because the first crystal results "were measured on a formula split". That split assigns each reduced formula by hash, and it leaves close relatives (Fe₂O₃ in training, Fe₃O₄ in test) on both sides.</p>
+<p>The neighbour rule of the crystal graphs, an 8 Å cutoff with 12 neighbours and every neighbour tied with the twelfth kept, was fixed by DEC-020 (<code>gpu/README.md</code>). Chapter 10 describes the network.</p>
+
+<p>The TBmBJ task carries one more exclusion, which matters for honesty. The 54 crystals of the JARVIS-Leaderboard measured-gap benchmark (<code>gpu/structure/bandgap_benchmark_holdout.json</code>) are left out of training, validation and test, so that the model can later be scored against measured gaps on crystals it never saw. 53 of the 54 have a TBmBJ value. The data audit found that 22 of the 54 still had a structural twin in the task, and 52 of their 54 formulas were still present. DEC-026 therefore also removed every crystal of the benchmark's 50 chemical systems (Ag-Br, Al-O, C, Ga-N, Ge, Mo-S, O-Sr-Ti, O-Ti, S-Zn, Si and others): 455 more crystals. DEC-026 records that "No score against measured gaps has been computed yet".</p>
+
+<h4>(c) The inputs, and (d) the ladder of baselines</h4>
+
+<p>For crystals the "simple rule" is a ladder of ever richer inputs, scored on held-out systems in the nightly report of 2026-12-02. Each rung adds information:</p>
+<ol>
+<li>the mean;</li>
+<li>a ridge regression on element fractions, roughly a rule of mixtures;</li>
+<li>trees on the fractions, which can learn interactions;</li>
+<li>trees with cell volume and density added, since denser crystals with shorter bonds are stiffer;</li>
+<li>trees with element-property statistics and neighbour geometry (DEC-014);</li>
+<li>the crystal-graph network, which reads the atoms and their neighbours directly.</li>
+</ol>
+
+<div class="tw"><table>
+<thead><tr><th>Property (unit)</th><th>Train / test</th><th>Mean</th><th>Linear</th><th>Trees, fractions</th><th>+cell</th><th>+structure</th><th>One network</th><th>Average of networks</th></tr></thead>
+<tbody>
+<tr><td>Bulk modulus (log10 GPa)</td><td class="n">25,597 / 3,264</td><td class="n">0.3258</td><td class="n">0.1749</td><td class="n">0.1447</td><td class="n">0.1101</td><td class="n">0.09154</td><td class="n">0.101</td><td class="n">0.08481</td></tr>
+<tr><td>Shear modulus (log10 GPa)</td><td class="n">23,890 / 3,045</td><td class="n">0.3639</td><td class="n">0.2571</td><td class="n">0.2196</td><td class="n">0.1862</td><td class="n">0.154</td><td class="n">0.179</td><td class="n">0.1549</td></tr>
+<tr><td>Formation energy (eV/atom)</td><td class="n">74,920 / 9,307</td><td class="n">0.8116</td><td class="n">0.4571</td><td class="n">0.2313</td><td class="n">0.1988</td><td class="n">0.1295</td><td class="n">0.04436</td><td class="n">0.03718</td></tr>
+<tr><td>Band gap, OptB88vdW (eV)</td><td class="n">74,920 / 9,307</td><td class="n">0.9454</td><td class="n">0.7528</td><td class="n">0.4144</td><td class="n">0.3532</td><td class="n">0.307</td><td class="n">0.2052</td><td class="n">0.1836</td></tr>
+<tr><td>Band gap, TBmBJ (eV)</td><td class="n">16,884 / 2,127</td><td class="n">1.825</td><td class="n">1.21</td><td class="n">0.7456</td><td class="n">0.7201</td><td class="n">0.5517</td><td class="n">0.5233</td><td class="n">0.4777</td></tr>
+</tbody></table></div>
+<p class="codesrc">docs/results/20261202T065614Z_nightly_REPORT.md: test MAE on held-out chemical systems. "One network" is the mean over single runs.</p>
+
+<p>Reading across the rows gives a lesson in physics as well as in machine learning. Formation energy is a property of local bonding: who is bonded to whom, and at what distance. Structure-aware networks are dramatically better there, 0.037 eV/atom against 0.13 for the best trees. The moduli are more nearly a property of average composition and density, and there the best trees almost catch up. The OptB88vdW gap falls in between.</p>
+
+<p><code>docs/MODEL_UNDERSTANDING.md</code> sets these errors beside published results, which used less strict random splits:</p>
+<ul>
+<li>formation energy: the project scores 0.0480 eV/atom on a formula split and 0.0525 on held-out systems, against 0.063 for CGCNN and 0.033 for ALIGNN;</li>
+<li>OptB88vdW gap: 0.1795 and 0.2038 eV, against 0.20 and 0.14.</li>
+</ul>
+<p>The project's file is also newer, and 1.7 times larger.</p>
+<p>The same document makes the more important comparison: the model's error against its label, set beside the label's error against experiment. For the OptB88vdW gap, the label misses experiment by 1.355 eV and the model misses the label by 0.191 eV. The label is the larger error "about 7 times". For bulk modulus, on 21 mostly simple materials, the JARVIS \(K_V\) misses measured values by 5.73 GPa, a mean relative error of 6.4% (silicon: 87.3 against 99.2 GPa).</p>
+
+<h4>(e) What the page does, and how the models score</h4>
+
+<p>The page does not invent crystals. The crystal finder (<code>src/components/sim/crystalScreen.js</code>) loads the held-out test crystals of each task from <code>public/pipeline/crystal_&lt;target&gt;.json</code>, each with its DFT-calculated value and three predictions: the network average, the strongest trees and the blend. Visitors filter by thresholds. The moduli are stored in \(\log_{10}\) GPa, and the page converts them "to GPa for people and back to log10 for every comparison". Every crystal shown is a real JARVIS entry with a calculated value, so the page is a screening tool whose predictions can be checked against the calculation on the same row.</p>
+
+<div class="tw"><table>
+<thead><tr><th>Task</th><th>Test crystals / systems</th><th>Network avg</th><th>Trees</th><th>Blend</th><th>Recommended</th><th>Verdict, network minus trees [95%]</th><th>90% half-width (coverage)</th></tr></thead>
+<tbody>
+<tr><td>Bulk modulus</td><td class="n">3,264 / 1,588</td><td class="n">0.08481</td><td class="n">0.09154</td><td class="n">0.08189</td><td>blend</td><td>clearly better on average, −0.006738 [−0.01128, −0.002616]; single runs clearly worse in 10 of 10</td><td class="n">0.1383 (0.8836)</td></tr>
+<tr><td>Shear modulus</td><td class="n">3,045 / 1,515</td><td class="n">0.1549</td><td class="n">0.154</td><td class="n">0.1481</td><td>blend</td><td>no clear difference, +0.0009419 [−0.003755, +0.005657]</td><td class="n">0.2876 (0.8874)</td></tr>
+<tr><td>Formation energy</td><td class="n">9,307 / 3,309</td><td class="n">0.03718</td><td class="n">0.1295</td><td class="n">0.07444</td><td>network</td><td>clearly better, −0.09231 [−0.09958, −0.08576]; single runs clearly better in 10 of 10</td><td class="n">0.07266 (0.8854)</td></tr>
+<tr><td>Gap, OptB88vdW</td><td class="n">9,307 / 3,309</td><td class="n">0.1836</td><td class="n">0.307</td><td class="n">0.2266</td><td>network</td><td>clearly better, −0.1234 [−0.1421, −0.1028]; single runs clearly better in 10 of 10</td><td class="n">0.4247 (0.8735)</td></tr>
+<tr><td>Gap, TBmBJ</td><td class="n">2,127 / 1,216</td><td class="n">0.4727</td><td class="n">0.5517</td><td class="n">0.4693</td><td>blend</td><td>−0.07895 [−0.1352, −0.01512]; clean test only on the first night</td><td class="n">1.038 (0.8801)</td></tr>
+</tbody></table></div>
+<p class="codesrc">public/pipeline/index.json and docs/results/20261211T061729Z_nightly_REPORT.md. Moduli in log10 GPa, energies in eV/atom, gaps in eV.</p>
+
+<p>Under the wording rule, the bulk-modulus verdict reads: "The average of 10 networks is clearly better than the strongest trees on held-out systems; one network at a time is clearly better in 0 of 10". The blend is clearer still, −0.009653 [−0.0122, −0.007488].</p>
+<p>The shear recommendation moved from trees to blend by DEC-034. On the 2,831 validation crystals, blend minus trees was −0.00657 [−0.00875, −0.00439], clearly better, while the network average was no different from the trees. The rule was written in advance (DEC-028), and the change was made by a reviewed commit (DEC-018).</p>
+<p>For TBmBJ, DEC-022 fixed the rule before the first night, and only that night counts as a clean test. Later nights score the same test crystals again with more seeds, and the export says so.</p>
+
+<aside class="key"><p>A formation-energy error of 0.037 eV/atom against the DFT label is smaller than the label's own disagreement with experiment, which the project's documents put at roughly 0.1 eV/atom. Past that point, better models of the label do not get closer to the real material. That is why DEC-002 insists on calling these values calculations, and why the nightly report says "a win here is not a new material".</p></aside>
+
+<h4>(f) Known limits</h4>
+<ul>
+<li><strong>0 K and perfect crystals.</strong> Temperature, defects and disorder are absent. Gaps are underestimated, strongly so by OptB88vdW, and the Voigt shear modulus sits 7% above Hill at the median.</li>
+<li><strong>Placeholders and zeros.</strong> 131 \(K_V\) and 361 \(G_V\) values lie below 1 GPa, including 26 Heusler records with identical placeholders of 0.19 and 0.32 GPa (<code>research/data_audit_2026-11-28.md</code>, finding 4). 12,234 TBmBJ gaps are exactly zero, and no model is constrained to predict a gap of zero or more.</li>
+<li><strong>Held-out systems are not held-out elements.</strong> DEC-016 adds the harder held-out-element test.</li>
+</ul>
+
+<h3 id="ch-04-7">4.7 Surfactants: each CH₂ added to the tail halves the critical micelle concentration</h3>
+
+<p>The <code>surfactants</code> page (family id <code>cleaning</code>) "Filters measured surfactants by their critical micelle concentration and surface tension; predictions are marked" (<code>src/lib/domains.js</code>). A surfactant molecule has a water-loving head and an oil-loving tail. In water it first adsorbs at the surface, lowering the surface tension \(\gamma\). Above a threshold concentration, the critical micelle concentration (CMC), further molecules assemble into micelles instead. The free monomer concentration, and with it \(\gamma\), then barely changes. The two targets are pCMC \(=-\log_{10}(\text{CMC}/\text{mol L}^{-1})\), where larger means more efficient, and the surface tension at the CMC, \(\gamma_{\text{CMC}}\) in mN/m, where lower means more effective.</p>
+
+<h4>(a) The Gibbs adsorption isotherm, Szyszkowski, and Klevens</h4>
+
+<p><strong>Gibbs adsorption isotherm.</strong> At constant temperature, the Gibbs-Duhem relation for a surface gives \(d\gamma=-\sum_i\Gamma_i\,d\mu_i\), where \(\Gamma_i\) is the surface excess of species \(i\) (mol/m²) and \(\mu_i\) its chemical potential. For one dilute non-ionic surfactant at concentration \(c\), \(d\mu=RT\,d\ln c\), so</p>
+\[
+\Gamma=-\frac{1}{nRT}\,\frac{d\gamma}{d\ln c},
+\]
+<p>with \(n=1\) for a non-ionic surfactant and \(n=2\) for a 1:1 ionic one without added salt, because the counter-ion adsorbs with it. The slope of \(\gamma\) against \(\ln c\) just below the CMC therefore measures how densely the molecules pack at the surface.</p>
+<p><strong>Szyszkowski equation.</strong> Suppose adsorption follows a Langmuir isotherm, \(\Gamma=\Gamma_\infty K_Lc/(1+K_Lc)\), where \(\Gamma_\infty\) is the saturated surface excess and \(K_L\) the adsorption constant. Substituting into the Gibbs equation and integrating from \(c=0\), where \(\gamma=\gamma_0\), gives</p>
+\[
+\begin{aligned}
+d\gamma &amp;= -RT\,\Gamma_\infty\frac{K_Lc}{1+K_Lc}\,\frac{dc}{c} = -RT\,\Gamma_\infty\frac{K_L\,dc}{1+K_Lc},\\
+\gamma &amp;= \gamma_0 - RT\,\Gamma_\infty\ln(1+K_Lc).
+\end{aligned}
+\]
+<p>Here \(\gamma_0\approx72\) mN/m for water at 25 °C. At \(K_Lc\gg1\), \(\gamma\) falls linearly in \(\ln c\) with slope \(-RT\Gamma_\infty\), until the CMC stops it. So \(\gamma_{\text{CMC}}=\gamma_0-RT\Gamma_\infty\ln(1+K_L\,\text{CMC})\) depends on three things: how tightly the molecules pack (\(\Gamma_\infty\)), how strongly they adsorb (\(K_L\)), and how late micellisation intervenes (the CMC).</p>
+
+<div class="example"><p class="exh">Worked example: from a slope to an area per molecule</p>
+<p>Suppose a non-ionic surfactant lowers \(\gamma\) by 16 mN/m per decade of concentration just below its CMC at 25 °C.</p>
+<ol>
+<li>\(\Gamma = \dfrac{0.016\ \text{N/m}}{8.314\times298.15\times\ln 10}=2.80\times10^{-6}\) mol/m².</li>
+<li>The area per molecule is \(1/(\Gamma N_A)=1/(2.80\times10^{-6}\times6.022\times10^{23})=5.9\times10^{-19}\) m², or 0.59 nm².</li>
+</ol>
+<p>That is a plausible footprint for a head group with a short polyether chain <span class="unv">[unverified]</span>.</p></div>
+
+<p><strong>Klevens rule.</strong> Micellisation is driven by the hydrophobic effect. Moving a CH₂ group from water into the oily core of a micelle lowers the free energy by roughly \(\Delta g_{\text{CH}_2}\approx-3\) kJ/mol <span class="unv">[unverified]</span>. In the pseudo-phase model, the standard free energy of micellisation is \(\Delta G^\circ_{\text{mic}}\approx(1+\beta)RT\ln x_{\text{CMC}}\), where \(x_{\text{CMC}}\) is the CMC as a mole fraction and \(\beta\) the fraction of counter-ions bound to an ionic micelle (\(\beta=0\) for non-ionics). If that free energy is a head-group term plus \(n_C\) equal tail increments, then</p>
+\[
+\begin{aligned}
+(1+\beta)RT\ln x_{\text{CMC}} &amp;= \Delta G_{\text{head}}+n_C\,\Delta g_{\text{CH}_2},\\
+\log_{10}\text{CMC} &amp;= A - B\,n_C,\qquad B=\frac{-\Delta g_{\text{CH}_2}}{2.303(1+\beta)RT}.
+\end{aligned}
+\]
+<p>This is the Klevens equation (1953). With \(\Delta g_{\text{CH}_2}=-2.9\) kJ/mol, \(B\approx0.5\) for non-ionics, so the CMC falls by a factor of about 3 per CH₂. For ionics with \(\beta\approx0.65\), \(B\approx0.3\), a factor of 2. In pCMC terms, \(\text{pCMC}=-A+Bn_C\): a straight line in the carbon count.</p>
+
+<h4>(b) The data: SURFPRO, grouped by the paper that measured it</h4>
+
+<p>Both targets come from SURFPRO (Hödl et al., <em>Digital Discovery</em> 2025, DOI 10.1039/D4DD00393D; Zenodo record 15861809, CC BY 4.0), which holds 1,624 surfactants (<code>domains/cleaning/README.md</code>). A row is one surfactant, given as SMILES with counter-ions, with its type, measurement temperature and one measured value:</p>
+<ul>
+<li><strong>pCMC:</strong> 1,395 rows in 115 groups, the largest of 150.</li>
+<li><strong>Surface tension:</strong> 972 rows in 190 groups, the largest of 70.</li>
+</ul>
+<p>The group is the measurement reference (<code>group_meas_pCMC</code>, <code>group_meas_AW_ST_CMC</code>), so cross-validation asks how well the model predicts a new paper's compounds. That is hard, because "sources differ more than molecules": 58% of the surface-tension variance lies between reference groups (<code>gpu/README.md</code>).</p>
+<p>Gemini cationics dominate. They make up 497 of the pCMC rows and 416 of the tension rows (<code>public/pipeline/tab_cleaning_pcmc.json</code> and <code>tab_cleaning_tension.json</code>, counted for this chapter). 1,311 of the 1,395 pCMC rows were measured at 25 °C. pCMC spans 0.009 to 6.80 (median 3.10), and surface tension 18.0 to 61.9 mN/m (median 35.6).</p>
+
+<h4>(c) The inputs</h4>
+
+<p>Each molecule becomes several blocks of inputs (<code>gpu/data.py</code>, <code>_load_cleaning</code>; <code>domains/cleaning/README.md</code>):</p>
+<ul>
+<li>217 RDKit 2D descriptors;</li>
+<li>512-bit Morgan count fingerprints;</li>
+<li>the surfactant type as eight one-hot flags;</li>
+<li>the CMC temperature.</li>
+</ul>
+<p>Missing values are filled with the median and get a was-missing flag, and constant columns are dropped. The fingerprint counts carbon chains and head-group fragments directly, which is the information Klevens needs. The descriptors add polarity, size and charge.</p>
+
+<h4>(d) The simple rule, tested on the project's own rows</h4>
+
+<p>The Klevens rule can be checked on the project's own data. The pCMC export contains a clean homologous series, the sodium <i>n</i>-alkyl sulfates from C6 to C18 except C17, all at 25 °C. A least-squares line through those 12 rows, computed for this chapter from <code>public/pipeline/tab_cleaning_pcmc.json</code>, gives</p>
+\[
+\text{pCMC}=-1.484+0.299\,n_C ,
+\]
+<p>with a mean absolute residual of 0.046. The slope of 0.299 is the textbook ionic value: a factor of \(10^{0.299}=1.99\) per CH₂. The line puts the CMC of sodium dodecyl sulfate at 7.8 mM, against the familiar 8 mM <span class="unv">[unverified]</span>.</p>
+<p>On the same 12 rows, the out-of-fold tree predictions stored in the export miss by 0.165 on average. The comparison favours the line, which was fitted to these same points, but the shape of the misses is instructive. The trees overestimate the short chains (C6: 0.67 against 0.38) and underestimate the long ones (C18: 3.52 against 3.96). Trees cannot extrapolate a straight line, so they flatten the ends towards the middle of what they have seen.</p>
+
+<figure class="fig"><svg viewBox="0 0 520 310" role="img" aria-label="pCMC of sodium alkyl sulfates against carbon number, with the Klevens straight line and the trees' out-of-fold predictions, which flatten at both ends">
+<line x1="60" y1="260" x2="480" y2="260" fill="none" stroke="currentColor"/>
+<line x1="60" y1="260" x2="60" y2="35" fill="none" stroke="currentColor"/>
+<text x="90" y="278" font-size="13" text-anchor="middle">6</text><text x="150" y="278" font-size="13" text-anchor="middle">8</text><text x="210" y="278" font-size="13" text-anchor="middle">10</text><text x="270" y="278" font-size="13" text-anchor="middle">12</text><text x="330" y="278" font-size="13" text-anchor="middle">14</text><text x="390" y="278" font-size="13" text-anchor="middle">16</text><text x="450" y="278" font-size="13" text-anchor="middle">18</text>
+<text x="52" y="264" font-size="13" text-anchor="end">0</text><text x="52" y="214" font-size="13" text-anchor="end">1</text><text x="52" y="164" font-size="13" text-anchor="end">2</text><text x="52" y="114" font-size="13" text-anchor="end">3</text><text x="52" y="64" font-size="13" text-anchor="end">4</text>
+<line x1="60" y1="259.4" x2="480" y2="49.9" fill="none" stroke="currentColor" class="acc" stroke-width="2"/>
+<circle cx="90" cy="241.2" r="4"/><circle cx="120" cy="227.1" r="4"/><circle cx="150" cy="217.3" r="4"/><circle cx="180" cy="198.9" r="4"/><circle cx="210" cy="186.0" r="4"/><circle cx="240" cy="170.9" r="4"/><circle cx="270" cy="155.4" r="4"/><circle cx="300" cy="141.7" r="4"/><circle cx="330" cy="126.1" r="4"/><circle cx="360" cy="114.0" r="4"/><circle cx="390" cy="90.1" r="4"/><circle cx="450" cy="62.1" r="4"/>
+<rect x="86" y="222.7" width="8" height="8" fill="none" stroke="currentColor"/><rect x="116" y="215.5" width="8" height="8" fill="none" stroke="currentColor"/><rect x="146" y="206.5" width="8" height="8" fill="none" stroke="currentColor"/><rect x="176" y="179.0" width="8" height="8" fill="none" stroke="currentColor"/><rect x="206" y="179.6" width="8" height="8" fill="none" stroke="currentColor"/><rect x="236" y="162.0" width="8" height="8" fill="none" stroke="currentColor"/><rect x="266" y="153.6" width="8" height="8" fill="none" stroke="currentColor"/><rect x="296" y="139.8" width="8" height="8" fill="none" stroke="currentColor"/><rect x="326" y="123.7" width="8" height="8" fill="none" stroke="currentColor"/><rect x="356" y="113.5" width="8" height="8" fill="none" stroke="currentColor"/><rect x="386" y="102.1" width="8" height="8" fill="none" stroke="currentColor"/><rect x="446" y="79.8" width="8" height="8" fill="none" stroke="currentColor"/>
+<circle cx="80" cy="50" r="4"/><text x="92" y="55" font-size="13">measured</text>
+<rect x="76" y="66" width="8" height="8" fill="none" stroke="currentColor"/><text x="92" y="75" font-size="13">trees, out of fold</text>
+<line x1="72" y1="90" x2="88" y2="90" fill="none" stroke="currentColor" class="acc" stroke-width="2"/><text x="92" y="95" font-size="13">Klevens line, slope 0.299</text>
+<text x="270" y="302" font-size="13" text-anchor="middle">carbon atoms in the tail, n_C</text>
+<text x="18" y="150" font-size="13" text-anchor="middle" transform="rotate(-90 18 150)">pCMC</text>
+</svg><figcaption>Sodium <i>n</i>-alkyl sulfates in the SURFPRO pCMC rows (circles), the Klevens line fitted to them (accent), and the trees' out-of-fold predictions from <code>public/pipeline/tab_cleaning_pcmc.json</code> (squares). The physics is a straight line. The trees lie close to it in the middle of the series and drift towards the series mean at both ends.</figcaption></figure>
+
+<p>The same check flags a possible data problem. The alkyltrimethylammonium bromides follow the Klevens line from C12 to C18 (pCMC 1.854, 2.444, 3.009, 3.456). The C8 and C10 rows, however, read 3.854 and 2.322, higher than C12, although a shorter tail must have a <em>higher</em> CMC and so a lower pCMC. Textbook CMCs for these two compounds, about 0.13 and 0.065 mol/L, would give pCMC values near 0.9 and 1.2 <span class="unv">[unverified]</span>. Are these two labels unit or transcription errors? They have not been checked against the source paper; <code>research/data_sources.md</code> records the question and the next step, and the training rows are unchanged. Here the trees (1.70 and 1.63) sit closer to the physics than the labels do, and the scoring counts that against them.</p>
+
+<h4>(e) What the page does, and how the models score</h4>
+
+<p>The finder (<code>src/components/sim/SurfactantFinder.jsx</code>) filters the measured surfactants by CMC and surface-tension thresholds. It uses the measured value where one exists, marks predictions as predictions, and judges a predicted value at the cautious edge of its interval. The exported model (<code>public/pipeline/surfactants.json</code>) is gradient boosting with 300 trees of depth 4:</p>
+<ul>
+<li>pCMC: cross-validated MAE 0.5519, half-width 1.261, against 0.8885 for the mean;</li>
+<li>surface tension: 4.775 mN/m, half-width 10.11, against 5.464 for the mean.</li>
+</ul>
+
+<p>The nightly scores:</p>
+<ul>
+<li><strong>pCMC</strong> (1,395 rows, 115 groups): network 0.5846, trees 0.5266, blend 0.5306, mean 0.8991. Network against trees: no clear difference, +0.05799, interval [−0.006235, +0.1108]. Blend against trees: no clear difference, +0.004016, interval [−0.02319, +0.02669]. The trees are recommended, with a half-width of ±1.242, a factor of 17, at coverage 0.899.</li>
+<li><strong>Surface tension</strong> (972 rows, 190 groups): network 5.22, trees 4.844, blend 4.936, mean 5.547 mN/m. Here the trees are clearly better than the network, by +0.3756 [+0.1529, +0.5955] network minus trees. Blend against trees: no clear difference, +0.09165, interval [−0.02153, +0.2015]. The half-width is ±10.23 mN/m at coverage 0.9002.</li>
+</ul>
+<p>Surface tension is the project's weakest family. The best model improves on the mean by only 0.7 mN/m, and <code>docs/MODEL_UNDERSTANDING.md</code> gives the trees an \(R^2\) of 0.106.</p>
+
+<p>Two decisions turn the physics of "unlike anything seen" into rules. DEC-040 flags a compound as <em>outside the training data</em> when fewer than two reference groups have measured a compound with count-Morgan Tanimoto similarity of at least 0.5. The trees are clearly worse on flagged rows:</p>
+<ul>
+<li>surface tension: 15.6% flagged, 8.24 against 4.22 mN/m, difference +4.02, interval [+0.36, +7.98];</li>
+<li>pCMC: 14.3% flagged, 0.690 against 0.499, +0.190, interval [+0.062, +0.344].</li>
+</ul>
+<p>DEC-041 then gives flagged and unflagged rows their own split-conformal interval:</p>
+<ul>
+<li><strong>pCMC: adopted.</strong> It covers 89.5% of flagged rows, with widths ±1.41 flagged and ±1.18 unflagged.</li>
+<li><strong>Surface tension: not adopted.</strong> Flagged coverage was 84.9% against a required 85%. "The rule decides, also on a 0.1-point miss."</li>
+</ul>
+<p>DEC-039 keeps the 70 rows of Pałkowski et al. (2013), one homologous series of bis-imidazolium gemini surfactants, at full weight. Within that series, surface tension falls with chain length (\(r=-0.89\) against carbon count), as Szyszkowski and Klevens would expect. Yet with the paper held out, predictions for it span only 38.9 to 53.0 mN/m against true values of 26.4 to 61.9.</p>
+
+<h4>(f) Known limits</h4>
+<ul>
+<li><strong>Sources differ more than molecules.</strong> Grouped CV mostly asks the model to predict a new paper's chemotype. Within other references, the surface-tension trend with carbon count is inconsistent (median \(r=+0.10\), <code>gpu/README.md</code>).</li>
+<li><strong>Unrecorded conditions.</strong> Purity, counter-ion, salt and temperature all matter. Nearly all pCMC rows are at 25 °C, and missing tension temperatures get the median.</li>
+<li><strong>Cleaning is more than CMC and \(\gamma\).</strong> Formulation, soil, surface and water hardness decide real cleaning (<code>domains/cleaning/README.md</code>).</li>
+</ul>
+
+<h3 id="ch-04-8">4.8 Solubility: the GSE writes water solubility as a crystal-lattice cost plus a hydrophobic cost</h3>
+
+<p>The <code>solubility</code> page (family id <code>chemistry</code>, trained offline) "Screens existing compounds by water solubility and lets you inspect the picks that missed the measured target" (<code>src/lib/domains.js</code>). The target is \(\log S\), the base-10 logarithm of the molar solubility in water (mol/L) at about 25 °C. It is the most widely modelled property in cheminformatics, and also one of the noisiest.</p>
+
+<h4>(a) A thermodynamic cycle for dissolving a solid</h4>
+
+<p>Dissolving a crystalline solid can be split into two imaginary steps:</p>
+<ol>
+<li>melt the crystal into a supercooled liquid at the solution temperature \(T\);</li>
+<li>mix that liquid with water.</li>
+</ol>
+<p>For the first step, the ideal solubility (mole fraction \(x\)) of a solid follows from equating the chemical potentials of the solid and of the dissolved liquid. Neglecting the heat-capacity difference, this gives</p>
+\[
+\ln x_{\text{ideal}}=-\frac{\Delta H_m}{R}\left(\frac1T-\frac1{T_m}\right)=-\frac{\Delta S_m\,(T_m-T)}{RT},
+\]
+<p>where \(\Delta H_m=T_m\Delta S_m\) is the enthalpy of melting and \(T_m\) the melting point. Walden's rule says many rigid organic molecules have \(\Delta S_m\approx56.5\) J/(mol K). At 298 K, \(\log_{10}x_{\text{ideal}}=-56.5(T_m-T)/(2.303\times8.314\times298)=-0.0099\,(T_m-T)\). That is the origin of the "\(-0.01(T_m-25)\)" term, with \(T_m\) in °C. A liquid has no crystal to break, so the term is zero for it.</p>
+<p>For the second step, the octanol-water partition coefficient \(K_{ow}\) measures how much the molecule prefers an oily environment to water. If the liquid solute is assumed to mix freely with octanol, its water solubility is its octanol solubility divided by \(K_{ow}\). Yalkowsky and co-workers put \(\log S_{\text{oct}}\approx0.5\) on average. Together these give the General Solubility Equation (GSE):</p>
+\[
+\log S = 0.5-0.01\,(T_m-25)-\log K_{ow},
+\]
+<p>with \(S\) in mol/L and \(T_m\) in °C (the middle term is set to zero for liquids). It has no fitted parameters per compound. Delaney's ESOL (2004) is the empirical cousin that needs no melting point:</p>
+\[
+\log S = 0.16-0.63\,c\log P-0.0062\,\mathrm{MW}+0.066\,\mathrm{RB}-0.74\,\mathrm{AP},
+\]
+<p>where \(c\log P\) is a calculated \(\log K_{ow}\), MW the molar mass, RB the number of rotatable bonds and AP the aromatic proportion, the fraction of heavy atoms that are aromatic. Aromatic, flat molecules pack well in crystals and have high melting points, so AP partly stands in for the missing \(T_m\) term.</p>
+
+<h4>(b) The data: AqSolDB</h4>
+
+<p>The rows are AqSolDB (Sorkun, Khetan and Er, <em>Scientific Data</em> 2019; Harvard Dataverse DOI 10.7910/DVN/OVHAW8; CC0): 9,982 compounds after cleaning, merged from nine source datasets (<code>domains/chemistry/README.md</code>). A row is one compound with its curated \(\log S\) and a reliability group:</p>
+<ul>
+<li>G1: a single measurement (7,746 rows);</li>
+<li>G3 and G5: more reliable, agreeing values.</li>
+</ul>
+<p>The group is the first 14-character block of the InChIKey, which encodes the molecular skeleton. Stereoisomers and some salt forms of one molecule therefore stay together: 9,671 groups, with 7,982 training and 2,000 test rows. The target has mean −2.89 and standard deviation 2.37.</p>
+
+<h4>(c) The inputs, and why logP dominates</h4>
+
+<p>The model uses the 17 RDKit descriptors shipped in the curated file (<code>domains/chemistry/work/prepare.py</code>):</p>
+<ul>
+<li><code>MolWt</code>, <code>MolLogP</code>, <code>MolMR</code> and <code>HeavyAtomCount</code>;</li>
+<li>H-bond acceptor and donor counts, heteroatoms, rotatable bonds and valence electrons;</li>
+<li>aromatic, saturated and aliphatic ring counts and the total ring count;</li>
+<li><code>TPSA</code>, <code>LabuteASA</code>, <code>BalabanJ</code> and <code>BertzCT</code>.</li>
+</ul>
+<p>The GSE predicts that \(\log K_{ow}\) carries most of the signal, and the trees agree: <code>MolLogP</code> holds 0.717 of the importance. Swept along logP, the network's prediction falls by 0.52 \(\log S\) per logP unit, and it decreases for 99% of rows (<code>domains/chemistry/README.md</code>). The GSE slope is −1. The data's own one-line fit, below, gives −0.42, because logP also correlates with size and with melting point, which the GSE treats separately. Ring counts and <code>BertzCT</code> are the descriptors that can stand in, weakly, for the missing melting point.</p>
+
+<h4>(d) The simple rules against the models, on the same test rows</h4>
+
+<p>For this chapter, the GSE in its liquid form (no melting point is available, so \(T_m\) is taken as 25 °C), ESOL with Delaney's published coefficients, and a one-variable line in logP were scored on the family's own grouped test split. A short script recreated the split from <code>domains/chemistry/work/data/data_curated.csv</code> with the rule of <code>domains/chemistry/work/prepare.py</code> (grouped 80/20, seed 42). It reproduced the 7,982/2,000 split and the mean baseline of 1.922 exactly. ESOL's aromatic proportion was computed with RDKit from the SMILES, and 1,999 of the 2,000 test molecules parsed.</p>
+
+<div class="tw"><table>
+<thead><tr><th>Predictor of log S</th><th>Fitted on</th><th>Test MAE, 2,000 rows</th></tr></thead>
+<tbody>
+<tr><td>Training mean</td><td>7,982 training rows</td><td class="n">1.922</td></tr>
+<tr><td>GSE, liquid form: \(0.5-\log P\)</td><td>nothing</td><td class="n">1.939</td></tr>
+<tr><td>One line: \(-2.070-0.420\log P\)</td><td>training rows</td><td class="n">1.472</td></tr>
+<tr><td>ESOL, published coefficients</td><td>Delaney's 2004 data</td><td class="n">1.267</td></tr>
+<tr><td>Gradient-boosted trees, untuned</td><td>training rows</td><td class="n">0.834</td></tr>
+<tr><td>Gradient-boosted trees, tuned</td><td>training rows</td><td class="n">0.777</td></tr>
+<tr><td>Network, five seeds</td><td>training rows</td><td class="n">0.761</td></tr>
+</tbody></table></div>
+<p class="codesrc">First four rows: computed for this chapter (illustrative; one fixed split). Last three: domains/chemistry/README.md.</p>
+
+<p>The liquid-form GSE is no better than the mean, and it is biased. Its predictions are on average 1.34 log units too high, because most of these compounds are solids and the missing \(-0.01(T_m-25)\) term is large. A melting point of 159 °C would account for exactly that bias. ESOL, which partly encodes the crystal penalty through aromaticity, cuts the error by a third without any refitting. The learned models halve it again.</p>
+<p>The README calls the network against the tuned trees "a tie": −0.016 [−0.035, +0.003]. On a scaffold split, where ring systems are unseen in training, both score about 1.00, a factor of ten.</p>
+
+<h4>(e) What the page does, and how the models score</h4>
+
+<p>The page does not propose molecules. The property finder (<code>src/components/sim/PropertyFinder.jsx</code>) works on the out-of-fold predictions of the training compounds. It picks the compounds predicted to meet a solubility target and reports what fraction of the picks really meet it, compared with picking at random: precision and recall. It also lets the visitor open the picks that missed.</p>
+<p>The nightly scores (7,982 rows, 7,736 groups):</p>
+<ul>
+<li><strong>Errors.</strong> Network 0.7452, trees 0.7736, blend 0.7298, mean 1.884.</li>
+<li><strong>Network against trees.</strong> The average of five networks is clearly better than the strongest trees, −0.02841, interval [−0.0398, −0.01696]. One network at a time is clearly better in 0 of 5.</li>
+<li><strong>Blend against trees: clearly better,</strong> −0.04383, interval [−0.04993, −0.03774].</li>
+<li><strong>Recommendation.</strong> The blend, with a half-width of ±1.667, a factor of 46, at coverage 0.9005.</li>
+</ul>
+
+<aside class="note"><p>How close is 0.73 to the floor? Laboratories disagree on aqueous solubility by about 0.5 to 0.6 log units, and on single compounds by up to 1.0 (Llompart et al. 2024, cited in <code>docs/MODEL_UNDERSTANDING.md</code>). On AqSolDB's more reliable rows, the family's network reaches 0.5645 (<code>domains/chemistry/README.md</code>). The model is above the noise floor, but not far above it.</p></aside>
+
+<h4>(f) Known limits</h4>
+<ul>
+<li><strong>No melting point.</strong> The largest physical term of the GSE must be inferred from 2D descriptors, and polymorphs share one label.</li>
+<li><strong>pH and temperature are not controlled.</strong> This matters for ionisable compounds. Salts are present, with under 1% effect (data audit, finding 10).</li>
+<li><strong>New ring systems cost a factor of ten</strong> (the scaffold split).</li>
+</ul>
+
+<h3 id="ch-04-9">4.9 Corrosion: corrosion is an electrochemical current, and Faraday's law turns that current into millimetres per year</h3>
+
+<p>The <code>corrosion</code> page (family id <code>corrosives</code>) "Predicts the corrosion rate of materials in a solution you describe, and ranks them against the limit you accept" (<code>src/lib/domains.js</code>). The target is the uniform corrosion rate \(r\), the thickness of metal lost per year, in mm/yr, learned as \(\log_{10}r\).</p>
+
+<h4>(a) Two half-reactions and a mixed potential</h4>
+
+<p>A metal corroding in a solution is a short-circuited electrochemical cell on one surface. At anodic sites the metal oxidises, for example \(\mathrm{Fe}\to\mathrm{Fe^{2+}}+2e^-\). At cathodic sites the electrons are consumed, by hydrogen evolution in acid (\(2\mathrm{H^+}+2e^-\to\mathrm{H_2}\)) or by oxygen reduction in neutral, aerated water (\(\mathrm{O_2}+2\mathrm{H_2O}+4e^-\to4\mathrm{OH^-}\)). No net current leaves the metal, so the two rates must be equal.</p>
+<p>Each reaction's current density \(i\) depends on the electrode potential through the Butler-Volmer equation. Far from equilibrium it reduces to Tafel's law, a straight line on a plot of potential against \(\log|i|\):</p>
+\[
+\eta = b\,\log_{10}\frac{i}{i_0},\qquad b=\frac{2.303RT}{\alpha F}.
+\]
+<p>Here \(\eta\) is the overpotential, \(i_0\) the exchange current density and \(\alpha\) the transfer coefficient. For \(\alpha=0.5\) at 25 °C, \(b=0.118\) V per decade. The metal settles at the potential where the anodic and cathodic lines cross, the corrosion potential \(E_{\text{corr}}\). The current there is the corrosion current \(i_{\text{corr}}\). This is the Wagner-Traud mixed-potential theory, and the Evans diagram draws it.</p>
+
+<figure class="fig"><svg viewBox="0 0 540 300" role="img" aria-label="Evans diagram: potential against log current density, with an anodic metal-dissolution Tafel line rising and a cathodic hydrogen-evolution Tafel line falling, crossing at the corrosion potential and corrosion current">
+<line x1="70" y1="248" x2="490" y2="248" fill="none" stroke="currentColor"/>
+<line x1="70" y1="248" x2="70" y2="30" fill="none" stroke="currentColor"/>
+<text x="70" y="266" font-size="13" text-anchor="middle">−8</text><text x="140" y="266" font-size="13" text-anchor="middle">−7</text><text x="210" y="266" font-size="13" text-anchor="middle">−6</text><text x="280" y="266" font-size="13" text-anchor="middle">−5</text><text x="350" y="266" font-size="13" text-anchor="middle">−4</text><text x="420" y="266" font-size="13" text-anchor="middle">−3</text><text x="490" y="266" font-size="13" text-anchor="middle">−2</text>
+<text x="62" y="44" font-size="13" text-anchor="end">0</text><text x="62" y="96" font-size="13" text-anchor="end">−0.2</text><text x="62" y="148" font-size="13" text-anchor="end">−0.4</text><text x="62" y="200" font-size="13" text-anchor="end">−0.6</text><text x="62" y="252" font-size="13" text-anchor="end">−0.8</text>
+<line x1="140" y1="209" x2="455" y2="138.8" fill="none" stroke="currentColor" stroke-width="2"/>
+<line x1="210" y1="105" x2="455" y2="214.2" fill="none" stroke="currentColor" stroke-width="2"/>
+<line x1="342.2" y1="163.9" x2="342.2" y2="248" fill="none" stroke="currentColor" class="mut" stroke-dasharray="3 4"/>
+<line x1="70" y1="163.9" x2="342.2" y2="163.9" fill="none" stroke="currentColor" class="mut" stroke-dasharray="3 4"/>
+<circle cx="342.2" cy="163.9" r="5" class="acc"/>
+<circle cx="140" cy="209" r="3.5"/><circle cx="210" cy="105" r="3.5"/>
+<text x="150" y="228" font-size="13">Fe → Fe²⁺ + 2e⁻ (anodic)</text>
+<text x="220" y="96" font-size="13">2H⁺ + 2e⁻ → H₂ (cathodic)</text>
+<text x="350" y="182" font-size="13">E_corr, i_corr</text>
+<text x="280" y="290" font-size="13" text-anchor="middle">log10 |i| (i in A/cm²)</text>
+<text x="20" y="140" font-size="13" text-anchor="middle" transform="rotate(-90 20 140)">potential E, V</text>
+</svg><figcaption>A schematic Evans diagram with illustrative values. The anodic line rises at 0.06 V per decade from its exchange current, and the cathodic line falls at 0.12 V per decade from its own. They cross at \(E_{\text{corr}}\approx-0.48\) V and \(i_{\text{corr}}\approx10^{-4.11}=7.7\times10^{-5}\) A/cm², which Faraday's law (below) converts to about 0.9 mm/yr of iron. Anything that speeds the cathodic reaction, such as more acid, more oxygen or a higher temperature, moves the crossing to the right.</figcaption></figure>
+
+<h4>Faraday's law, derived</h4>
+
+<p>To convert \(i_{\text{corr}}\) into a thickness lost per year, follow the charge.</p>
+<ol>
+<li>A current density \(i\) (A/m², that is C/(s m²)) delivers \(i\,t\) coulombs per square metre in time \(t\).</li>
+<li>Each mole of metal atoms that dissolves as ions of charge \(n\) releases \(nF\) coulombs, where \(F=96{,}485\) C/mol is the Faraday constant. So the moles dissolved per area are \(it/(nF)\).</li>
+<li>Multiplying by the molar mass \(M\) (g/mol) gives the mass lost per area, \(itM/(nF)\).</li>
+<li>Dividing by the density \(\rho\) gives the thickness lost: mass per area over mass per volume.</li>
+<li>Dividing by \(t\) gives the rate.</li>
+</ol>
+\[
+\begin{aligned}
+\frac{\text{moles}}{\text{area}} &amp;= \frac{i\,t}{nF},\qquad
+\frac{\text{mass}}{\text{area}} = \frac{i\,t\,M}{nF},\qquad
+\text{thickness}=\frac{i\,t\,M}{nF\rho},\\
+r &amp;= \frac{\text{thickness}}{t}=\frac{i\,M}{nF\rho}.
+\end{aligned}
+\]
+
+<div class="example"><p class="exh">Worked example: one microampere per square centimetre of iron</p>
+<p>Take iron dissolving as Fe²⁺: \(M=55.85\) g/mol, \(n=2\), \(\rho=7.874\) g/cm³, and \(i=1\ \mu\)A/cm² \(=10^{-6}\) A/cm².</p>
+<ol>
+<li>\(r=\dfrac{10^{-6}\times55.85}{2\times96{,}485\times7.874}=3.68\times10^{-11}\) cm/s.</li>
+<li>One year is \(3.156\times10^{7}\) s, so this is \(1.16\times10^{-3}\) cm/yr, or <strong>0.0116 mm/yr</strong>.</li>
+</ol>
+<p>A rate of 0.1 mm/yr therefore corresponds to about 8.6 µA/cm². The corrosion current of the Evans diagram above, 77 µA/cm², gives 0.89 mm/yr.</p>
+<p>The CORR-DATA letter ratings convert the same way. "A", below 0.002 in/yr, means below 0.0508 mm/yr: a corrosion current below about 4 µA/cm².</p></div>
+
+<p>Faraday's law also explains why the target is a logarithm. The rate is proportional to \(i_{\text{corr}}\), and \(i_{\text{corr}}\) depends exponentially on potentials and on activation energies. Passive stainless steel in a mild solution may corrode at \(10^{-4}\) mm/yr, while a carbon steel in hot strong acid can lose centimetres per year. The project's rows run from \(2.5\times10^{-5}\) to 58,000 mm/yr, more than nine decades.</p>
+
+<p>The environment enters through the kinetics:</p>
+<ul>
+<li><strong>Concentration</strong> of the aggressive species shifts the cathodic line.</li>
+<li><strong>Temperature</strong> raises both exchange currents in an Arrhenius way: with 40 kJ/mol, warming from 25 to 35 °C multiplies the rate by 1.69 <span class="unv">[unverified typical value]</span>. In open, aerated systems, however, less oxygen dissolves when hot, so the rate can peak.</li>
+<li><strong>Exposure time</strong> matters because corrosion-product films slow the attack. Parabolic film growth makes the average rate fall roughly as \(t^{-1/2}\).</li>
+<li><strong>Passivity</strong>, the nanometre-thin oxide on chromium-rich steels and nickel alloys, lowers \(i_{\text{corr}}\) by orders of magnitude until chlorides or reducing acids break it.</li>
+</ul>
+
+<h4>(b) The data: NIST CORR-DATA, grouped by copied records</h4>
+
+<p>The source is NIST CORR-DATA (NIST Standard Reference Data, NIST open-data terms): over 24,000 historical observations drawn from more than 250 source documents, from a programme that ended in 1997. The family README (<code>domains/corrosives/README.md</code>) normalises 24,721 rows, of which:</p>
+<ul>
+<li>7,718 give a numeric rate;</li>
+<li>16,648 give only a letter rating, A to D, defined in in/yr. These are not converted to numbers.</li>
+</ul>
+<p>Rates in mils per year are converted with 1 mil/yr = 0.0254 mm/yr, and durations with 1 yr = 8,766 h. The model uses the 5,761 plain point values greater than zero. Bounds, ranges, zeros, rows whose two rate columns disagree badly, and rows without a reference are excluded (<code>gpu/data.py</code>, <code>load_corrosion</code>). A row is one material in one environment, at a concentration, temperature and duration, with one measured rate.</p>
+<p>The group started as the CORR-DATA reference number. DEC-035 found that some references copy one another's records, so references sharing an identical record now form one group: 207 references become 191 groups, the largest holding 892 rows (15.5%).</p>
+
+<h4>(c) The inputs</h4>
+
+<pre><code class="lang-python">    conc = np.array([num(r['conc_value']) if r['conc_unit'] == 'vol% (column default)' else float('nan') for r, _ in use])
+    tv, tl, th = (np.array([num(r[k]) for r, _ in use]) for k in ('temp_C_value', 'temp_C_low', 'temp_C_high'))
+    temp = np.where(np.isnan(tv), (tl + th) / 2, tv)
+    dl, dh = (np.array([num(r[k]) for r, _ in use]) for k in ('duration_h_low', 'duration_h_high'))
+    hours = np.log10(np.clip((dl + dh) / 2, 0.1, None))
+    Xn, nn = _fill_missing(np.column_stack([conc, temp, hours]), ['conc_vol_pct', 'temp_C_mid', 'log10_hours'])</code></pre>
+<p class="codesrc">gpu/data.py, lines 607-612</p>
+
+<p>The model has three numeric inputs:</p>
+<ul>
+<li>the concentration, kept only when it is in the default vol% unit, because mixing units would make the number meaningless;</li>
+<li>the temperature, the value or the middle of a range;</li>
+<li>the exposure time in \(\log_{10}\) hours, clipped below at 0.1 h. A logarithm suits a film-growth law in which the effect of time is multiplicative.</li>
+</ul>
+<p>Missing values get the median and a flag. Everything else is categorical: one-hot flags for material class, family, material, environment and the two qualifiers, with categories seen fewer than ten times pooled as "(infrequent)" (lines 593-606). The model therefore learns a typical rate for each material in each named environment, adjusted by three numbers. It knows nothing of potentials, pH or oxygen except through the environment's name.</p>
+
+<h4>(d) The simple rules, and two physics probes</h4>
+
+<p>Faraday's law needs a measured current, so it is a conversion, not a predictor. The engineer's real baseline is the lookup table: what rate has this material shown in this environment before? The family README measures exactly that kind of baseline, grouped by reference:</p>
+<ul>
+<li>predicting the mean: 1.03 \(\log_{10}\) units;</li>
+<li>a ridge regression on the same one-hot and numeric inputs: 0.78. That is still a typical factor of 6, and the README notes it.</li>
+</ul>
+<p><code>docs/MODEL_UNDERSTANDING.md</code> probes the physics directly.</p>
+<ul>
+<li><strong>Exposure time (R2): passes.</strong> In none of 311 material-environment pairs is the average rate after \(10^4\) h higher than after 1 h, which matches film growth.</li>
+<li><strong>Temperature (R1): partial fail.</strong> From 20 to 100 °C the prediction is non-decreasing in only 28 of the 311 pairs (9%). The activation energy implied between 25 and 75 °C has a median of only 5.8 kJ/mol (10th to 90th percentile 1.2 to 12.5), far below typical electrochemical values. The model has learned a weak temperature response. The document notes that open, aerated systems can legitimately peak, so a dip is "a flag to check by hand".</li>
+</ul>
+
+<h4>(e) What the page does, and how the models score</h4>
+
+<p>The designer (<code>src/components/sim/CorrosionDesigner.jsx</code>) takes an environment, a concentration, a temperature and a duration. It ranks every material by its cautious <em>upper</em> estimate, the prediction plus the half-width, because for corrosion the dangerous error is underestimating the rate. The exported model (<code>public/pipeline/corrosion_model.json</code>) is gradient boosting of depth 4, with a cross-validated MAE of 0.7966, a half-width of 1.652, and a mean baseline of 1.023. Its fill-in medians are 25 vol%, 80 °C and \(10^{2.53}\) h.</p>
+<p>The 3D plate shows what a rate means for a part:</p>
+
+<pre><code class="lang-js">export function plateLoss(predLog, hw, years, thickness) {
+  const rate = 10 ** predLog
+  const rateHi = 10 ** (predLog + hw)
+  const loss = rate * years
+  const lossHi = rateHi * years
+  return {
+    rate, rateHi, loss, lossHi, years, thickness,
+    left: Math.max(0, thickness - loss), // metal left at the predicted rate
+    leftHi: Math.max(0, thickness - lossHi), // metal left at the cautious upper estimate
+    through: loss &gt;= thickness, throughHi: lossHi &gt;= thickness,
+    yearsThrough: thickness / rate, yearsThroughHi: thickness / rateHi, // years until the plate is eaten through
+  }
+}</code></pre>
+<p class="codesrc">src/lib/corrosionPlate.js, lines 9-21</p>
+
+<p>The function undoes the logarithm, multiplies by years, and compares the result with the plate thickness. The file header states that this is "uniform corrosion on one face at a constant rate". The defaults are a 6 mm plate and 10 years.</p>
+
+<div class="example"><p class="exh">Worked example: a 6 mm plate at a predicted 0.1 mm/yr</p>
+<p>Take a prediction of \(\log_{10}r=-1\), that is 0.1 mm/yr, and the nightly half-width of 1.632.</p>
+<ol>
+<li>In 10 years the plate loses 1.0 mm at the predicted rate.</li>
+<li>The cautious rate is \(10^{-1+1.632}=4.29\) mm/yr, which would consume 42.9 mm in the same time. The 6 mm plate is gone in \(6/4.29=1.4\) years.</li>
+<li>At the predicted rate it lasts 60 years.</li>
+</ol>
+<p>A factor of 43 between the two answers is the honest width of a model trained on historical observations, and the page shows both.</p></div>
+
+<p>The nightly scores (5,761 rows, 191 groups):</p>
+<ul>
+<li><strong>Errors.</strong> Network 0.7771, trees 0.7793, blend 0.763, mean 1.027.</li>
+<li><strong>Network against trees: no clear difference,</strong> −0.002234, interval [−0.0278, +0.02309].</li>
+<li><strong>Blend against trees: clearly better,</strong> −0.01634, interval [−0.03044, −0.002361].</li>
+<li><strong>Recommendation.</strong> The recommended model in <code>gpu/recipes.json</code> is still the trees, with a half-width of ±1.632, a factor of 43, at coverage 0.9002. It changes only by a reviewed commit (DEC-018), and a 0.016 improvement is a 4% change in the typical factor.</li>
+</ul>
+<p>The export <code>public/pipeline/tab_corrosion.json</code> shows how far a single family of conditions can be off. Low-alloy steels in seawater exposed for years are measured near \(\log_{10}r\approx-1.0\) (about 0.1 mm/yr), while the out-of-fold trees predict −2.0 to −2.6. That is an underestimate by a factor of 10 to 40, presumably because the reference holding these rows was held out with them.</p>
+
+<h4>(f) Known limits</h4>
+<ul>
+<li><strong>Uniform corrosion only.</strong> Pitting, crevice corrosion, stress-corrosion cracking and galvanic attack destroy parts at low average rates and never appear in a mm/yr number.</li>
+<li><strong>Historical single observations.</strong> NIST states that a record is "not ... advice on the usability of any material" (<code>domains/corrosives/README.md</code>), and the page repeats it.</li>
+<li><strong>Environment by name, and a weak temperature response.</strong> pH, aeration and flow are only implicit, and concentrations in units other than vol% become missing. Probe R1 says not to extrapolate to hotter service.</li>
+</ul>
+
+<h3 id="ch-04-10">4.10 Across the eight families, the physical rule sets the bar and the label noise sets the floor</h3>
+
+<p>Set side by side, the eight families show one pattern. Each has a simple rule that already explains much of the target. Each also has a floor, set by how well the label agrees with itself or with reality, below which no model can go.</p>
+
+<div class="tw"><table>
+<thead><tr><th>Family</th><th>The scientist's rule</th><th>The rule's error (where measured)</th><th>Recommended nightly model</th><th>What sets the floor</th></tr></thead>
+<tbody>
+<tr><td>Alloys</td><td>VEC phase rule (structure, not hardness)</td><td>names 131 of 173 reported phases</td><td class="n">59.93 HV</td><td>repeats differ by 37.3 HV</td></tr>
+<tr><td>Polymers</td><td>Fox equation</td><td class="n">7.47 K on 36 rows (models 5.5 to 5.97)</td><td class="n">20.2 K</td><td>homopolymers of new chemistry; sources differ by about 7 K</td></tr>
+<tr><td>Electrolytes</td><td>Arrhenius (needs \(E_a\))</td><td>not usable without \(E_a\)</td><td class="n">1.311 log</td><td>censored rows; one formula reported 1.3 decades apart</td></tr>
+<tr><td>Insulators</td><td>copy a similar parent</td><td class="n">0.156 log (designer 0.160)</td><td class="n">0.1164 log</td><td>DFPT against experiment, about 16%</td></tr>
+<tr><td>Crystals</td><td>the DFT label itself</td><td>gap 1.355 eV (OptB88vdW), 0.476 eV (TBmBJ)</td><td class="n">0.037 eV/atom (formation)</td><td>the functional</td></tr>
+<tr><td>Surfactants</td><td>Klevens line within a series</td><td class="n">0.046 (in-sample, one series)</td><td class="n">0.5266 pCMC</td><td>58% of tension variance between papers</td></tr>
+<tr><td>Solubility</td><td>GSE (liquid form) / ESOL</td><td class="n">1.939 / 1.267 log</td><td class="n">0.7298 log</td><td>laboratories differ by 0.5 to 0.6</td></tr>
+<tr><td>Corrosion</td><td>lookup by material and environment</td><td class="n">0.78 log (ridge, own folds)</td><td class="n">0.7793 log</td><td>single historical observations</td></tr>
+</tbody></table></div>
+<p class="codesrc">Sources as given in Sections 4.2 to 4.9. The rule's error and the model's error are on different row sets except where stated, so read across a row for scale, not for a verdict.</p>
+
+<p>Three lessons follow.</p>
+<ol>
+<li><strong>Where a physical rule applies, the models add little.</strong> Examples are Fox for copolymers, copying a parent for dielectric swaps, and Klevens within a series. The models earn their place where the rule cannot be used.</li>
+<li><strong>Logarithmic targets hide large factors behind small numbers.</strong> That is why every page ranks by a cautious edge and shows the nearest real measurements.</li>
+<li><strong>For half the families, the larger error is in the label, not the model.</strong> This holds for DFT against experiment, paper against paper, and laboratory against laboratory. Hence DEC-002's insistence on calling calculations calculations, and the nightly report's "none of it is evidence of a discovery".</li>
+</ol>
+<p>Chapters 5 and 6 show how the splits and verdicts behind these numbers are built. Chapter 19 collects where each model stands.</p>
+
+<div class="exercises"><h3 id="ch-04-ex">Exercises</h3><ol>
+<li>Using the element table in Section 4.2 (Co 125.1 pm, VEC 9; Cr 124.9, 6; Fe 124.1, 8; Ni 124.6, 10), compute \(\Delta S_{\text{mix}}\), \(\bar r\), \(\delta\) and VEC for equimolar CoCrFeNi, and say which phase the VEC rule predicts. <details><summary>Answer</summary><p>\(\Delta S_{\text{mix}}=R\ln4=1.386R=11.5\) J/(mol K). \(\bar r=124.675\) pm. The four terms \((1-r_i/\bar r)^2\) are tiny (the radii differ by under 1 pm), giving \(\delta=0.30\%\). \(\mathrm{VEC}=0.25(9+6+8+10)=8.25\ge8.0\), so FCC. Without Mn the size mismatch almost vanishes, which is why this alloy is softer than AlCoCrFeNi.</p></details></li>
+<li>The electrolyte trees predict \(\log_{10}\sigma=-3\) with a 90% half-width of 3.041. Write the interval in S/cm and compare its upper end with the Nernst-Einstein ceiling of Section 4.4. What does this say about conformal intervals? <details><summary>Answer</summary><p>\(10^{-6.04}\) to \(10^{0.04}\), that is \(9.1\times10^{-7}\) to 1.1 S/cm. The upper end sits at or slightly above the physical ceiling of about 1 S/cm. A conformal interval is a statement about errors on rows like the training rows. It knows no physics and can include impossible values, so the page should be read with the ceiling in mind.</p></details></li>
+<li>A compound sits at \(x=N\alpha/3\varepsilon_0=0.90\). A small lattice contraction raises \(x\) by 2%, to 0.918. By how much does \(\varepsilon_r\) change, in \(\log_{10}\) units, and how does that compare with the insulator model's MAE? <details><summary>Answer</summary><p>\(\varepsilon_r=(1+2x)/(1-x)\) goes from 28.0 to 34.6, a factor of 1.235, or 0.092 in \(\log_{10}\). That is close to the whole model error (0.116 for the blend). Near the polarisation catastrophe, a geometry change too small for formula-plus-cell inputs to see moves the target as much as the model's typical miss. This is the root of the high-tail failure.</p></details></li>
+<li>A cubic crystal has \(C_{11}=300\), \(C_{12}=100\) and \(C_{44}=150\) GPa. Compute \(K_V\) and \(G_V\), and the range of \(K_V\) implied by an MAE of 0.0819 \(\log_{10}\) units. <details><summary>Answer</summary><p>\(K_V=(300+200)/3=166.7\) GPa, \(G_V=(300-100+450)/5=130\) GPa. A miss of 0.0819 in \(\log_{10}\) is a factor of \(10^{0.0819}=1.21\), so a typical miss spans about 138 to 201 GPa around 167 GPa: roughly ±20%.</p></details></li>
+<li>Copper corrodes as Cu²⁺ (\(M=63.55\) g/mol, \(\rho=8.96\) g/cm³) with \(i_{\text{corr}}=5\ \mu\)A/cm². Find the rate in mm/yr and the life of a 6 mm plate. <details><summary>Answer</summary><p>\(r=iM/(nF\rho)=5\times10^{-6}\times63.55/(2\times96{,}485\times8.96)\) cm/s \(=1.84\times10^{-10}\) cm/s, which is 0.058 mm/yr after multiplying by \(3.156\times10^7\) s and 10 mm/cm. A 6 mm plate lasts about 100 years at that rate, if the corrosion stays uniform.</p></details></li>
+<li>A compound has \(\log K_{ow}=2.0\) and melts at 150 °C. Give its GSE solubility, and the value the liquid form of the GSE would give. Relate the difference to the bias found in Section 4.8. <details><summary>Answer</summary><p>GSE: \(0.5-0.01(150-25)-2.0=-2.75\). Liquid form: \(0.5-2.0=-1.5\). Ignoring the melting point overestimates solubility by 1.25 log units, which is the same size as the 1.34 mean bias of the liquid form on AqSolDB's test rows. That bias corresponds to a typical melting point near 159 °C.</p></details></li>
+</ol></div>
+
+<div class="sources"><h3 id="ch-04-src">Sources for this chapter</h3><ul>
+<li>Repository, results: <code>docs/results/20261211T061729Z_nightly_REPORT.md</code>; <code>docs/results/20261202T065614Z_nightly_REPORT.md</code>; <code>public/pipeline/index.json</code> and <code>public/pipeline/tab_*.json</code>, <code>crystal_*.json</code>, <code>electrolyte_model.json</code>, <code>surfactants.json</code>, <code>corrosion_model.json</code>.</li>
+<li>Repository, decisions and analysis: <code>docs/DECISIONS.md</code> (DEC-002, 009, 014, 016, 018, 020, 022, 025, 026, 028, 029, 030, 031, 032, 033, 034, 035, 036, 037, 039, 040, 041; LES-003, LES-004); <code>docs/MODEL_UNDERSTANDING.md</code>; <code>docs/AGENTS.md</code>; <code>docs/DATA_SOURCES.md</code>; <code>research/data_audit_2026-11-28.md</code>; <code>research/data_sources.md</code>; <code>gpu/README.md</code>.</li>
+<li>Repository, family files: <code>src/lib/domains.js</code>; <code>domains/materials/README.md</code>, <code>prepare.py</code>, <code>result.json</code>; <code>domains/alloys_hot/README.md</code>; <code>domains/polymers/prepare.py</code>, <code>result.json</code>; <code>domains/electrolytes/README.md</code>; <code>domains/insulators/prepare.py</code>, <code>result.json</code>; <code>domains/cleaning/README.md</code>; <code>domains/chemistry/README.md</code>, <code>work/prepare.py</code>, <code>work/data/data_curated.csv</code>; <code>domains/corrosives/README.md</code>, <code>work/data/README.md</code>.</li>
+<li>Repository, code: <code>gpu/data.py</code>; <code>gpu/structure/train_structure.py</code>; <code>gpu/structure/bandgap_benchmark_holdout.json</code>; <code>src/lib/alloyFeatures.js</code>, <code>alloyLattice.js</code>, <code>alloyGen.js</code>, <code>polymerDesign.js</code>, <code>electrolyteCell.js</code>, <code>insulatorDesign.js</code>, <code>insulatorStructure.js</code>, <code>corrosionPlate.js</code>; <code>src/components/sim/crystalScreen.js</code>, <code>ElectrolyteDesigner.jsx</code>, <code>SurfactantFinder.jsx</code>, <code>PropertyFinder.jsx</code>, <code>CorrosionDesigner.jsx</code>; <code>public/model/materials/alloys.json</code>, <code>family.json</code>; <code>public/model/polymers/family.json</code>.</li>
+<li>Borg, C. K. H. et al. Expanded dataset of mechanical properties and observed phases of multi-principal element alloys. <em>Scientific Data</em> 7, 430 (2020). Data: <a href="https://github.com/CitrineInformatics/MPEA_dataset">github.com/CitrineInformatics/MPEA_dataset</a>.</li>
+<li>Salvador, C. A. F. et al. dax-ti. Zenodo (2022). <a href="https://doi.org/10.5281/zenodo.6089749">doi:10.5281/zenodo.6089749</a>.</li>
+<li>Guo, S., Ng, C., Lu, J. &amp; Liu, C. T. Effect of valence electron concentration on stability of fcc or bcc phase in high entropy alloys. <em>J. Appl. Phys.</em> 109, 103505 (2011). <a href="https://doi.org/10.1063/1.3587228">doi:10.1063/1.3587228</a>.</li>
+<li>Yeh, J.-W. et al. <em>Adv. Eng. Mater.</em> 6, 299 (2004), <a href="https://doi.org/10.1002/adem.200300567">doi:10.1002/adem.200300567</a>; Cantor, B. et al. <em>Mater. Sci. Eng. A</em> 375-377, 213 (2004), <a href="https://doi.org/10.1016/j.msea.2003.10.257">doi:10.1016/j.msea.2003.10.257</a>.</li>
+<li>Zhang, Y. et al. Solid-solution phase formation rules for multi-component alloys. <em>Adv. Eng. Mater.</em> 10, 534 (2008). <a href="https://doi.org/10.1002/adem.200700240">doi:10.1002/adem.200700240</a>.</li>
+<li>Bhati, Afzal, Chew, Browning and Halls. Experimental Tg dataset. Zenodo (2026). <a href="https://doi.org/10.5281/zenodo.19242815">doi:10.5281/zenodo.19242815</a>.</li>
+<li>Brierley-Croft et al. <em>Macromolecules</em> (2025), <a href="https://doi.org/10.1021/acs.macromol.5c00178">doi:10.1021/acs.macromol.5c00178</a>; data <a href="https://doi.org/10.5518/1596">doi:10.5518/1596</a>.</li>
+<li>Kunchapu and Jablonka. PolyMetriX curated Tg. Zenodo (2025). <a href="https://doi.org/10.5281/zenodo.15210035">doi:10.5281/zenodo.15210035</a>. Wang et al. OpenPoly benchmark (2025), <a href="https://github.com/WangGroupFDU/Openpoly_benchmark">github.com/WangGroupFDU/Openpoly_benchmark</a>.</li>
+<li>Gordon, M. &amp; Taylor, J. S. <em>J. Appl. Chem.</em> 2, 493 (1952), <a href="https://doi.org/10.1002/jctb.5010020901">doi:10.1002/jctb.5010020901</a>. Fox, T. G. <em>Bull. Am. Phys. Soc.</em> 1, 123 (1956). Williams, M. L., Landel, R. F. &amp; Ferry, J. D. <em>J. Am. Chem. Soc.</em> 77, 3701 (1955), <a href="https://doi.org/10.1021/ja01619a008">doi:10.1021/ja01619a008</a>.</li>
+<li>Therrien, F. et al. OBELiX. <em>Digital Discovery</em> (2025). <a href="https://doi.org/10.1039/D5DD00441A">doi:10.1039/D5DD00441A</a>. McHaffie, Laskowski, Iton, Bienz and See. Caltech Data (2025). <a href="https://doi.org/10.22002/23mvv-6gk43">doi:10.22002/23mvv-6gk43</a>.</li>
+<li>Kamaya, N. et al. A lithium superionic conductor. <em>Nat. Mater.</em> 10, 682 (2011). <a href="https://doi.org/10.1038/nmat3066">doi:10.1038/nmat3066</a>.</li>
+<li>Petousis, I. et al. High-throughput screening of inorganic compounds for the discovery of novel dielectric and optical materials. <em>Scientific Data</em> 4, 160134 (2017), <a href="https://doi.org/10.1038/sdata.2016.134">doi:10.1038/sdata.2016.134</a>; data <a href="https://doi.org/10.18126/racd-go9m">doi:10.18126/racd-go9m</a>. Petousis, I. et al. <em>Phys. Rev. B</em> 93, 115151 (2016), <a href="https://doi.org/10.1103/PhysRevB.93.115151">doi:10.1103/PhysRevB.93.115151</a>.</li>
+<li>Jain, A. et al. The Materials Project. <em>APL Materials</em> 1, 011002 (2013). <a href="https://doi.org/10.1063/1.4812323">doi:10.1063/1.4812323</a>. Davies, D. W. et al. SMACT. <em>Chem</em> 1, 617 (2016). <a href="https://doi.org/10.1016/j.chempr.2016.09.010">doi:10.1016/j.chempr.2016.09.010</a>.</li>
+<li>Robertson, J. High dielectric constant oxides. <em>Eur. Phys. J. Appl. Phys.</em> 28, 265 (2004). <a href="https://doi.org/10.1051/epjap:2004206">doi:10.1051/epjap:2004206</a>.</li>
+<li>Hohenberg, P. &amp; Kohn, W. <em>Phys. Rev.</em> 136, B864 (1964), <a href="https://doi.org/10.1103/PhysRev.136.B864">doi:10.1103/PhysRev.136.B864</a>. Kohn, W. &amp; Sham, L. J. <em>Phys. Rev.</em> 140, A1133 (1965), <a href="https://doi.org/10.1103/PhysRev.140.A1133">doi:10.1103/PhysRev.140.A1133</a>.</li>
+<li>Perdew, J. P. &amp; Levy, M. <em>Phys. Rev. Lett.</em> 51, 1884 (1983), <a href="https://doi.org/10.1103/PhysRevLett.51.1884">doi:10.1103/PhysRevLett.51.1884</a>. Sham, L. J. &amp; Schlüter, M. <em>Phys. Rev. Lett.</em> 51, 1888 (1983), <a href="https://doi.org/10.1103/PhysRevLett.51.1888">doi:10.1103/PhysRevLett.51.1888</a>.</li>
+<li>Klimeš, J., Bowler, D. R. &amp; Michaelides, A. <em>J. Phys.: Condens. Matter</em> 22, 022201 (2010), <a href="https://doi.org/10.1088/0953-8984/22/2/022201">doi:10.1088/0953-8984/22/2/022201</a>. Tran, F. &amp; Blaha, P. <em>Phys. Rev. Lett.</em> 102, 226401 (2009), <a href="https://doi.org/10.1103/PhysRevLett.102.226401">doi:10.1103/PhysRevLett.102.226401</a>.</li>
+<li>Choudhary, K. et al. The joint automated repository for various integrated simulations (JARVIS). <em>npj Comput. Mater.</em> 6, 173 (2020), <a href="https://doi.org/10.1038/s41524-020-00440-1">doi:10.1038/s41524-020-00440-1</a>; data <a href="https://doi.org/10.6084/m9.figshare.6815699">doi:10.6084/m9.figshare.6815699</a>. JARVIS-Leaderboard: <a href="https://doi.org/10.1038/s41524-024-01259-w">doi:10.1038/s41524-024-01259-w</a>.</li>
+<li>Hill, R. The elastic behaviour of a crystalline aggregate. <em>Proc. Phys. Soc. A</em> 65, 349 (1952). <a href="https://doi.org/10.1088/0370-1298/65/5/307">doi:10.1088/0370-1298/65/5/307</a>. Kirklin, S. et al. <em>npj Comput. Mater.</em> 1, 15010 (2015), <a href="https://doi.org/10.1038/npjcompumats.2015.10">doi:10.1038/npjcompumats.2015.10</a>.</li>
+<li>Hödl, S. et al. SURFPRO. <em>Digital Discovery</em> (2025), <a href="https://doi.org/10.1039/D4DD00393D">doi:10.1039/D4DD00393D</a>; data <a href="https://zenodo.org/records/15861809">zenodo.org/records/15861809</a>. Klevens, H. B. <em>J. Am. Oil Chem. Soc.</em> 30, 74 (1953), <a href="https://doi.org/10.1007/BF02635002">doi:10.1007/BF02635002</a>.</li>
+<li>Sorkun, M. C., Khetan, A. &amp; Er, S. AqSolDB. <em>Scientific Data</em> 6, 143 (2019), <a href="https://doi.org/10.1038/s41597-019-0151-1">doi:10.1038/s41597-019-0151-1</a>; data <a href="https://doi.org/10.7910/DVN/OVHAW8">doi:10.7910/DVN/OVHAW8</a>. Delaney, J. S. ESOL. <em>J. Chem. Inf. Comput. Sci.</em> 44, 1000 (2004), <a href="https://doi.org/10.1021/ci034243x">doi:10.1021/ci034243x</a>. Ran, Y. &amp; Yalkowsky, S. H. <em>J. Chem. Inf. Comput. Sci.</em> 41, 354 (2001), <a href="https://doi.org/10.1021/ci000338c">doi:10.1021/ci000338c</a>. Llompart, P. et al. <em>Scientific Data</em> 11, 303 (2024), <a href="https://doi.org/10.1038/s41597-024-03105-6">doi:10.1038/s41597-024-03105-6</a>.</li>
+<li>NIST CORR-DATA: <a href="https://catalog.data.gov/dataset/corr-data">catalog.data.gov/dataset/corr-data</a>. Stern, M. &amp; Geary, A. L. <em>J. Electrochem. Soc.</em> 104, 56 (1957), <a href="https://doi.org/10.1149/1.2428496">doi:10.1149/1.2428496</a>.</li>
+</ul></div>
+
+<dl class="gloss-src" hidden>
+<dt>Vickers hardness</dt><dd>Indentation force divided by the sloping area of a square-pyramid imprint, \(\mathrm{HV}=1.8544F/d^2\) in kgf/mm².</dd>
+<dt>Solid-solution strengthening</dt><dd>The rise in flow stress caused by dissolved atoms whose size or stiffness misfit resists dislocation glide.</dd>
+<dt>Configurational entropy of mixing</dt><dd>The entropy of random placement of atoms on a lattice, \(-R\sum c_i\ln c_i\) per mole of atoms.</dd>
+<dt>Valence electron concentration</dt><dd>The composition-weighted mean count of valence electrons, used to predict FCC (8.0 or more) or BCC (below 6.87) structure in high-entropy alloys.</dd>
+<dt>Glass transition</dt><dd>The temperature range where an amorphous polymer changes from glass to rubber as chain segments stop rearranging on the experiment's time scale.</dd>
+<dt>Free volume</dt><dd>The unoccupied volume in a liquid or polymer, whose shrinkage to about 2.5% of the total marks the glass transition in the WLF picture.</dd>
+<dt>Fox equation</dt><dd>The mixing rule \(1/T_g=\sum w_i/T_{g,i}\) for the glass transition of a random copolymer.</dd>
+<dt>Ionic conductivity</dt><dd>Current density per unit field carried by moving ions, in S/cm, following \(\sigma T=Ae^{-E_a/k_BT}\) for hopping conduction.</dd>
+<dt>Censored label</dt><dd>A target known only to lie beyond a bound, such as an electrolyte conductivity reported only as below \(10^{-10}\) S/cm.</dd>
+<dt>Clausius-Mossotti relation</dt><dd>\((\varepsilon_r-1)/(\varepsilon_r+2)=N\alpha/3\varepsilon_0\), linking molecular polarisability to permittivity through the local field.</dd>
+<dt>Density-functional perturbation theory</dt><dd>A DFT method that computes responses to small perturbations, such as dielectric tensors and phonons, directly.</dd>
+<dt>Kohn-Sham equations</dt><dd>Single-particle equations whose self-consistent density equals that of the interacting electrons, given the exchange-correlation potential.</dd>
+<dt>Exchange-correlation functional</dt><dd>The approximated part of the DFT energy, such as LDA, PBE or OptB88vdW, whose choice sets most of a calculation's systematic error.</dd>
+<dt>Derivative discontinuity</dt><dd>The jump in the exchange-correlation potential at integer electron number, missing from semi-local functionals and a cause of their small band gaps.</dd>
+<dt>TBmBJ</dt><dd>The Tran-Blaha modified Becke-Johnson exchange potential, which gives band gaps much closer to experiment at GGA cost.</dd>
+<dt>Formation energy per atom</dt><dd>The total energy of a compound minus its elements' reference energies, divided by its number of atoms.</dd>
+<dt>Voigt average</dt><dd>The polycrystalline modulus obtained by assuming uniform strain; an upper bound, such as \(K_V=\frac19\sum_{i,j\le3}C_{ij}\).</dd>
+<dt>Critical micelle concentration</dt><dd>The surfactant concentration above which added molecules form micelles; pCMC is its negative base-10 logarithm in mol/L.</dd>
+<dt>Gibbs adsorption isotherm</dt><dd>\(\Gamma=-\frac{1}{nRT}\,d\gamma/d\ln c\), the surface excess obtained from the slope of surface tension against log concentration.</dd>
+<dt>Klevens rule</dt><dd>\(\log\text{CMC}=A-Bn_C\): the CMC falls by a constant factor for each CH₂ added to a surfactant's tail.</dd>
+<dt>General Solubility Equation</dt><dd>\(\log S=0.5-0.01(T_m-25)-\log K_{ow}\), water solubility from melting point and octanol-water partition coefficient.</dd>
+<dt>Mixed potential</dt><dd>The corrosion potential at which the anodic and cathodic currents on a corroding metal are equal.</dd>
+<dt>Faraday's law of corrosion</dt><dd>\(r=iM/(nF\rho)\), the thickness-loss rate produced by a corrosion current density \(i\).</dd>
+<dt>Tafel slope</dt><dd>The change in electrode potential per decade of current, \(2.303RT/\alpha F\), about 0.12 V for \(\alpha=0.5\) at 25 °C.</dd>
+</dl>
+</section>

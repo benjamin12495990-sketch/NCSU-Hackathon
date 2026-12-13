@@ -1,0 +1,478 @@
+<section class="chapter" id="ch-20" data-part="Part VI Practice">
+  <header class="chhead">
+    <p class="chnum">Chapter 20</p>
+    <h2>Limits, open problems and roadmap</h2>
+    <p class="chlede">The earlier chapters report what the project measured. This one collects the rest: what it has not measured, what it cannot measure with the data it has, and what it measured and found wanting. That covers the concrete model's single dataset, the inputs no model here can take, the subgroups where a 90% interval is not 90%, the many results that are ties, the data each family lacks, an outside review that asked for a lab test before more model work, and the decisions about ownership and users that no code can make. The chapter ends with a short essay on what makes a tool trustworthy to a scientist.</p>
+  </header>
+
+  <h3 id="ch-20-1">20.1 Limits belong in the result, not in a footnote</h3>
+  <p>Every nightly report the pipeline writes (Chapter 13) ends with a section called "What this does and does not show". Its first line, in the report of 2026-12-11 (<code>docs/results/20261211T061729Z_nightly_REPORT.md</code>), is the most important sentence in the repository about what the project has and has not done:</p>
+  <blockquote>"Every number is from historical data or DFT calculations. None of it is a new measurement, so none of it is evidence of a discovery; a sealed set of new measurements is still the missing evidence."</blockquote>
+  <p>The product roadmap (<code>docs/PRODUCT_AND_COMPANY_ROADMAP.md</code>, written 2026-11-28) puts the same point from the user's side, tagged as certain: "No evidence yet that the tool helps a lab choose better experiments." It explains: the repository shows how well models predict held-out data, but "It does not show that the tool's top candidates meet a target more often, or in fewer trial batches, than the shortlist a lab would have written anyway."</p>
+  <p>A measurement reported without its uncertainty is incomplete. In the same way, a model reported without its limits is incomplete, because the user cannot tell where its statements stop. The project's working rules (<code>docs/AGENTS.md</code>) state the attitude in one line: "A result far from what was expected is reported as it is, not explained away." This chapter follows that rule. It sorts the limits into three kinds, because each kind is removed by a different kind of work.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Kind of limit</th><th>What it means</th><th>Examples in this project</th><th>What removes it</th></tr></thead>
+    <tbody>
+      <tr><td>Data</td><td>The question was never measured, or not in the region asked about</td><td>One concrete dataset; no temperature for electrolytes; DFT labels instead of measured ones</td><td>New measurements, ideally sealed before any model sees them</td></tr>
+      <tr><td>Model</td><td>The model cannot represent or obey something, whatever the data</td><td>No input for silica fume; a band-gap head that can go below zero; one interval width for every compound</td><td>A change of inputs, output form or interval method, checked by a rule written before the run</td></tr>
+      <tr><td>Evidence</td><td>A test that would answer the question has not been run</td><td>Coverage on the candidates the app actually selects; any comparison with a lab's own shortlist</td><td>The test itself, usually a pilot (Chapter 17)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Sections 20.2 to 20.6 go through the limits in this order. Section 20.7 tells how an outside review turned the list into a priority. Sections 20.8 to 20.10 cover what is proposed and what would change the plan, and section 20.11 is the closing essay.</p>
+
+  <h3 id="ch-20-2">20.2 One dataset: the concrete model and domain shift</h3>
+  <p>The concrete designer (Chapters 2 and 14) learns from one collection of laboratory results: the compressive-strength dataset assembled by Yeh (1998) and distributed through the UCI repository. <code>src/lib/otherSplits.js</code> records its size as "1,030 lab results, 25 of them exact repeats that training drops", so 1,005 rows are used. The training script lists the nine inputs (<code>train/train.py</code>, read as code only): seven ingredients in kilograms per cubic metre (cement, slag, fly ash, water, superplasticizer, coarse and fine aggregate), the age at test, and the water/binder ratio. Everything the designer says comes from those nine numbers and the patterns in those 1,005 rows.</p>
+  <p>The README's list of known failure modes says what that implies, in two sentences: "One dataset. Published work reports large accuracy drops when a model trained on this dataset is tested on mixes from other sources." The repository does not name the published work, so neither the size of the drop nor the models it was measured on can be checked from here. What can be checked is how the project's own numbers move when the test conditions move, and they move a lot.</p>
+
+  <h4>What changes when the conditions change</h4>
+  <div class="tw"><table>
+    <thead><tr><th>Test condition</th><th>Model</th><th>Error</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>The page's own held-out mixes (one split)</td><td>Gradient-boosted trees</td><td class="n">3.29 MPa MAE</td><td>README, accuracy table</td></tr>
+      <tr><td>Eight other splits by mix, same dataset</td><td>Same trees</td><td class="n">3.71 to 5.25 MPa MAE, 4.25 on average</td><td><code>src/lib/otherSplits.js</code>, from <code>research/nn_vs_trees.json</code></td></tr>
+      <tr><td>Train on 1 to 7 day results, predict 14 to 28 days (exploratory)</td><td>Nightly strongest trees</td><td class="n">12.06 MPa MAE</td><td><code>public/pipeline/index.json</code>; DEC-045</td></tr>
+      <tr><td>Sealed results at 56 to 365 days, scored once</td><td>Ridge regression with ln(age)</td><td class="n">9.07 MPa RMSE</td><td>LES-006</td></tr>
+      <tr><td>Same sealed results</td><td>Champion of the evolutionary search</td><td class="n">11.50 MPa RMSE</td><td>LES-006</td></tr>
+    </tbody>
+  </table></div>
+  <p>Two cautions on reading the table. First, MAE and RMSE are different measures; for normally distributed errors \(\mathrm{RMSE} = \sigma\) and \(\mathrm{MAE} = \sigma\sqrt{2/\pi} \approx 0.80\,\sigma\), so an RMSE of 9.07 MPa would correspond to an MAE of roughly 7.2 MPa if the errors were normal. Second, the rows are different models on different questions, so the table shows sensitivity to conditions, not a ranking. Even with those cautions, the pattern is plain. Moving within the same dataset (another split) costs up to 2 MPa. Moving along the age axis, which is a mild form of extrapolation, costs a factor of three or more.</p>
+  <p>The sealed test is the clearest case. As LES-006 records, the favoured model "was scored once on 271 sealed concrete results aged 56 to 365 days" and lost to a ridge regression: 11.50 against 9.07 MPa, difference +2.43 with a 95% interval of 1.08 to 3.74. On the 14-to-28-day rows used for choosing, the order had been the other way (8.30 against 8.63 MPa). The row's Why explains the reversal: "The search chose models on 14 to 28 day results, and scores on the set used for choosing were optimistic". And it states the consequence that shapes everything in this chapter: "The vault is now spent: no untouched concrete rows remain for a later model."</p>
+
+  <h4>Domain shift, in two kinds</h4>
+  <p>Write the training data as draws from a joint distribution \(P_{\text{train}}(x, y)\) of inputs \(x\) (the nine numbers) and strength \(y\), and a lab's own mixes as draws from \(P_{\text{lab}}(x, y)\). Each joint distribution factors as \(P(x)\,P(y \mid x)\), and a shift can happen in either factor.</p>
+  <ul>
+    <li><strong>Covariate shift</strong>: \(P_{\text{lab}}(x) \neq P_{\text{train}}(x)\) but \(P(y \mid x)\) is the same. The lab's mixes sit in a different part of input space, for example more slag or later ages. The model's error there is its error in a region it saw rarely. This kind can in principle be detected from the inputs alone: a mix far from every training row is a warning. The designer's nearest-neighbour check and the outside-training rule for surfactants (DEC-040) are detectors of this kind.</li>
+    <li><strong>Concept shift</strong>: \(P_{\text{lab}}(y \mid x) \neq P_{\text{train}}(y \mid x)\). The same nine numbers give a different strength. The README names the cause directly: "The data records kilograms, not the chemistry or source of the slag, fly ash or aggregate." A lab whose slag is more reactive, whose cement is a different type, or whose aggregate is weaker will see a systematic offset that no amount of training data from the original laboratory can reveal, because nothing in \(x\) marks the difference.</li>
+  </ul>
+  <p>The expected error on the lab's mixes can be written as</p>
+  \[ \mathbb{E}_{\text{lab}}\big[\lvert \hat f(x) - y \rvert\big] = \int \mathbb{E}\big[\lvert \hat f(x) - y \rvert \;\big|\; x\big]_{\text{lab}} \; P_{\text{lab}}(x)\, dx . \]
+  <p>Covariate shift changes the weights \(P_{\text{lab}}(x)\); concept shift changes the inner expectation itself. Importance weighting and novelty bands address the first. Only data from the new source addresses the second.</p>
+
+  <div class="example"><p class="exh">Worked example: what a shifted error does to an interval</p>
+    <p>Suppose a lab wants a 90% band around a prediction and assumes normal errors. The half-width is \(1.645\,\sigma\), and from an MAE, \(\sigma \approx \mathrm{MAE}\cdot\sqrt{\pi/2} \approx 1.253\,\mathrm{MAE}\).</p>
+    <ul>
+      <li>With the page's 3.29 MPa: \(\sigma \approx 4.12\) MPa, band about \(\pm 6.8\) MPa.</li>
+      <li>With the 4.25 MPa average over eight other splits: \(\sigma \approx 5.33\), band about \(\pm 8.8\) MPa.</li>
+      <li>With the 12.06 MPa age-forecast error: \(\sigma \approx 15.1\), band about \(\pm 24.9\) MPa.</li>
+    </ul>
+    <p>For a 30 MPa target, the first band says the true strength is very likely above 23 MPa; the last says almost nothing. Two checks keep the example honest. The normal assumption is only a sketch: the nightly concrete task's own conformal width is \(\pm 20.42\) MPa and it covered 86.3% of rows (<code>public/pipeline/index.json</code>), so the real errors are not normal. And no row of the table measures a lab's own materials, so the band a lab would need is unknown. That is the point of the example: the honest band depends on which row of the table the lab's situation resembles, and today nobody can say which.</p>
+  </div>
+
+  <h4>What the project has done about it, and what it proposes</h4>
+  <p>The concrete page now states the limit before any result. A change of 2026-12-12 (commit 134c78c) added a strip to the first screen that says what the page predicts, the dataset, how far off it is on unseen mixes on this split and on the eight others, and what it cannot take. The text comes from constants in one file, so every place that states it says the same thing:</p>
+  <pre><code class="lang-js">// The inputs the model takes, and common ingredients it cannot represent at all.
+export const TAKES = 'cement, slag, fly ash, water, superplasticizer, coarse and fine aggregate (kg per m³), and curing age'
+export const CANNOT_TAKE = 'silica fume, fibres, recycled aggregate, air-entraining or other admixtures besides superplasticizer'</code></pre>
+<p class="codesrc">src/lib/otherSplits.js, lines 16-18</p>
+  <p>Labelling the limit does not remove it. The repository names two routes that would. The data roadmap (<code>docs/DATA_ROADMAP.md</code>, practical order, item 7): "For tasks without suitable historical data, collect lab measurements and seal a new test set before training decisions." And the data-acquisition plan (<code>research/data_acquisition.md</code>, section 2) recommends a specific new sealed set: "seal Tan's set (the largest, several labs, late ages likely [Speculative]) with a sealing script written before anyone looks, and train on the SCMs set after removing its 122 rows that copy our UCI data." Tan's set has 2,578 mixes, against 1,005 in use. Neither step has been taken; the plan says both need the team's decision first. Until one is, the designer's accuracy on any other laboratory's materials is an open question, and the page says so.</p>
+
+  <h3 id="ch-20-3">20.3 Ingredients and conditions the models cannot take</h3>
+  <p>A model is a function of its inputs. Anything that affects the outcome but is not an input is averaged over, in whatever proportions it happened to occur in the training data. Write the missing variable as \(z\). Then the best any model of \(x\) alone can do is</p>
+  \[ \mathbb{E}[y \mid x] = \int \mathbb{E}[y \mid x, z]\; P_{\text{train}}(z \mid x)\, dz . \]
+  <p>The prediction is right for a user only if the user's \(z\) is distributed like the training data's. If the user's \(z\) is fixed at a value the training data rarely held (a particular cement, a particular temperature), the prediction is biased, and the bias is invisible in the training error. Each family has its own \(z\).</p>
+
+  <h4>Concrete</h4>
+  <p><code>src/lib/otherSplits.js</code> lists what the model cannot represent at all: "silica fume, fibres, recycled aggregate, air-entraining or other admixtures besides superplasticizer". The commit that added the list also names "no curing conditions". The README adds that strength is the only output: "Nothing here models workability, setting time, durability, shrinkage or cost." Two of these matter more than they first appear.</p>
+  <ul>
+    <li><strong>Air.</strong> The page applies ACI 318 exposure classes, and for freezing exposure ACI also requires entrained air. The page now says so wherever freezing appears: "The dataset records no air content, so these mixes meet only the strength and water / binder limits; air content has to be designed and checked separately." Entrained air also lowers strength, typically by a few percent per percent of air <span class="unv">[unverified]</span>, so a mix designed here and then air-entrained will be weaker than predicted.</li>
+    <li><strong>Material source.</strong> The same mass of slag or fly ash can differ in fineness and chemistry. This is the concept shift of section 20.2: it changes \(P(y \mid x)\) without changing \(x\).</li>
+  </ul>
+  <p>The CO2 estimates carry their own version: "Factors are from Australian data and include transport to the batching plant." The roadmap's lab workflow (step 6) lists "the lab's own CO2 factors and material sources as inputs" as the next step, not as something that exists.</p>
+
+  <h4>Water solubility</h4>
+  <p>The chemistry family's README (<code>domains/chemistry/README.md</code>) states its limit in one sentence: "17 bulk 2D descriptors cannot see crystal packing, melting point, polymorphs, pH or temperature." It adds that the labels are noisy ("78% are single measurements") and that "An error of 0.76 log units is about a factor of 6 in concentration". The general solubility equation of Yalkowsky and co-workers shows why melting point matters. It estimates the aqueous solubility of a non-electrolyte, in mol/L, as</p>
+  \[ \log_{10} S \approx 0.5 - 0.01\,(T_{\mathrm{m}} - 25) - \log_{10} K_{\mathrm{ow}} , \]
+  <p>with \(T_{\mathrm{m}}\) the melting point in °C and \(K_{\mathrm{ow}}\) the octanol-water partition coefficient (constants as usually quoted <span class="unv">[unverified]</span>). Two compounds with the same partition coefficient but melting points 100 °C apart differ by about one log unit, larger than the model's typical error. The melting term stands for the cost of breaking the crystal lattice, which a descriptor computed from the molecule alone cannot see. Two polymorphs of one molecule share every 2D descriptor and can still differ in solubility.</p>
+
+  <h4>Solid electrolytes</h4>
+  <p><code>docs/MODEL_UNDERSTANDING.md</code> (section 3) lists among the things "Nothing in the project enforces": "Arrhenius temperature behaviour (corrosion has a temperature input; the electrolyte loader has none, because OBELiX holds room-temperature values only)". The model sees a formula and nothing else, and it predicts room-temperature conductivity only. Ionic conductivity in a solid typically follows</p>
+  \[ \sigma T = A \exp\!\left(-\frac{E_a}{k_B T}\right) , \]
+  <p>with activation energy \(E_a\) and Boltzmann constant \(k_B \approx 8.617\times10^{-5}\) eV/K. For a modest \(E_a = 0.3\) eV, warming from 25 °C (298.15 K) to 100 °C (373.15 K) multiplies the exponential factor by \(\exp[(0.3/k_B)(1/298.15 - 1/373.15)] \approx 10.5\), and with the \(1/T\) prefactor the conductivity rises by a factor of about 8.4, or 0.92 log units. The nightly electrolyte model's error is 1.311 log10 S/cm (<code>public/pipeline/index.json</code>). So a user who needs the conductivity at an operating temperature other than room temperature is asking about a change as large as most of the model's typical error, and the model can say nothing about it. Converting between temperatures needs an activation energy for each material, which is itself a measurement. The acquisition plan rejects the most obvious extra rows for a related reason: the remaining McHaffie rows are "rows extrapolated from hot measurements", "not recommended: a different quantity (DEC-025)". An extrapolated label carries the error of the extrapolation. A physics probe found a further gap (<code>docs/MODEL_UNDERSTANDING.md</code>, check E1): removing lithium from 478 compositions lowered the prediction in only 76% of them and raised it in 23%.</p>
+
+  <h4>Crystals</h4>
+  <p>The crystal labels are DFT calculations at zero temperature, not measurements (Chapter 10; Chapter 19 gives the label errors). The networks also inherit a crude element table. <code>docs/MODEL_UNDERSTANDING.md</code> (section 3) found that 18 elements have their electronegativity filled with the mean value 1.7486, including the held-out test element He and the validation elements Tb and Yb; that all 30 lanthanides and actinides are coded as group 3; and that valence counts are inconsistent (Ce 4, Pu 8, Tb 11, Lu 17). With learned element vectors, an element absent from training "keeps its random starting vector (DEC-016)", so on held-out elements the networks lost to the trees on all four properties. These are model limits, not data limits: the information exists, but the inputs do not carry it.</p>
+
+  <h4>The other families</h4>
+  <div class="tw"><table>
+    <thead><tr><th>Family</th><th>What the model cannot take</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>Alloys</td><td>Processing route; the laser powder bed fusion source was not merged because it "needs a route label the model can read"</td><td><code>research/data_acquisition.md</code>, section 1; unseen alloy systems err by about 102 HV instead of 78 (README)</td></tr>
+      <tr><td>Corrosion</td><td>A physical temperature law; only 28 of 311 material and environment pairs are non-decreasing from 20 to 100 °C, median implied activation energy 5.8 kJ/mol</td><td><code>docs/MODEL_UNDERSTANDING.md</code>, check R1 (a dip is "a flag to check by hand, not proof of an error")</td></tr>
+      <tr><td>Surfactants</td><td>Temperature and mixtures; P2SURF's binary mixtures would be "a new page and a new model"</td><td><code>research/data_acquisition.md</code>, section 2</td></tr>
+      <tr><td>Insulators</td><td>Frequency and temperature of the dielectric constant (DFT gives the static value)</td><td>Starrydata's measured curves are listed as a new task, not more rows</td></tr>
+      <tr><td>Polymers</td><td>Molecular weight, thermal history and measurement method of Tg; OpenPoly values "are means and noisier than ours"</td><td><code>research/data_acquisition.md</code>, section 1</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="key"><p>A missing input is worse than a noisy one, because its effect does not show up as error on the training data. It shows up only on a user whose conditions differ, and the user is the one person who cannot see the training data. Stating the missing inputs on the page, as the concrete page now does, is the cheapest remedy; adding them is the real one, and it needs data that records them.</p></aside>
+
+  <h3 id="ch-20-4">20.4 Where the intervals fail</h3>
+  <p>Chapter 11 introduced split-conformal intervals: take residuals on rows the model was not trained on, set the half-width \(w\) at their 90% quantile, and the interval \(\hat y \pm w\) will hold the truth for about 90% of new rows. The pipeline does exactly this:</p>
+  <pre><code class="lang-python">def conformal_split(val_res, test_res, val_sigma=None, test_sigma=None):
+    """Intervals pred +/- q, q from the validation residuals; coverage measured on the test rows. With sigma (the spread between
+    seeds), also scaled intervals pred +/- q * sigma: narrower where the seeds agree, wider where they do not."""
+    out = {}
+    for lv in LEVELS:
+        q = _q(np.abs(val_res), lv)
+        r = {'half_width': q, 'coverage': float(np.mean(np.abs(test_res) &lt;= q))}</code></pre>
+<p class="codesrc">gpu/pipeline/analyze.py, lines 545-551</p>
+  <p>The guarantee (Vovk et al. 2005; Lei et al. 2018) is <em>marginal</em>: it holds on average over new rows that are exchangeable with the calibration rows. It promises nothing about any subgroup. If the test rows fall into groups \(g\) with shares \(\pi_g\) and group coverages \(c_g\), the reported number is the weighted average</p>
+  \[ \bar c = \sum_g \pi_g\, c_g , \qquad \sum_g \pi_g = 1 . \]
+  <p>A small group can sit far below 90% while the average looks fine. The project has found several such groups, listed in Figure 20.1 and the table below. They are the clearest reason the pilot keeps a separate coverage test and lets an interval be declared not validated (DEC-042, Chapter 17).</p>
+  <figure class="fig">
+<svg viewBox="0 0 770 392" role="img" aria-label="Measured coverage of nominal 90% intervals in eight subgroups where the project found them to fail, against the 90% target">
+<text x="330" y="24" font-size="13">share of true values inside the nominal 90% interval</text>
+<line x1="330.0" y1="40" x2="330.0" y2="336" class="mut" stroke="currentColor" stroke-width="0.5" stroke-dasharray="2 4"/>
+<text x="330.0" y="56" font-size="13" text-anchor="middle" class="mut">0%</text>
+<line x1="417.5" y1="40" x2="417.5" y2="336" class="mut" stroke="currentColor" stroke-width="0.5" stroke-dasharray="2 4"/>
+<text x="417.5" y="56" font-size="13" text-anchor="middle" class="mut">25%</text>
+<line x1="505.0" y1="40" x2="505.0" y2="336" class="mut" stroke="currentColor" stroke-width="0.5" stroke-dasharray="2 4"/>
+<text x="505.0" y="56" font-size="13" text-anchor="middle" class="mut">50%</text>
+<line x1="592.5" y1="40" x2="592.5" y2="336" class="mut" stroke="currentColor" stroke-width="0.5" stroke-dasharray="2 4"/>
+<text x="592.5" y="56" font-size="13" text-anchor="middle" class="mut">75%</text>
+<line x1="680.0" y1="40" x2="680.0" y2="336" class="mut" stroke="currentColor" stroke-width="0.5" stroke-dasharray="2 4"/>
+<text x="680.0" y="56" font-size="13" text-anchor="middle" class="mut">100%</text>
+<text x="320" y="84" font-size="13" text-anchor="end">Polymers: homopolymers</text>
+<rect x="330" y="70" width="248.5" height="18" class="soft" stroke="currentColor" stroke-width="1"/>
+<text x="765" y="84" font-size="13" text-anchor="end">71%</text>
+<text x="320" y="118" font-size="13" text-anchor="end">Insulators: constant above 30</text>
+<rect x="330" y="104" width="136.5" height="18" class="soft" stroke="currentColor" stroke-width="1"/>
+<text x="765" y="118" font-size="13" text-anchor="end">39%</text>
+<text x="320" y="152" font-size="13" text-anchor="end">Surface tension: flagged</text>
+<rect x="330" y="138" width="245.0" height="18" class="soft" stroke="currentColor" stroke-width="1"/>
+<text x="765" y="152" font-size="13" text-anchor="end">70%</text>
+<text x="320" y="186" font-size="13" text-anchor="end">pCMC: flagged</text>
+<rect x="330" y="172" width="287.0" height="18" class="soft" stroke="currentColor" stroke-width="1"/>
+<text x="765" y="186" font-size="13" text-anchor="end">82%</text>
+<text x="320" y="220" font-size="13" text-anchor="end">Band gap: held-out elements</text>
+<rect x="330" y="206" width="291.2" height="18" class="soft" stroke="currentColor" stroke-width="1"/>
+<line x1="621.2" y1="215" x2="626.1" y2="215" stroke="currentColor" stroke-width="3"/>
+<text x="765" y="220" font-size="13" text-anchor="end">83-85%</text>
+<text x="320" y="254" font-size="13" text-anchor="end">TBmBJ gap: predicted 0.1 eV or more *</text>
+<rect x="330" y="240" width="281.1" height="18" class="soft" stroke="currentColor" stroke-width="1"/>
+<text x="765" y="254" font-size="13" text-anchor="end">80%</text>
+<text x="320" y="288" font-size="13" text-anchor="end">OptB88vdW gap: predicted 0.1 eV or more *</text>
+<rect x="330" y="274" width="233.8" height="18" class="soft" stroke="currentColor" stroke-width="1"/>
+<text x="765" y="288" font-size="13" text-anchor="end">67%</text>
+<text x="320" y="322" font-size="13" text-anchor="end">Concrete cautious estimate, all mixes</text>
+<rect x="330" y="308" width="306.9" height="18" class="soft" stroke="currentColor" stroke-width="1"/>
+<text x="765" y="322" font-size="13" text-anchor="end">87.7%</text>
+<line x1="645.0" y1="40" x2="645.0" y2="342" class="acc" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="645.0" y="362" font-size="13" text-anchor="middle">90% target</text>
+<text x="10" y="384" font-size="13" class="mut">* post hoc, on 2,000 exported test crystals; decides nothing</text>
+</svg>
+    <figcaption>Figure 20.1. Measured coverage of nominal 90% intervals in subgroups where the project found them to fail, against the 90% target (dashed). Sources: README (polymers, insulators, concrete), <code>gpu/README.md</code> "Outside-training rule" (surfactants), <code>docs/MODEL_UNDERSTANDING.md</code> section 4 (held-out elements, 0.832 to 0.846 across networks, trees and blends). The two rows marked * were computed for this chapter, after the fact, on the 2,000 test crystals exported for each band-gap task; they decide nothing.</figcaption>
+  </figure>
+  <div class="tw"><table>
+    <thead><tr><th>Where</th><th>Coverage of the nominal 90% interval</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Polymer Tg, homopolymers</td><td class="n">71%</td><td>README, polymer family</td></tr>
+      <tr><td>Dielectric constant above 30 (18 held-out rows)</td><td class="n">39%</td><td>README, insulator family</td></tr>
+      <tr><td>Alloy systems the model never saw</td><td>unknown, "probably lower"; whole-system error about 102 HV instead of 78</td><td>README, alloy family</td></tr>
+      <tr><td>Surface tension, compounds flagged outside the training data</td><td class="n">70% (94% unflagged)</td><td><code>gpu/README.md</code>; DEC-040</td></tr>
+      <tr><td>pCMC, flagged compounds</td><td class="n">82% (91% unflagged)</td><td><code>gpu/README.md</code>; DEC-040</td></tr>
+      <tr><td>Crystal band gap, held-out elements</td><td class="n">83.2% to 84.6%</td><td><code>docs/MODEL_UNDERSTANDING.md</code>, section 4</td></tr>
+      <tr><td>Concrete cautious estimate, all held-out mixes</td><td class="n">87.7%</td><td>README; roadmap step 4</td></tr>
+      <tr><td>Concrete cautious estimate, the candidates the app selects</td><td>not measured</td><td>roadmap step 4</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>The band-gap case, worked through</h4>
+  <p>Band gaps show the mechanism cleanly, because the labels have two populations: metals, whose gap is exactly zero, and everything else. For the TBmBJ band-gap task the recommended blend has one half-width, \(\pm 1.038\) eV, and an overall coverage of 0.88 (<code>public/pipeline/index.json</code>). For this chapter, the 2,000 test crystals exported for that task (<code>public/pipeline/crystal_mbj_bandgap.json</code>, a sample of 2,127) were split after the fact, with a short script that reads only that file:</p>
+  <ul>
+    <li>By the true label: 57.1% have a gap of zero, and the interval covers 94.0% of them; the 42.9% with a gap are covered 80.7% of the time. The mixture formula checks: \(0.571 \times 0.940 + 0.429 \times 0.807 \approx 0.883\).</li>
+    <li>By the prediction, which a user can actually see: crystals predicted below 0.1 eV (41.0%) are covered 99.9% of the time, and their own 90% quantile of absolute error is only 0.090 eV. Crystals predicted at 0.1 eV or more (59.0%) are covered 80.3% of the time, and their own 90% quantile is 1.654 eV.</li>
+  </ul>
+  <p>The OptB88vdW gap shows the same pattern more strongly. Its recommended network has \(\pm 0.4247\) eV and coverage 0.874; on its 2,000 exported crystals (of 9,307), those predicted below 0.1 eV are covered 98.6% of the time and the rest 66.8%. So the single width is about ten times too wide for crystals the model calls metals and too narrow for the ones it calls semiconductors or insulators. The average hides both errors. These numbers are post hoc, on test crystals already scored in earlier cycles; they illustrate the mechanism and decide nothing. Section 20.8 turns them into a proposal.</p>
+  <p>A further observation needs a question mark rather than an explanation. All five crystal tasks in the registry cover between 0.874 and 0.887, below the 0.90 aim, while the eight table families other than concrete cover 0.889 to 0.905 (<code>public/pipeline/index.json</code>). The crystal widths are set on validation crystals and measured on test crystals from held-out chemical systems. Whether those test systems are harder than the validation crystals, or whether something else causes the shortfall, has not been examined in the repository.</p>
+
+  <h4>The surfactant case: a repair that worked once and failed once</h4>
+  <p>DEC-040 adopted a rule that flags a surfactant as outside the training data when fewer than 2 measurement-reference groups have measured a compound with fingerprint similarity of at least 0.5. Flagged compounds had clearly larger errors (surface tension 8.24 against 4.22 mN/m, +4.02 [+0.36, +7.98]), and the nightly interval covered them badly. DEC-041 then tested a split interval with separate widths for flagged and unflagged predictions, under a check committed before it ran:</p>
+  <ul>
+    <li><strong>pCMC passed.</strong> Flagged rows covered 89.5% (95% interval 79.8 to 95.6%), the rest 89.8%, with widths \(\pm 1.41\) and \(\pm 1.18\) against the single \(\pm 1.24\). The split interval was adopted.</li>
+    <li><strong>Surface tension failed.</strong> Flagged rows covered 84.9% against the required 0.85. The decision says: "The rule decides, also on a 0.1-point miss." The network and the blend would have passed (91.4% and 86.2%), but "choosing another model after the result would choose the outcome".</li>
+  </ul>
+  <p>The post-hoc reading in <code>gpu/README.md</code> shows why one width cannot serve flagged surface-tension compounds: the fold holding one paper's series got a flagged width of \(\pm 14.1\) and covered 51%, while the other folds got \(\pm 21.6\) to \(\pm 24.6\) and covered 100%. "So no single width serves flagged surface-tension compounds: their error depends on which unmeasured series they belong to." For the pilot the same file gives the practical cost: with 10 flagged samples, the chance of failing the coverage gate on calibration alone is 39% with the single interval and 5% with the split one for surface tension, if 84.9% coverage held.</p>
+
+  <h4>The selected candidates: coverage nobody has measured</h4>
+  <p>The concrete cautious estimate held for 87.7% of held-out mixes. But the designer does not pick mixes at random; it picks low-CO2 mixes that the model says are strong enough. Roadmap step 4: "The 87.7% is an average over held-out mixes of every kind. The designer picks low-CO2 mixes, and nobody has measured how often the cautious estimate holds for those. [Likely] it holds less often there, because the search favours mixes the model is optimistic about."</p>
+  <p>The mechanism is the winner's curse. Write each prediction as \(\hat y_i = y_i + \varepsilon_i\). If the search keeps the candidate with the largest \(\hat y_i\) among \(k\) with similar true strengths, it tends to keep the one with the largest error. For \(k\) independent normal errors with spread \(\sigma\), the selected error has expected value \(\sigma\,\mathbb{E}[\max_k Z]\), where \(Z\) is standard normal; \(\mathbb{E}[\max Z]\) is about 1.16 for \(k = 5\), 1.54 for \(k = 10\) and 2.04 for \(k = 30\) (computed for this chapter by numerical integration). The README's first failure mode is a measured instance: "Our first version proposed a mix predicted at 43 MPa whose nearest tested mix, with more cement at the same water/binder ratio, measured 29 MPa." Coverage on random held-out rows cannot measure this effect, because random rows are not selected. Only coverage on selected rows can, which is why step 4 asks to "Measure coverage and pass rate on candidates selected the way the app selects them, on held-out groups, without the sealed test."</p>
+
+  <h3 id="ch-20-5">20.5 Ties are the most common result</h3>
+  <p>The project's wording rule (<code>docs/AGENTS.md</code>) says that when the 95% paired-bootstrap interval of a difference includes zero, the result is "No clear difference", with the interval, and never "comparable", "matches" or "as good as". Applied to the registry of 2026-12-11, the rule produces more ties than wins.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Comparison (14 tasks)</th><th>Clearly better</th><th>No clear difference</th><th>Clearly worse</th></tr></thead>
+    <tbody>
+      <tr><td>Network average against strongest trees</td><td class="n">6</td><td class="n">7</td><td class="n">1</td></tr>
+      <tr><td>Blend against strongest trees</td><td class="n">9</td><td class="n">5</td><td class="n">0</td></tr>
+    </tbody>
+  </table></div>
+  <p>The network's six clear wins are the four crystal properties other than shear modulus, the chemistry family and the concrete forecast. Its one clear loss is surface tension. The ties, with the difference (first model minus trees; negative favours the first) and the 95% interval, all from <code>public/pipeline/index.json</code>:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Task</th><th>Network minus trees</th><th>Blend minus trees</th><th>Unit</th></tr></thead>
+    <tbody>
+      <tr><td>Shear modulus</td><td class="n">+0.000942 [−0.00376, +0.00566]</td><td>clearly better</td><td>log10 GPa</td></tr>
+      <tr><td>Alloys</td><td class="n">+4.23 [−0.147, +8.77]</td><td class="n">−1.01 [−3.20, +1.23]</td><td>HV</td></tr>
+      <tr><td>pCMC</td><td class="n">+0.0580 [−0.00624, +0.111]</td><td class="n">+0.00402 [−0.0232, +0.0267]</td><td>log units</td></tr>
+      <tr><td>Surface tension</td><td>trees clearly better</td><td class="n">+0.0917 [−0.0215, +0.202]</td><td>mN/m</td></tr>
+      <tr><td>Corrosion</td><td class="n">−0.00223 [−0.0278, +0.0231]</td><td>clearly better</td><td>log10 rate</td></tr>
+      <tr><td>Electrolytes</td><td class="n">+0.129 [−0.00672, +0.305]</td><td class="n">+0.00524 [−0.0757, +0.102]</td><td>log10 S/cm</td></tr>
+      <tr><td>Insulators</td><td class="n">−0.00458 [−0.00994, +0.000734]</td><td>clearly better</td><td>log10</td></tr>
+      <tr><td>Polymers</td><td class="n">+1.20 [−0.0882, +2.44]</td><td class="n">−0.571 [−1.31, +0.115]</td><td>K</td></tr>
+    </tbody>
+  </table></div>
+  <p>The same pattern runs through the decision log (Chapter 18). Every one of these pre-registered comparisons ended in no clear difference, and so in no change:</p>
+  <ul>
+    <li>DEC-036: a crystal network trained on Materials Project dielectric records against the insulator page's network, −0.0172 [−0.0360, +0.0033].</li>
+    <li>DEC-037: the same network scoring the insulator designer's candidates, +0.0054 [−0.0126, +0.0238].</li>
+    <li>DEC-038: evolved surface-tension settings against the strongest trees, −0.103 [−0.705, +0.497] mN/m.</li>
+    <li>DEC-043: the evolved settings against the nightly network on the nightly's folds, −0.424 [−1.023, +0.277] mN/m.</li>
+  </ul>
+  <p>On the concrete page, the five-network ensemble against the trees over eight further splits was 0.085 MPa lower on average, "with a 95% confidence interval of −0.48 to +0.31 MPa for the difference. The interval includes zero, so this is a tie." (README).</p>
+
+  <h4>What a tie means</h4>
+  <p>A tie is not evidence that two models are equal. It says the data at hand cannot tell them apart. The width of the interval sets how large a difference could still be hiding. If the per-group differences have standard deviation \(s\), the number of groups needed to detect a true mean difference \(d\) with a two-sided 5% test and 80% power is roughly</p>
+  \[ n \approx \left(\frac{(z_{0.975} + z_{0.80})\, s}{d}\right)^{2} = \left(\frac{2.80\, s}{d}\right)^{2} . \]
+  <p>Detecting a difference half the size of \(s\) needs about 32 groups; a quarter of \(s\), about 126. Many of the table families have only a few dozen groups, so differences of a few percent are below what they can resolve. The polymer row shows how this plays out. The blend is the recommended model, yet against the trees it is now a tie (−0.571 [−1.31, +0.115] K). DEC-046 records the size of the effect more seed growth was expected to buy, about 0.13 K on the polymer network: far inside that interval.</p>
+  <p>For a user, three readings follow. First, when two models tie, the cheaper, simpler or easier-to-inspect one is the sensible default; the project's rule is the same, since a recommendation moves away from the trees only on a clear result (DEC-018, Chapter 18). Second, ties are themselves a finding: across 14 tasks, a single network rarely beats tuned trees on table data. This agrees with a benchmark of 45 tabular datasets that found tree-based models "remain state-of-the-art on medium-sized data (~10K samples)" (Grinsztajn et al. 2022). Third, a tie that stays a tie after more seeds or more nights is a reason to stop spending on that comparison. That is the argument the outside review made (section 20.7).</p>
+
+  <h3 id="ch-20-6">20.6 Data gaps, family by family</h3>
+  <p>The data-acquisition plan of 2026-12-02 (<code>research/data_acquisition.md</code>) opens by naming the assumption it argues against:</p>
+  <blockquote>"That more rows means better models. The audit of 2026-11-28 found that fixing what we already train on moves the measured error more: 29 placeholder rows carry a fifth of the electrolyte error, alloy near-copies flatter the score by 5 to 7%, placeholder moduli cost 7 to 13%."</blockquote>
+  <p>It continues: "New data is worth most where it adds <strong>independent</strong> measurements (new labs, new papers) in the regions the models get wrong, and least where it re-hosts what we have." The table below summarises, family by family, what the plan found. Sizes and statuses are the plan's own.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Family</th><th>Source considered</th><th>Size</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Concrete</td><td>SCMs; Tan; Pavement; Qiu; Ponnu Durai; IIT; UHPC sets</td><td class="n">1,006; 2,578; 1,430; others</td><td>Needs the team's sealing decision; IIT "needs new inputs the model does not have"</td></tr>
+      <tr><td>Polymers</td><td>Leeds/Victrex PAEK; PolyMetriX non-PoLyInfo rows; OpenPoly</td><td class="n">129, 182, 200 merged</td><td>Done (DEC-029, DEC-030); PoLyInfo's 7,170 Tg rows need a letter</td></tr>
+      <tr><td>Alloys</td><td>dax-ti; laser powder bed fusion; Cu-Ni-Si</td><td class="n">151 merged; 398; about 150</td><td>dax-ti done (DEC-031); the others need a route label or a confirmed hardness column</td></tr>
+      <tr><td>Insulators</td><td>Materials Project dielectric; JARVIS DFPT</td><td class="n">5,697 kept; 4,706</td><td>Not merged (DEC-032); JARVIS only as a second target, "27.6% of shared crystals differ by more than 25%"</td></tr>
+      <tr><td>Crystals</td><td>MatTen elasticity tensors</td><td class="n">10,276</td><td>Recompute as Voigt moduli first</td></tr>
+      <tr><td>Corrosion</td><td>Several new databases</td><td class="n">619 alloys and more</td><td>"new tasks, not more rows"</td></tr>
+      <tr><td>Surfactants</td><td>PSDI NIST CMC collection</td><td class="n">719 compounds</td><td>About 436 possibly new; "heavy curation"</td></tr>
+      <tr><td>Solubility</td><td>BigSolDB 2.2</td><td class="n">6,814 water rows</td><td>Temperature is a new input, so a new version of the task</td></tr>
+      <tr><td>Electrolytes</td><td>Remaining McHaffie rows; LiIon; DigBat</td><td class="n">135; 820; 27,645 entries</td><td>McHaffie not recommended; LiIon and DigBat need letters</td></tr>
+    </tbody>
+  </table></div>
+  <p>Three groups of sources fall outside what the project can simply download:</p>
+  <ul>
+    <li><strong>Letters.</strong> Six sources whose data exist but whose terms are unknown or restrictive: PoLyInfo, Liverpool Ionics LiIon, DigBat, the BASF/RWTH surfactant sets (1,377 points with temperature, 515 mixture points), CORDATA (4,934 inhibitor efficiencies) and ULTERA (12,540+ alloy property points). The plan judges that "Letters cost nothing and the possible gain is the largest in this file [Speculative: nobody may answer]."</li>
+    <li><strong>Licences.</strong> Paywalled supplements, and ICSD crystal structures, which are proprietary; structures "would let the electrolyte model use more than the formula".</li>
+    <li><strong>Not usable, decided.</strong> "GNoME and AFLOW (non-commercial terms); HADEX (proprietary); SoLiD26 (energies and forces, unreleased); text-mined conductivities (a quarter cannot tell ionic from electronic); simulated or untraced Tg compilations; Hugging Face re-uploads of the UCI concrete data; CO2-cured concrete (another curing process)."</li>
+  </ul>
+  <p>The older data roadmap (<code>docs/DATA_ROADMAP.md</code>, reconstructed from commit eff7c37 and checked 2026-11-21) records a gap that the newer plan does not close: for solid electrolytes, the formula-only baseline reaches "about 1.5-1.8 against 2.55 log10 S/cm for the mean, too weak to rank candidates."</p>
+  <p>The plan's section 5 places one source above all of these:</p>
+  <blockquote>"Measurements of the app's own candidates. The pilot in <code>docs/PRODUCT_AND_COMPANY_ROADMAP.md</code> (step 2) produces rows that are independent of every published set, in exactly the region the models are asked about, with the batch and curing records the lab sheet now asks for. Ten mixes give a direction, about 30 per arm a comparison. No public dataset can stand in for that."</blockquote>
+  <p>This is the data version of section 20.2's argument. A public dataset adds rows from someone else's distribution; a pilot adds rows from the user's own. Only the second can measure concept shift, because only the second holds the user's materials.</p>
+
+  <h3 id="ch-20-7">20.7 The outside review of 2026-12-10</h3>
+  <p>On 2026-12-10 someone outside the day-to-day work reviewed the project. The review itself is not in the repository. What it found is known from the two decisions it led to, DEC-045 and DEC-046, and from the nightly section of <code>gpu/README.md</code>. It made three points.</p>
+
+  <h4>Finding 1: nightly commits that recorded only a clock</h4>
+  <p>Since DEC-027 the nightly committed its site export every night. DEC-045's evidence: "An outside review (2026-12-10) found that every night from 2026-12-06 to 2026-12-10 committed 19 files (commits 4732974, a7da6e3, 72b746b, 19719a8, 8fd5050). Checked here: in each, the 18 site files differ from the commit before only in their generated time, and the report says nothing was retrained." Five commits recorded five times that nothing had happened. A history in which most commits mean nothing makes the commits that mean something harder to find.</p>
+  <p>The fix has two parts. The exporter leaves a file alone when only its timestamp would change:</p>
+  <pre><code class="lang-python">def same_but_time(old, new):
+    """True when two exported objects differ at most in their top-level 'generated' time."""
+    return isinstance(old, dict) and isinstance(new, dict) and 'generated' in old and 'generated' in new \
+        and {**old, 'generated': None} == {**new, 'generated': None}</code></pre>
+<p class="codesrc">gpu/export_site.py, lines 340-343</p>
+  <p>And the publisher skips the commit when the night planned nothing and no site file changed:</p>
+  <pre><code class="lang-python">    # A night that planned nothing and changed no site file commits nothing: from 2026-12-06 to 12-10 every such night committed 19
+    # files whose only change was the export time (gpu/export_site.py write() now leaves those files alone). A night that planned a
+    # retrain still commits its report even when the retrain failed, so a failure is seen. The report stays in the night's folder.
+    site_changed = _changed(repo, [SITE])
+    if site_changed == [] and _planned(pipe) == []:
+        log(f'publish: nothing was planned tonight and no site file changed; nothing committed (the report stays in {pipe.name})')
+        return 'nothing new'</code></pre>
+<p class="codesrc">gpu/pipeline/publish.py, lines 100-106</p>
+  <p>The rejected alternatives show the care in the design. "Keep the commit and drop only the timestamp files (rejected: a report that says nothing happened is noise in the history; it stays in the night's folder). Skip whenever no site file changed (rejected: a planned retrain that failed would then leave no trace on GitHub)." The second rejection is the subtle one. A night that tried to retrain and failed must still leave a trace, so the test is <em>nothing planned and nothing changed</em>, not merely <em>nothing changed</em>. After the fix, "a site file's generated time now says when its content last changed."</p>
+  <p>The next night tested the rule. On 2026-12-11 the nightly retrained nothing, yet it committed (commit c96e755). A comparison of the index file before and after that commit, done for this chapter, shows why: the only changes are a new <code>n_seeds</code> field on each of the nine table families and the generated time. That is a real content change, so the commit is what DEC-045 intends.</p>
+
+  <h4>Finding 2: a README that disagreed with the code</h4>
+  <p>"The same review found the README saying four families are live while domains.js marks all nine live; docs/SCOPE.md and docs/DEMO.md said the same." Three documents had drifted from the one file that decides what the site shows. The fix makes the code the single source: "The README's menu list is now written from src/lib/domains.js (scripts/readme_live_list.mjs) and npm test fails when they disagree." The rejected alternative states the lesson in seven words: "Fix the README by hand (rejected: it drifted once and would again)." Documentation that restates a fact held in code will drift unless a test ties the two together. The same pattern appears in the concrete page's other-splits numbers, copied from <code>research/nn_vs_trees.json</code> into <code>src/lib/otherSplits.js</code> with a test that "fails when the copy and the file disagree". The review also prompted one explanatory fix: the README's concrete section "now says why the nightly's concrete number (12.06 MPa, trained on 1-7 d results, scoring 14-28 d) differs from the page's 3.29 MPa."</p>
+
+  <h4>Finding 3: model work on unchanged data, and the call for an outside test</h4>
+  <p>Earlier the same day, DEC-044 had planned to grow the table families' network ensembles with five more seeds on nights when their data had not changed. DEC-046 turned that off before its first night:</p>
+  <pre><code class="lang-python"># Seed growth for unchanged table families (DEC-044), also kept out of recipes.json. Five at a time: the trainer trains every seed of
+# a setting together in one batched network bank on the GPU, so two new seeds would likely cost nearly as much GPU time as five, while
+# five cost one standard sweep (gpu/pipeline/plan.py TAB_EST_MIN, measured). TAB_GROW_SEEDS = 0 turns table growth off, and it is off
+# (DEC-046); 5 is the setting DEC-044 describes.
+TAB_GROW_SEEDS = 0</code></pre>
+<p class="codesrc">gpu/pipeline/nightly.py, lines 62-66</p>
+  <p>The evidence line gives the arithmetic and the review's judgement. DEC-044 "estimated the gain at about 0.13 K on the polymers network and about half that on its blend (about 0.3%), and about 0 for insulators, a guess inside the seed-to-seed noise, for about 4.5 GPU hours over the next two nights". Then: "An outside review (2026-12-10) put nightly work on unchanged data in the waste column and asked for an outside test (a lab pilot) before more model work; the user agreed."</p>
+  <p>The seed arithmetic of Chapter 18 shows why the expected gain was small. If the error of an \(n\)-seed average behaves like \(a + b/n\), the gain from 5 to 10 seeds is \(b(1/5 - 1/10) = b/10\), against \(b(1 - 1/5) = 0.8\,b\) from 1 to 5 seeds: one eighth as much. A gain of about 0.3%, inside the seed-to-seed noise and inside the polymer tie interval of section 20.5, buys no decision that a user would see.</p>
+  <p>The alternatives again show how the project treats its own work: "Remove the code (rejected: it is tested, costs nothing while off, and the project does not delete work)." And re-enabling it "is a new decision and must change test_the_shipped_nightly_grows_no_table_family". The off switch is guarded by a test, so it cannot be turned back on quietly.</p>
+  <aside class="note"><p>A later, separate check on 2026-12-12 looked at the concrete page with an outside expert's eyes. Its commit (134c78c) describes "the four small fixes an outside expert would see first": the first-screen strip of section 20.2, the qualified 3.3 MPa sentence, the air-entrainment notes, and a table layout fix. It is a different review from the one above, but it points the same way: state the limits where a reader meets the number.</p></aside>
+
+  <h4>What the review changed</h4>
+  <p>The first two findings were fixed in code within the day. The third changed the order of work. The pipeline keeps running; it retrains when data or a recipe changes and grows crystal ensembles as before (DEC-023 is unchanged). But new model work is queued behind an outside test. The next section's levers are therefore proposals waiting for a pilot, not tasks in progress.</p>
+
+  <h3 id="ch-20-8">20.8 Levers for the networks: open proposals, not results</h3>
+  <p>Three changes to the networks have been named as the next candidates: two-width intervals for crystal properties, a zero floor for band gaps, and a revised chemistry descriptor set. They were ranked by an internal study. That study is not in the repository: no file, commit or branch holds it. So its ranking, its estimates and its reasons cannot be checked here, and this section does not reproduce them. The levers appear below in the order in which they were named, each with the evidence the repository does hold and with the kind of check that would turn it into a result. None has been run. Each would need a rule written and committed before the run, as DEC-019, DEC-040 and DEC-041 did.</p>
+
+  <h4>Lever 1: two-width crystal intervals</h4>
+  <p><strong>The idea.</strong> Give each crystal-property interval two half-widths, chosen by a feature the user can see at prediction time. For band gaps the natural feature is the prediction itself: near zero (the model calls it a metal) or above.</p>
+  <p><strong>Evidence in the repository.</strong> DEC-041 tested the same design for surfactants (flagged and unflagged), and it passed for pCMC and failed narrowly for surface tension. The post-hoc band-gap numbers of section 20.4 show the size of the mismatch a single width creates: for TBmBJ, a 90% quantile of 0.090 eV for crystals predicted below 0.1 eV against 1.654 eV above, with one width of 1.038 eV serving both. In statistical terms this is a Mondrian (group-conditional) conformal interval: calibrate separately within each group, and the coverage guarantee holds within each group as long as group membership is known when the prediction is made (Vovk et al. 2005).</p>
+  <p><strong>What a check would need.</strong> The threshold fixed before looking (0.1 eV was chosen here after the fact and must not be reused as if it were not). The widths taken from validation crystals, never test crystals. A pass condition per group, for example the 0.85 floor DEC-041 used. And enough crystals in each group, which band gaps have: thousands in each.</p>
+  <p><strong>What it would not fix.</strong> Held-out elements (83 to 85% coverage) are a different subgroup, defined by chemistry rather than by the predicted value. A two-width interval keyed on the prediction does nothing for them.</p>
+
+  <h4>Lever 2: a zero floor for band gaps</h4>
+  <p><strong>The idea.</strong> A band gap cannot be negative, but the crystal network's output layer is a plain linear map, so nothing stops it:</p>
+  <pre><code class="lang-python">        self.head = nn.Sequential(nn.Linear(f_atom, f_hidden), nn.Softplus(), nn.Linear(f_hidden, 1))
+...
+        return self.head(pooled / counts.clamp(min=1).unsqueeze(1)).squeeze(-1)</code></pre>
+<p class="codesrc">gpu/structure/model.py, lines 82 and 92</p>
+  <p><code>docs/MODEL_UNDERSTANDING.md</code> lists "a band gap of at least 0 (the network's head ends in a plain linear layer)" among the things nothing in the project enforces. Its ranked list of improvements (section 7, rank 2) proposes "a band-gap head that cannot go below 0 (softplus, or metal/non-metal classifier then regression)". Its physics suite has a check for this (X2, "Band gap at least 0", pass condition "None below -0.05 eV"), marked "Not run". And its list of evidence that would make the assessment worse begins with "a share of negative band-gap predictions".</p>
+  <p><strong>Evidence computed for this chapter (post hoc, decides nothing).</strong> On the 2,000 exported TBmBJ test crystals, 19.6% of network predictions, 21.6% of tree predictions and 20.6% of blend predictions are below zero; the lowest are −0.383, −1.435 and −0.698 eV. Below −0.05 eV, the shares are 1.4%, 9.4% and 5.5%. For OptB88vdW the shares below zero are 25.3%, 27.0% and 26.1%, and below −0.05 eV 0.2%, 5.5% and 1.8%. No label in either file is negative. So the X2 check, as written, would flag the trees and the blend far more often than the networks: the trees' predictions, unlike their labels, are not bounded at zero, and they go further below it. Most negative network predictions are tiny: they belong to metals predicted at almost zero.</p>
+  <p><strong>Clipping after the fact cannot hurt the error.</strong> If the true gap \(y \ge 0\) and the prediction \(\hat y \lt 0\), then \(0\) lies between \(\hat y\) and \(y\), so</p>
+  \[ \lvert \max(\hat y, 0) - y \rvert = y \;\le\; y - \hat y = \lvert \hat y - y \rvert . \]
+  <p>On the TBmBJ sample, clipping lowers the MAE from 0.4647 to 0.4607 eV for the network, 0.5455 to 0.5252 for the trees and 0.4611 to 0.4520 for the blend; on OptB88vdW from 0.1786 to 0.1774 for the network. The gains are small (about 1 to 4%), but they cost nothing and remove an impossible output.</p>
+  <p><strong>Why a trained floor is a different question.</strong> Clipping changes outputs; a softplus head, \(\mathrm{softplus}(z) = \ln(1 + e^{z})\), changes training. With 57 to 69% of labels at exactly zero, a softplus head must push \(z\) far negative for metals, where its gradient \(1/(1+e^{-z})\) is close to zero, and the fit may slow or settle elsewhere. The two-stage alternative, a metal/non-metal classifier followed by a regression on non-metals, predicts \(\hat y = \hat p_{\text{gap}} \cdot \hat g\), or the regression value only when \(\hat p_{\text{gap}}\) is high enough. It matches the two-population structure of section 20.4 and pairs naturally with Lever 1. Whether either beats a clipped linear head on held-out systems is exactly what a pre-registered comparison would have to show. The expected effect on accuracy, by the document's own judgement for the hard-constraint fixes, is "[Likely] no clear difference"; the gain is in physical consistency.</p>
+
+  <h4>Lever 3: a chemistry descriptor set</h4>
+  <p><strong>The idea.</strong> Change which molecular inputs the chemistry-type table families use. The repository supports two readings of this lever, and it does not say which one was meant.</p>
+  <ul>
+    <li><strong>Extend the water-solubility family's 17 descriptors.</strong> Section 20.3 quoted the limit: the descriptors "cannot see crystal packing, melting point, polymorphs, pH or temperature". Adding a melting point, where measured, would add the one term the general solubility equation says matters most. BigSolDB's temperature axis would be "a new version of the task" (<code>research/data_acquisition.md</code>).</li>
+    <li><strong>Choose a descriptor subset for the surfactant families.</strong> The surface-tension evolution let each network pick a feature set: "all 670 inputs; without the 481 fingerprint counts; also without the fragment counts" (<code>gpu/README.md</code>). DEC-043 kept the resulting option in the shared trainer: "gpu.train_tabular keeps the new features option (default all, bit-identical to before; tests in gpu/tests/test_feature_sets.py)".</li>
+  </ul>
+  <p><strong>Evidence so far.</strong> Weak. In the evolution's cross-validation the three feature sets had "similar medians (all inputs 4.73, no fingerprints 4.75, core descriptors 4.66)", and the README concludes: "The fingerprint story is not supported. ... Three finalists cannot separate a feature effect from luck." The evolved settings, which dropped the fingerprints, then tied the nightly network (DEC-043). Feature handling also has its own failure modes. LES-024 found that the trainer's automatic log transform turned any value below −1 into NaN without an error; LES-025 fixed it with the signed transform \(\operatorname{sign}(x)\,\ln(1 + \lvert x \rvert)\). A new descriptor set would need the same checks.</p>
+
+  <h4>Why these stay proposals</h4>
+  <p>A ranking of levers by expected value is a prior, not a measurement. The project's rule is that a recipe changes only by a reviewed commit, after a comparison whose pass condition was fixed before it ran (DEC-018; <code>docs/AGENTS.md</code>). The record of section 20.5 suggests that most such comparisons on table data end in ties. And the outside review asked for a lab test before more model work. The most useful thing to know about these levers today is what each would need and what each cannot fix: none of them addresses the single-dataset limit of section 20.2, the missing inputs of section 20.3, or the unmeasured coverage on selected candidates.</p>
+
+  <h3 id="ch-20-9">20.9 The product and company roadmap</h3>
+  <p><code>docs/PRODUCT_AND_COMPANY_ROADMAP.md</code> sets out eleven steps from a hackathon project to a tool a lab could rely on. Its order is deliberate: ownership first, data last. The table gives each step and where it stood in the repository on 2026-12-12.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Step</th><th>What it asks</th><th>Status in the repository</th></tr></thead>
+    <tbody>
+      <tr><td>1. Settle who owns it</td><td>A signed agreement on ownership; a code licence</td><td>Not done; "Today the repository states neither"</td></tr>
+      <tr><td>2. One pilot lab, one decision</td><td>Tool's shortlist against the lab's, written success measure, blinded testing</td><td>Protocol, commitments and scoring built (Chapter 17); no lab named</td></tr>
+      <tr><td>3. One path from training to the app</td><td>A verified release folder</td><td>Designed in <code>docs/MODEL_RELEASE_CONTRACT.md</code>, not built; four routes, none versioned</td></tr>
+      <tr><td>4. Uncertainty for the decision made</td><td>Coverage and pass rate on selected candidates</td><td>Not measured; the app calls 87.7% an aggregate</td></tr>
+      <tr><td>5. Novelty and declining to answer</td><td>Novelty bands per input type; decline outside them</td><td>One rule adopted, for surfactants (DEC-040)</td></tr>
+      <tr><td>6. Shortlist to lab workflow</td><td>Batch view, lab's own CO2 factors, results read back with approval</td><td>Experiment plan, lab sheet and evidence panel exist; the rest is next</td></tr>
+      <tr><td>7. App on other computers</td><td>Clean Windows and Mac, then installers</td><td>Portable folder, "checked on Linux only"</td></tr>
+      <tr><td>8. Interface</td><td>A short brief first; say whether each number is predicted, calculated or measured</td><td>Guided by <code>taste.md</code>; user tests not yet run</td></tr>
+      <tr><td>9. Scientific grounding</td><td>Every claim has a source; every mistake can be found</td><td>Rules in <code>docs/AGENTS.md</code></td></tr>
+      <tr><td>10. Form the company</td><td>State filing, agreement, tax number, bank account</td><td>After step 1 and professional advice</td></tr>
+      <tr><td>11. Data work, last</td><td>New sources under product licence rules</td><td>Plan written (section 20.6)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Ownership and licence: the largest non-technical blocker</h4>
+  <p>Step 1 is tagged "[Likely] This is the largest blocker that is not technical." The roadmap gives the reason: "The code was written by a team at a hackathon, with AI coding tools, in a repository on one member's account." It asks every contributor to sign who owns the code and in what shares. It asks the team to check the hackathon's rules and the host institution's policy on student work ("Not checked for this document"). And it asks for a licence: "Choose a licence for the code, or state that all rights are reserved. Today the repository states neither (<code>docs/DATA_SOURCES.md</code>)." That file states the consequence: "The app's own code has no licence stated." The local-app guide turns it into an instruction: "Do not hand the folder to anyone outside the team yet." The roadmap also asks the team to keep the credit for the methods text adapted from get-physics-done (Apache-2.0) in <code>docs/AGENTS.md</code>.</p>
+  <p>Without a licence, by default nobody outside the team has permission to copy or redistribute the code. So a pilot lab could use the app only under some separate written arrangement. The data inside carries its own licences, listed in <code>docs/DATA_SOURCES.md</code>, and step 11 adds two rules for a product: "nothing under a non-commercial licence and nothing whose terms forbid redistribution goes into a model that is sold; and customer data is used only under a written agreement that says who owns it and what may be learned from it."</p>
+
+  <h4>No named user yet</h4>
+  <p>The pilot machinery of Chapter 17 is complete enough to run: predictions sealed by commitment, a simple rule to beat, a coverage gate, and an interval-validated flag. What it lacks is a lab. The roadmap's list of "Decisions only the team can make" includes "Which lab, and which single decision, for the pilot." Step 2 chooses concrete first because "a lab test that is routine" makes it cheapest to check, and it is candid about scale: "With 10 mixes per list, 9 passing has a 95% interval of 60% to 98%. Telling 60% from 90% needs about 31 mixes per list, and 70% from 90% about 62 ... A 28-day cure makes each round five to six weeks. So a first pilot of 10 to 15 mixes per list is a demonstration and an estimate, not proof, and should be described that way."</p>
+  <p>The release path matters for the same user. Today models reach the app by four routes, "and none carries a version a researcher could quote" (<code>docs/MODEL_RELEASE_CONTRACT.md</code>). Since 2026-11-28 the experiment plan records the SHA-256 of both concrete model files, so a plan can be traced to the exact files. But there is no reviewed release number, and no app that "refuses a release it cannot verify". A lab that acts on a prediction "needs to say later which model made it, what it was tested on, and where it may be trusted".</p>
+
+  <h4>The company, last of the business steps</h4>
+  <p>Step 10 comes after ownership and professional advice. It uses one US state only as an example of costs (a $125 filing fee and a $200 annual report in that example) and notes that a federal tax number is free. It also notes that, under a final rule of 2026-08-11, companies formed in the United States no longer file beneficial-ownership reports with FinCEN, and it says to check that again at the time of filing. Its last line keeps the order honest: "An LLC does not settle who owns the code, does not by itself lower taxes, and does not protect against every liability."</p>
+  <div class="tw"><table>
+    <thead><tr><th>Milestone</th><th>Done when</th></tr></thead>
+    <tbody>
+      <tr><td>Ownership</td><td>Every contributor has signed</td></tr>
+      <tr><td>Pilot brief</td><td>The lab agrees before any result exists</td></tr>
+      <tr><td>Release path</td><td>The app refuses a broken release and reproduces the check rows</td></tr>
+      <tr><td>Decision uncertainty</td><td>It is measured on held-out groups, or the app declines</td></tr>
+      <tr><td>Lab workflow</td><td>A researcher repeats a plan and reads the evidence correctly</td></tr>
+      <tr><td>Local app</td><td>It starts on a clean Windows and Mac</td></tr>
+      <tr><td>Company</td><td>A lawyer and an accountant have reviewed it</td></tr>
+    </tbody>
+  </table></div>
+  <p>(Milestones and criteria as written in <code>docs/PRODUCT_AND_COMPANY_ROADMAP.md</code>.)</p>
+
+  <h3 id="ch-20-10">20.10 What would change the direction</h3>
+  <p>A plan that cannot say what would change it is not a plan; it is a hope. The project's documents name their own reversal conditions, and they are worth collecting in one place.</p>
+  <h4>From the product roadmap</h4>
+  <ul>
+    <li>"A pilot in which the tool's shortlist does no better than the lab's: stop product work and return to the models."</li>
+    <li>"A lab that will share its own mix records: step 11 moves up, because local data is the fastest way to earn that lab's trust."</li>
+    <li>"A finding that the cautious estimate holds as well for selected candidates as for the rest: step 4 shrinks to a check."</li>
+  </ul>
+  <h4>From the data plan</h4>
+  <p>"What would change this order: an answer to a letter (LiIon or DigBat could add more electrolyte rows than everything here); or a pilot lab, which moves its data to the top." (<code>research/data_acquisition.md</code>).</p>
+  <h4>From the model assessment</h4>
+  <p><code>docs/MODEL_UNDERSTANDING.md</code> (section 8) lists the evidence that would make it think better of the models. Two items are: "Element-property networks beat the strongest trees on all four properties on held-out elements, with every run", and "A model ranks new, sealed measurements correctly." It also lists what would make the assessment worse: "a share of negative band-gap predictions, X5 failing broadly, or element-property gains vanishing on another set of held-out elements." Section 20.8 found the first of these in the exported samples, though mostly in the trees and the blend and mostly by small amounts. Whether that counts as the share the document had in mind is a judgement for the next run of its physics suite, not for this chapter.</p>
+  <h4>From the pilot itself</h4>
+  <p>Chapter 17 described the pilot's two gates. Their outcomes map onto the reversal conditions above. If the tool's shortlist fails to beat the lab's own, product work stops. If it passes but the coverage gate fails, the intervals are not trustworthy on the candidates that matter, and step 4 becomes the main work. If both pass on a small pilot, the result is "a demonstration and an estimate, not proof", and the next step is a larger comparison.</p>
+  <pre class="mermaid">flowchart TD
+  A[Pilot result] --&gt; B{Shortlist beats lab list?}
+  B --&gt;|no| C[Stop product work, return to models]
+  B --&gt;|yes| D{Coverage gate passed?}
+  D --&gt;|no| E[Step 4 becomes the main work]
+  D --&gt;|yes| F[Demonstration, not proof]
+  F --&gt; G[Larger comparison, about 30 per arm]
+  A --&gt; H{Lab shares its records?}
+  H --&gt;|yes| I[Data work moves up]</pre>
+  <p>Two smaller switches are written into the code and the log. Table-family seed growth comes back only as "a new decision" that must change a named test (DEC-046). And the concrete designer's accuracy claim cannot be re-tested on the old sealed rows, because "The vault is now spent" (LES-006); any new claim needs a new sealed set (section 20.2).</p>
+
+  <h3 id="ch-20-11">20.11 Closing essay: building tools scientists can trust</h3>
+  <p>A scientist does not trust an instrument because it is usually right. A scientist trusts it because they know when it is wrong. A balance has a stated resolution, a calibration date and a range outside which its reading means nothing. A thermometer that read correctly most of the time, with no way to tell which times, would be worse than none, because it would invite confidence it had not earned. A prediction tool is an instrument of the same kind, and the same standard applies to it.</p>
+  <p>This project was built in a hurry, at a hackathon and in the weeks after, by a small team working with AI coding tools. Speed and machine-written code are exactly the conditions under which claims get ahead of evidence. What makes the repository interesting is not that its models are unusually accurate. Most are not: on table data, single networks rarely beat tuned trees, and the favoured concrete model lost its one sealed test to a linear regression. What is interesting is the machinery the team built so that a reader can find out where the models are wrong without having to trust the team at all.</p>
+  <p>Some of that machinery is simple. Every number has a file. Every decision has a row in an append-only log, with the evidence, the alternatives and what was rejected. A result whose interval includes zero is called a tie, in those words, and the log is full of ties. Failures are listed in the README, starting with the one that hurts most: the search rewards the model's own optimism. The physics probes count how often the models break laws they were never told about, and the counts are published, 12.3% of water pairs included.</p>
+  <p>Some of it is less simple and more important. Predictions for the pilot are sealed by a cryptographic commitment before any specimen is cast, so nobody can adjust them afterwards (Chapter 17). Comparisons have their pass conditions written and committed before they run, and "the rule decides, also on a 0.1-point miss", even when a different model would have passed. This is pre-registration, the practice that separates testing a prediction from explaining a result after the fact (Nosek et al. 2018). The reason it matters is the one Gelman and Loken (2014) called the garden of forking paths: an analyst who chooses after seeing the data can find a pattern in noise without ever meaning to. The concrete sealed test shows the cost of the alternative in this very project. The model chosen on the rows used for choosing looked best there and lost on the rows it had never seen.</p>
+  <p>None of this machinery is a substitute for the test it prepares. The repository can show that its models predict held-out historical data. It cannot show that they help a lab, because no lab has yet used them. The outside review saw this clearly. When further model work promised a gain of about 0.3%, inside the noise, the review called it waste and asked for an outside test, and the team agreed. That is the right instinct. The most valuable next number is not a smaller cross-validation error. It is the strength of a cylinder cast from a mix the tool proposed, measured by someone who did not know which list it came from.</p>
+  <p>Three habits from this project seem worth keeping for anyone building such tools.</p>
+  <p><em>Say what the tool cannot see.</em> The concrete page now says, on its first screen, that it cannot take silica fume, fibres, recycled aggregate or air-entraining admixtures, and that its data come from one collection. A user with any of those in their mix learns, before reading any prediction, that the prediction does not cover them. That sentence cost an afternoon. It is probably worth more than any model change in this chapter.</p>
+  <p><em>Report the interval for the decision being made.</em> A 90% interval that holds 90% of the time on random rows may hold far less often on the rows a search selects, or on the compounds most unlike the training data. Users act on selected rows. The honest number is coverage where the user stands, and where that number has not been measured, the honest statement is that it has not.</p>
+  <p><em>Make the tool's mistakes findable.</em> The roadmap put it best: "No model will 'know all of physics' ... the workable aim is that every claim has a source and every mistake can be found." A tool built this way can be wrong and still be trusted, because its wrongness is bounded, labelled and checkable. A tool that cannot be checked will not be trusted for long, however good its average error.</p>
+  <p>The project ends this book where science always ends up: at the bench. It has 14 nightly tasks, one sealed test spent and lost, a pilot ready to run, and no lab yet. What it does have is a clear statement of what it does not know, and a way to find out. For a tool meant to help scientists, that is the right place to start.</p>
+
+  <div class="exercises"><h3 id="ch-20-ex">Exercises</h3><ol>
+    <li>A test set has three groups with shares 0.6, 0.3 and 0.1. A single 90% interval covers 0.95 of the first group and 0.85 of the second. What coverage in the third group makes the overall coverage exactly 0.90? What does the answer say about how a report of "0.90 overall" can hide a failing subgroup?
+      <details><summary>Answer</summary><p>\(0.6 \times 0.95 + 0.3 \times 0.85 + 0.1\,c_3 = 0.90\) gives \(0.57 + 0.255 + 0.1\,c_3 = 0.90\), so \(c_3 = 0.75\). An overall 0.90 is compatible with one group at 75%, and with smaller groups the hidden failure can be even worse: a group of 2% could sit near zero coverage while the others make up for it. Only reporting coverage by subgroup, as section 20.4 does, reveals it.</p></details></li>
+    <li>Prove that clipping a prediction at zero can never increase its absolute error when the true value is non-negative. Then explain why this proof says nothing about whether a softplus output layer would improve the network.
+      <details><summary>Answer</summary><p>If \(\hat y \ge 0\), clipping changes nothing. If \(\hat y \lt 0 \le y\), the clipped error is \(\lvert 0 - y \rvert = y\), and the original is \(\lvert \hat y - y \rvert = y - \hat y \gt y\), since \(-\hat y \gt 0\). So clipping helps or is neutral. A softplus head changes the training, not just the outputs: gradients for near-zero targets become small, the loss landscape changes, and the fitted network for non-metals may change too. Its effect on held-out error has to be measured by a comparison fixed in advance.</p></details></li>
+    <li>A solid electrolyte has activation energy 0.5 eV and follows \(\sigma T = A\exp(-E_a/k_BT)\). By what factor does its conductivity change between 25 °C and 60 °C? Compare the answer, in log10 units, with the nightly electrolyte model's MAE of 1.311.
+      <details><summary>Answer</summary><p>\(E_a/k_B = 0.5/8.617\times10^{-5} \approx 5{,}802\) K. Then \(1/298.15 - 1/333.15 \approx 3.524\times10^{-4}\) K\(^{-1}\), so the exponential factor is \(\exp(2.045) \approx 7.7\). With the \(1/T\) prefactor, the ratio is \(7.7 \times 298.15/333.15 \approx 6.9\), or 0.84 log10 units. That is about two thirds of the model's typical error, from a 35 K difference about which a model trained on room-temperature values can say nothing.</p></details></li>
+    <li>Per-group differences between two models have standard deviation \(s\). How many groups are needed to detect a true mean difference of \(0.25\,s\) with a two-sided 5% test and 80% power? A family has 40 groups. What is the smallest difference, as a multiple of \(s\), it can reliably detect?
+      <details><summary>Answer</summary><p>\(n \approx (2.80/0.25)^2 \approx 126\) groups. With 40 groups, \(d \approx 2.80\,s/\sqrt{40} \approx 0.44\,s\). Smaller true differences will usually come out as ties, which is why a tie on a small family is weak evidence of equality.</p></details></li>
+    <li>A designer evaluates 10 candidate mixes with similar true strengths and keeps the one with the highest prediction. Prediction errors are independent and normal with \(\sigma = 5\) MPa. Roughly how optimistic is the kept candidate's prediction? Why can coverage measured on random held-out rows not detect this?
+      <details><summary>Answer</summary><p>The expected maximum of 10 standard normals is about 1.54, so the kept prediction is too high by about \(1.54 \times 5 \approx 7.7\) MPa on average. Random held-out rows are not selected by their predictions, so their errors average to about zero; the bias appears only on rows chosen the way the app chooses them, as roadmap step 4 asks.</p></details></li>
+    <li>DEC-045 rejected the rule "Skip whenever no site file changed" and chose instead to skip a commit only when the night planned nothing and no site file changed. Describe a night on which the two rules behave differently, and explain why the chosen rule is safer.
+      <details><summary>Answer</summary><p>A night that planned a retrain whose job then failed: no site file changes, so the rejected rule would commit nothing and the failure would leave "no trace on GitHub". The chosen rule still commits that night's report because something was planned. A silent failure looks exactly like a quiet night, and only the plan tells them apart.</p></details></li>
+    <li>For each of these findings, say which step of the product roadmap it would move and in which direction: (a) a lab offers its own mix records; (b) a pilot's tool shortlist does no better than the lab's; (c) the cautious estimate is found to hold on selected candidates as well as on random ones.
+      <details><summary>Answer</summary><p>(a) Step 11, data work, moves up, "because local data is the fastest way to earn that lab's trust". (b) Product work stops and the team returns to the models. (c) Step 4 shrinks to a check. All three are the roadmap's own reversal conditions (section 20.10).</p></details></li>
+    <li>A colleague proposes adding 2,000 public concrete mixes from a re-upload of the UCI dataset to "fix the one-dataset problem". Using sections 20.2 and 20.6, explain why this would not help, and propose what would.
+      <details><summary>Answer</summary><p>Re-uploads of the UCI data are listed as not usable: they repeat the same laboratory's results, so they add no independent measurements and could leak copies across splits. They leave both covariate and concept shift untouched. What would help is data from other sources, with one set sealed before training (the plan recommends sealing Tan's 2,578 mixes and training on the SCMs set after removing its 122 UCI copies), and above all a pilot lab's own measurements, which are the only rows that carry that lab's materials.</p></details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-20-src">Sources for this chapter</h3><ul>
+    <li><code>docs/results/20261211T061729Z_nightly_REPORT.md</code> ("What this does and does not show"); <code>public/pipeline/index.json</code> (registry of 2026-12-11: errors, comparisons, intervals, <code>n_seeds</code>)</li>
+    <li><code>docs/PRODUCT_AND_COMPANY_ROADMAP.md</code> (steps 1 to 11, milestones, decisions only the team can make, what would change this plan)</li>
+    <li><code>research/data_acquisition.md</code> (hidden assumption, sections 1 to 6, suggested order); <code>docs/DATA_ROADMAP.md</code> (status table, practical order)</li>
+    <li><code>docs/MODEL_UNDERSTANDING.md</code> (sections 3, 4, 6, 7 and 8)</li>
+    <li><code>README.md</code> (Known failure modes; family accuracy and interval sentences; concrete ensemble comparison); <code>src/lib/otherSplits.js</code>; <code>domains/chemistry/README.md</code> (Limits)</li>
+    <li><code>gpu/README.md</code> (outside-training rule, split 90% interval, surface-tension evolution, nightly section); <code>gpu/export_site.py</code>; <code>gpu/pipeline/publish.py</code>; <code>gpu/pipeline/nightly.py</code>; <code>gpu/pipeline/analyze.py</code>; <code>gpu/structure/model.py</code></li>
+    <li><code>docs/MODEL_RELEASE_CONTRACT.md</code>; <code>docs/LOCAL_APP.md</code>; <code>docs/DATA_SOURCES.md</code>; <code>docs/AGENTS.md</code> (wording table)</li>
+    <li><code>docs/DECISIONS.md</code>: DEC-016, 018, 019, 023, 025, 027, 029, 030, 031, 032, 036, 037, 038, 040, 041, 042, 043, 044, 045, 046; LES-006, LES-024, LES-025</li>
+    <li>Commits 4732974, a7da6e3, 72b746b, 19719a8, 8fd5050 (as cited in DEC-045), c96e755 (nightly of 2026-12-11) and 134c78c (concrete page limits, 2026-12-12), read with read-only git commands</li>
+    <li>Band-gap subgroup coverage, clipping and negative-prediction shares: computed for this chapter, after the fact, from <code>public/pipeline/crystal_mbj_bandgap.json</code> and <code>public/pipeline/crystal_optb88vdw_bandgap.json</code> (2,000 exported test crystals each). Normal-error bands, the expected maximum of normals, Arrhenius factors and sample sizes: computed for this chapter.</li>
+    <li>I.-C. Yeh, "Modeling of strength of high-performance concrete using artificial neural networks", Cement and Concrete Research 28(12), 1797-1808 (1998). <a href="https://doi.org/10.1016/S0008-8846(98)00165-3">doi:10.1016/S0008-8846(98)00165-3</a></li>
+    <li>V. Vovk, A. Gammerman, G. Shafer, Algorithmic Learning in a Random World, Springer (2005). <a href="https://doi.org/10.1007/b106715">doi:10.1007/b106715</a></li>
+    <li>J. Lei, M. G'Sell, A. Rinaldo, R. J. Tibshirani, L. Wasserman, "Distribution-free predictive inference for regression", Journal of the American Statistical Association 113(523), 1094-1111 (2018). <a href="https://doi.org/10.1080/01621459.2017.1307116">doi:10.1080/01621459.2017.1307116</a></li>
+    <li>L. Grinsztajn, E. Oyallon, G. Varoquaux, "Why do tree-based models still outperform deep learning on tabular data?", arXiv:2207.08815 (2022). <a href="https://doi.org/10.48550/arXiv.2207.08815">doi:10.48550/arXiv.2207.08815</a></li>
+    <li>B. A. Nosek, C. R. Ebersole, A. C. DeHaven, D. T. Mellor, "The preregistration revolution", Proceedings of the National Academy of Sciences 115(11), 2600-2606 (2018). <a href="https://doi.org/10.1073/pnas.1708274114">doi:10.1073/pnas.1708274114</a></li>
+    <li>A. Gelman, E. Loken, "The statistical crisis in science", American Scientist 102(6), 460 (2014). <a href="https://doi.org/10.1511/2014.111.460">doi:10.1511/2014.111.460</a></li>
+    <li>K. Choudhary et al., "The joint automated repository for various integrated simulations (JARVIS) for data-driven materials design", npj Computational Materials 6, 173 (2020). <a href="https://doi.org/10.1038/s41524-020-00440-1">doi:10.1038/s41524-020-00440-1</a></li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Domain shift</dt><dd>A difference between the distribution a model was trained on and the one it is used on.</dd>
+    <dt>Covariate shift</dt><dd>Domain shift in the inputs only: new inputs come from a different region, but the relation between inputs and outcome is unchanged.</dd>
+    <dt>Concept shift</dt><dd>Domain shift in the relation itself: the same inputs give a different outcome, for example because of a material property that is not recorded.</dd>
+    <dt>Missing input</dt><dd>A variable that affects the outcome but is not given to the model, so its effect is averaged over the training data's mix.</dd>
+    <dt>Subgroup coverage</dt><dd>The share of true values inside the interval within one group of rows, which can differ widely from the overall share.</dd>
+    <dt>Mondrian conformal interval</dt><dd>A conformal interval calibrated separately within groups known at prediction time, which gives a coverage guarantee within each group.</dd>
+    <dt>Two-width interval</dt><dd>An interval with separate half-widths for two groups, such as flagged and unflagged compounds or predicted metals and non-metals.</dd>
+    <dt>Zero floor</dt><dd>A constraint that keeps a prediction of a non-negative quantity, such as a band gap, at or above zero.</dd>
+    <dt>Softplus</dt><dd>The function \(\ln(1+e^{z})\), a smooth output that is always positive.</dd>
+    <dt>Winner's curse</dt><dd>The tendency of the candidate chosen for its best prediction to be the one whose prediction is most optimistic.</dd>
+    <dt>Tie</dt><dd>A comparison whose 95% interval of the difference includes zero, reported as "no clear difference".</dd>
+    <dt>Sealed test set</dt><dd>Data set aside before any model choice and scored once; the project's concrete set is spent.</dd>
+    <dt>Outside test</dt><dd>A test of the tool by people and data outside the project, such as a lab pilot comparing shortlists.</dd>
+    <dt>Release folder</dt><dd>The proposed unit that holds a model, its evaluation and its licences together, so a prediction can be traced to a version.</dd>
+    <dt>Reversal condition</dt><dd>A result named in advance that would change a plan's direction.</dd>
+  </dl>
+</section>

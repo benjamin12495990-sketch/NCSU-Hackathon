@@ -1,0 +1,391 @@
+<section class="chapter" id="ch-09" data-part="Part IV Models">
+  <header class="chhead">
+    <p class="chnum">Chapter 9</p>
+    <h2>Training networks in practice: in the browser and on the GPU</h2>
+    <p class="chlede">A browser can train one small network in three seconds; the question "is a network better than trees for this family?" needs hundreds of settings, several seeds and every fold. This chapter follows the project's PyTorch mirror of the browser trainer: how it trains 120 networks as one batched computation, how a 288-setting sweep is planned, stored and pooled, how cross-fitting and a grouped bootstrap turn it into a verdict, what an 8 GB laptop GPU did and did not speed up, and what the honest record across nine table families says.</p>
+  </header>
+
+  <h3 id="ch-09-1">9.1 The GPU kit mirrors the browser trainer and is judged by its metrics, not by identical numbers</h3>
+  <p>Chapter 8 read the JavaScript trainer line by line. The family agents that built each material family's page used it to choose a handful of settings by cross-validation. That leaves two gaps. A handful of settings is a weak search, and the trees the networks were compared with were at first untuned (LES-003). The GPU kit in <code>gpu/</code> fills the first gap with brute force and, together with <code>gpu/baselines_tabular.py</code> (Chapter 7, section 7.8), the second with tuned opponents on the same folds.</p>
+  <p>Its relation to the JavaScript is fixed by DEC-011: the kit is "an addition, not a replacement: the JavaScript trainers, splits and results stay the reference", and the two are compared by metrics, not by matching predictions. Bit-for-bit agreement is impossible for three reasons the module docstring lists: different random streams, 32-bit floats by default instead of JavaScript's 64-bit, and a different order of summation. What <em>is</em> mirrored is the mathematics, stated at the top of the bank module:</p>
+<pre><code class="lang-python">"""A bank of K independent MLPs trained together with batched matmuls (torch.baddbmm).
+
+Mirrors the Mlp class in src/lib/nnFamily.js:
+  - He-normal weights (sd sqrt(2 / fan_in)), zero biases, ReLU hidden layers, one linear output;
+  - Adam (b1 0.9, b2 0.999, eps 1e-8, bias-corrected) with L2 decay added to the weight gradient
+    (not to biases), gradient = sum over the batch / batch size;
+  - squared loss (gradient = error) or Huber with delta 1 on the standardised target (gradient = clip(error, -1, 1)).
+Every member k has its own weights, optimiser state, learning rate, decay, loss and data order; the members
+never interact, so one bank is K separate fits that share kernel launches. ..."""</code></pre>
+  <p class="codesrc">gpu/bank.py, lines 1-10</p>
+  <p>Every item is a piece of Chapter 8: He initialisation (8.7), ReLU (8.2), coupled L2 inside Adam (8.6), Huber as a clipped error (8.3). The check that the mirror is faithful is statistical. On the alloy family's three grouped folds with five seeds, the PyTorch ensemble scores an MAE of 77.71 HV against 75.34 HV for the JavaScript reference (<code>gpu/README.md</code>, CPU reference table); on insulators 0.1168 against 0.1175 log10 units. For chemistry only a single JavaScript seed is recorded (0.8025 LogS), against 0.793 for the average PyTorch member and 0.765 for the PyTorch ensemble. These are within the range that different seeds and float precision produce for networks of this size, though "within seed noise" is a judgement, not a test; the alloy gap of 2.4 HV, about 3%, is the largest.</p>
+
+  <h3 id="ch-09-2">9.2 A bank of networks is one batched matrix product per layer</h3>
+  <h4>Why batch networks, not just rows</h4>
+  <p>A 9-64-32-1 network on a batch of 32 rows needs, per layer, a product of a \(32 \times 9\) matrix with a \(9 \times 64\) one: about 18,000 multiply-adds. A GPU can do trillions per second, but each operation it runs (a <em>kernel</em>) has a fixed launch cost of microseconds, and a training step involves dozens of them (three layers forward, their gradients backward, the Adam update for six parameter tensors). For one small network the GPU spends nearly all its time launching, not computing. The remedy is to give each launch more work: train \(K\) networks with identical layer shapes at once, so every kernel processes all \(K\) of them.</p>
+  <h4>The shapes</h4>
+  <p>Stack the members' weight matrices along a new leading axis. For layer \(l\) with \(n_{l-1}\) inputs and \(n_l\) outputs, the bank holds \(W^{(l)} \in \mathbb{R}^{K \times n_{l-1} \times n_l}\) and \(b^{(l)} \in \mathbb{R}^{K \times 1 \times n_l}\). A batch is a tensor \(H^{(0)} \in \mathbb{R}^{K \times B \times d}\): each member gets its own \(B\) rows, because each has its own shuffle order. One layer is then</p>
+  \[ H^{(l)}_{k} = \varphi\big( b^{(l)}_k + H^{(l-1)}_k W^{(l)}_k \big), \qquad k = 1, \dots, K, \]
+  <p>a <em>batched matrix multiplication</em>: \(K\) independent \((B \times n_{l-1})(n_{l-1} \times n_l)\) products in one call, with the bias broadcast along the batch axis. In index notation, \(H^{(l)}_{kbo} = \varphi\big(b^{(l)}_{k0o} + \sum_i H^{(l-1)}_{kbi} W^{(l)}_{kio}\big)\), which <code>torch.einsum('kbi,kio-&gt;kbo', H, W)</code> would also compute. PyTorch's <code>torch.baddbmm(b, H, W)</code> computes exactly \(b + HW\) for each \(k\) in one fused kernel:</p>
+<pre><code class="lang-python">    def forward(self, x):
+        """x: [K, B, d] (or [B, d], shared by all members) -&gt; [K, B]."""
+        if x.dim() == 2:
+            x = x.unsqueeze(0).expand(self.K, -1, -1)
+        h = x
+        L = len(self.W)
+        for l in range(L):
+            h = torch.baddbmm(self.b[l], h, self.W[l])
+            if l &lt; L - 1:
+                h = torch.relu(h)
+        return h.squeeze(-1)</code></pre>
+  <p class="codesrc">gpu/bank.py, lines 39-49</p>
+  <p>Note the convention: the bank multiplies row vectors from the left (\(h W\), weights stored input-by-output), while <code>nn.js</code> stores each layer output-by-input and computes \(W a\). The two are transposes of each other; the function is the same. When all members are evaluated on the same rows (prediction), a \([B, d]\) input is expanded to \([K, B, d]\) without copying memory (line 42).</p>
+  <div class="example"><p class="exh">Worked example: the tensors of one concrete bank</p>
+  <p>For the concrete family (\(d = 9\) inputs) and hidden sizes [128, 64], a bank of \(K = 120\) members holds \(W^{(1)}\): [120, 9, 128], \(b^{(1)}\): [120, 1, 128], \(W^{(2)}\): [120, 128, 64], \(b^{(2)}\): [120, 1, 64], \(W^{(3)}\): [120, 64, 1], \(b^{(3)}\): [120, 1, 1]. Each member has \(9\cdot128 + 128 + 128\cdot64 + 64 + 64 + 1 = 9{,}601\) numbers. A training batch indexes the standardised training matrix \(X\) of shape [\(n\), 9] with an index tensor of shape [120, 32], one row of 32 indices per member, giving [120, 32, 9]; the output is [120, 32], one prediction per member per row.</p>
+  </div>
+  <h4>Each member's own random stream</h4>
+<pre><code class="lang-python">        self.gens = generators or [torch.Generator().manual_seed(int(s)) for s in seeds]
+        self.W, self.b = [], []
+        for l in range(len(sizes) - 1):
+            n_in, n_out = sizes[l], sizes[l + 1]
+            W = torch.stack([torch.randn(n_in, n_out, generator=g, dtype=torch.float64) * math.sqrt(2 / n_in) for g in self.gens])
+            self.W.append(W.to(device=device, dtype=dtype).requires_grad_(True))
+            self.b.append(torch.zeros(self.K, 1, n_out, device=device, dtype=dtype, requires_grad=True))</code></pre>
+  <p class="codesrc">gpu/bank.py, lines 24-30</p>
+  <p>Each member gets a CPU random generator seeded with its own seed; its starting weights are drawn in 64-bit on the CPU, scaled by \(\sqrt{2/n_{\mathrm{in}}}\), and only then moved to the device and cast. The comment explains why: "the starting weights are the same on CPU and CUDA." The same generator later draws the member's shuffle order every epoch (<code>epoch_orders</code>, lines 95-97, one <code>torch.randperm</code> per member, stacked into [K, n]). Two consequences matter for Chapter 9's pooling of runs (section 9.5): a member's whole random history depends only on its own seed, not on which other members share its bank; and a seed trained alone or in a bank of 120 starts from the same weights and sees rows in the same order.</p>
+  <h4>A loss whose gradient is the JavaScript's error</h4>
+  <p>PyTorch computes gradients by automatic differentiation of a scalar. The bank wants each member's gradient to be exactly what <code>nn.js</code> back-propagates: the error clipped to \(\pm\delta\), divided by the batch size. It builds a <em>surrogate</em> scalar with that gradient:</p>
+<pre><code class="lang-python">    def loss(self, pred, target, delta):
+        """A surrogate whose gradient w.r.t. pred is clip(error, -delta, delta) / batch per member, exactly the
+        error that nnFamily.js back-propagates (delta = 1 for Huber, SQUARED_DELTA for squared). Members are
+        summed, so each one only sees its own gradient. Also returns the per-member sum of squared errors."""
+        e = (pred - target).detach()
+        d = delta.view(-1, 1)
+        g = torch.maximum(torch.minimum(e, d), -d)
+        return (pred * g).mean(dim=1).sum(), (e ** 2).sum(dim=1)</code></pre>
+  <p class="codesrc">gpu/bank.py, lines 51-58</p>
+  <p>The derivation is two lines. Let \(\hat y_{kb}\) be member \(k\)'s prediction for its \(b\)-th row and \(g_{kb} = \mathrm{clip}(\hat y_{kb} - y_{kb}, -\delta_k, \delta_k)\), computed from a <em>detached</em> copy, so autograd treats \(g\) as a constant. The surrogate is</p>
+  \[ S = \sum_{k=1}^{K} \frac{1}{B}\sum_{b=1}^{B} \hat y_{kb}\, g_{kb}, \qquad \frac{\partial S}{\partial \hat y_{kb}} = \frac{g_{kb}}{B} . \]
+  <p>That is the Huber derivative of section 8.3 averaged over the batch, member by member. Because \(S\) is a <em>sum</em> over members and member \(k\)'s prediction depends only on member \(k\)'s weights, \(\partial S/\partial W_k\) involves only member \(k\)'s terms: the members train independently even though they share one backward pass. The value of \(S\) itself means nothing (it is not the loss), which is why the function also returns the per-member sum of squared errors for the history. Each member's \(\delta_k\) is 1 for Huber and \(10^{30}\) for squared loss (section 8.3), so members with different losses can share a bank.</p>
+  <h4>The Adam step for 120 members at once</h4>
+<pre><code class="lang-python">    @torch.no_grad()
+    def step(self, lr, decay):
+        """One Adam update. lr, decay: tensors [K] on the device."""
+        self.t += 1
+        b1, b2, eps = 0.9, 0.999, 1e-8
+        c1, c2 = 1 - b1 ** self.t, 1 - b2 ** self.t
+        lr3 = lr.view(-1, 1, 1)
+        n_w = len(self.W)
+        for i, (p, m, v) in enumerate(zip(self.params, self.m, self.v)):
+            g = p.grad
+            if i &lt; n_w:
+                g = g + decay.view(-1, 1, 1) * p
+            m.mul_(b1).add_(g, alpha=1 - b1)
+            v.mul_(b2).addcmul_(g, g, value=1 - b2)
+            p.sub_(lr3 * (m / c1) / ((v / c2).sqrt() + eps))
+            p.grad = None</code></pre>
+  <p class="codesrc">gpu/bank.py, lines 60-75</p>
+  <p>The same Adam as <code>nn.js</code> lines 86-103, with the per-member learning rate and decay reshaped to [K, 1, 1] so that they broadcast over each member's weight matrix. Members in one bank may therefore differ in learning rate, decay and loss, but not in layer sizes, epochs or batch size, which fix the tensor shapes and the loop. That split is the next section's organising idea.</p>
+
+  <h3 id="ch-09-3">9.3 <code>gpu/train_tabular.py</code>: from a list of settings to banks, folds and two output files</h3>
+  <h4>Settings: a base, a family default, and a grid on top</h4>
+<pre><code class="lang-python">BASE = dict(hidden=[64, 32], epochs=300, batch=32, lr=0.004, decay=1e-3, loss='squared', inputClip=0,
+            clampOutput=False, logTarget=False, log1pAuto=False, features='all')
+...
+FAMILY_DEFAULTS = {  # the settings each family agent chose (domains/&lt;family&gt;/work/result.json)
+    'concrete': dict(),  # nnFamily.js defaults; lab/README "plain" baseline uses nn.js inputs instead
+    'alloys': dict(hidden=[32, 16], epochs=300, lr=0.004, decay=0.01, loss='squared', inputClip=3, clampOutput=True),
+    'insulators': dict(hidden=[64, 32], epochs=150, lr=0.002, decay=0.03, loss='huber'),
+    ...
+    'polymers': dict(hidden=[128, 64], epochs=200, lr=0.004, decay=0.01, loss='huber'),
+    'chemistry': dict(hidden=[96, 48], epochs=30, lr=0.004, decay=1e-4, loss='huber', inputClip=5, log1pAuto=True),
+    'electrolytes': dict(hidden=[32, 16], epochs=300, lr=0.004, decay=0.01, loss='huber', inputClip=3),  # no agent choice yet
+    ...
+    'corrosion': dict(hidden=[128, 64], epochs=60, lr=0.002, decay=0.01, loss='huber', inputClip=5),
+}
+BANK_KEYS = ('hidden', 'epochs', 'batch', 'inputClip', 'clampOutput', 'logTarget', 'log1pAuto', 'features')
+MEMBER_KEYS = ('lr', 'decay', 'loss')</code></pre>
+  <p class="codesrc">gpu/train_tabular.py, lines 32-51 (some families omitted)</p>
+  <p><code>BASE</code> equals the <code>nnFamily.js</code> defaults (Chapter 8, section 8.12). Each family's entry records what its agent chose; a run may override them with <code>--set</code> or a <code>--grid</code> of overrides. The two key lists split every option into those that change the shape of the computation (<code>BANK_KEYS</code>: layer sizes, epochs, batch, input and output transforms, feature set) and those that a member can carry as a number (<code>MEMBER_KEYS</code>: learning rate, decay, loss).</p>
+  <h4>Grouping a grid into banks</h4>
+<pre><code class="lang-python">    seeds = [a.seed + 101 * i for i in range(a.members)]
+    banks = {}
+    for ci, c in enumerate(configs):
+        key = json.dumps({k: c[k] for k in BANK_KEYS}, sort_keys=True)
+        banks.setdefault(key, []).extend((ci, s) for s in seeds)
+    return configs, seeds, [{'shared': json.loads(k), 'members': v} for k, v in banks.items()]</code></pre>
+  <p class="codesrc">gpu/train_tabular.py, lines 152-157</p>
+  <p>Seeds follow the JavaScript ensembles: \(11 + 101i\), so with the default five members 11, 112, 213, 314 and 415. Every configuration is crossed with every seed, and the (configuration, seed) pairs whose bank keys agree go into one bank. A member is identified by its configuration index and seed, \((c_i, s)\).</p>
+  <h4>Training one bank on one training set</h4>
+<pre><code class="lang-python">    prep = Prep(Xtr, ytr, shared)
+    X = torch.tensor(prep.x(Xtr), device=device, dtype=dtype)
+    y = torch.tensor(prep.y(ytr), device=device, dtype=dtype)
+    n, d = X.shape
+    K = len(members)
+    bank = MlpBank([d, *shared['hidden'], 1], [s for _, s in members], device, dtype)
+    col = lambda k: torch.tensor([configs[ci][k] for ci, _ in members], device=device, dtype=dtype)  # noqa: E731
+    lr0, decay = col('lr'), col('decay')
+    delta = torch.tensor([1.0 if configs[ci]['loss'] == 'huber' else SQUARED_DELTA for ci, _ in members], device=device, dtype=dtype)
+    ...
+    while epoch &lt; E:
+        order = epoch_orders(bank.gens, n, device)
+        lr = lr0 * (1 - 0.9 * epoch / E)
+        sq = torch.zeros(K, device=device, dtype=dtype)
+        for s in range(0, n, B):
+            idx = order[:, s:s + B]
+            loss, se = bank.loss(bank.forward(X[idx]), y[idx], delta)
+            loss.backward()
+            bank.step(lr, decay)
+            sq += se
+        epoch += 1</code></pre>
+  <p class="codesrc">gpu/train_tabular.py, lines 165-173 and 206-216</p>
+  <ul>
+    <li><strong>Lines 165-167.</strong> <code>Prep</code> fits the standardisation (and the optional log1p, clip, log-target and clamp of Chapter 8, section 8.8) on this unit's training rows only, then moves the whole training matrix to the device once. For tables of a few thousand rows that is a few megabytes at most.</li>
+    <li><strong>Lines 171-173.</strong> The per-member numbers become [K] tensors: each member's starting learning rate, its decay, and its Huber threshold.</li>
+    <li><strong>Line 207.</strong> One shuffle per member per epoch, from its own generator.</li>
+    <li><strong>Line 208.</strong> The linear decay of Chapter 8, applied to all members' rates at once.</li>
+    <li><strong>Lines 210-215.</strong> The inner loop is Chapter 8's batch loop with every operation over 120 members: gather each member's rows, forward, surrogate loss, backward, Adam.</li>
+  </ul>
+  <p>The function also checkpoints every 25 epochs (default <code>--checkpoint-every</code>), writing a temporary file and renaming it over the previous checkpoint, so a crash or a thermal stop loses at most 25 epochs. A checkpoint carries an <code>ident</code>, the SHA-256 of the run's configuration and data hash, and the code refuses to resume from one written for anything else (lines 177-180). At the end it predicts every evaluation set and maps the outputs back to target units with <code>prep.inv</code>.</p>
+  <h4>Modes, units and the two output files</h4>
+<pre><code class="lang-python">        if mode == 'cv':
+            units = [(f'cv{f}', ds.folds != f, {'val': ds.folds == f}) for f in range(int(ds.folds.max()) + 1)]
+            n_eval = {'val': len(ds.y)}
+        else:
+            units = [('fixed', np.ones(len(ds.y), bool), None)]
+            n_eval = {'test': len(ds.y_test), **{k: len(v[1]) for k, v in ds.extra.items()}}
+        # pooled predictions: [members of config c (seed order), rows]
+        pooled = {name: np.full((len(configs), a.members, n), np.nan) for name, n in n_eval.items()}</code></pre>
+  <p class="codesrc">gpu/train_tabular.py, lines 370-377</p>
+  <p>In <strong>cross-validation mode</strong> there is one training unit per grouped fold: train on the other folds, predict the held-out fold. After all folds, every training row has exactly one out-of-fold prediction from every member, stored in an array of shape [settings, seeds, rows]. The folds are the family's own: three grouped folds for alloys, insulators, polymers and chemistry, five for electrolytes, the two surfactant tasks and corrosion (<code>gpu/data.py</code>). In <strong>fixed mode</strong>, used only for concrete, there is one unit: train on the lab's TRAIN tier (results at 1 to 7 days) and predict two sets, <code>test</code> (REWARD, 321 results at 14 and 28 days) and <code>monitor</code> (MONITOR, 160 results) (<code>gpu/data.py</code>, <code>load_concrete</code>; DEC-007). The module docstring states why fixed mode is exploratory: "The fixed test rows were already scored by the family agents."</p>
+  <p>A run writes a new folder and never overwrites one. Two files carry the results:</p>
+  <ul>
+    <li><code>predictions.npz</code>: one array per mode and set, keyed <code>cv_val</code>, or <code>fixed_test</code> and <code>fixed_monitor</code>, each [settings, seeds, rows].</li>
+    <li><code>result.json</code>: the creation time, git commit, device, dtype, hardware, threads, command line, a data summary with its SHA-256, the configurations, the seeds, a parity note, and per mode the training seconds, the training-mean baseline, and per configuration and set: every member's metrics, the mean and standard deviation of member MAEs, the metrics of the seed-mean ensemble and, in CV mode, the ensemble's MAE per fold (lines 403-414). Also the wall time and peak device memory.</li>
+  </ul>
+  <p>Everything the analysis needs is in the predictions; the metrics in <code>result.json</code> are a convenience and a cross-check.</p>
+
+  <h3 id="ch-09-4">9.4 The sweep: 288 settings per family, 120 networks per bank</h3>
+<pre><code class="lang-python">def tabular_grid(family, profile):
+    base = {**BASE, **FAMILY_DEFAULTS[family]}
+    if profile == 'smoke':
+        return [{'hidden': [16, 8], 'epochs': 10, 'lr': 0.004, 'decay': 1e-3, 'loss': 'huber'},
+                {'hidden': [32, 16], 'epochs': 10, 'lr': 0.002, 'decay': 1e-2, 'loss': 'squared'}]
+    e = base['epochs']
+    epochs = sorted({max(10, e // 2), e, e * 2})
+    grid = []
+    for hidden in ([32, 16], [64, 32], [128, 64], [256, 128]):
+        for ep in epochs:
+            for lr in (0.001, 0.002, 0.004):
+                for decay in (1e-4, 1e-3, 1e-2, 3e-2):
+                    for loss in ('squared', 'huber'):
+                        grid.append({'hidden': hidden, 'epochs': ep, 'lr': lr, 'decay': decay, 'loss': loss})
+    return grid</code></pre>
+  <p class="codesrc">gpu/pipeline/plan.py, lines 36-50</p>
+  <p>The standard grid is a full product: 4 layer sizes × 3 epoch counts × 3 learning rates × 4 decays × 2 losses = 288 settings. The epoch counts are centred on the family agent's choice: half, the same, and double (at least 10), so concrete and alloys try 150, 300 and 600; insulators 75, 150, 300; chemistry 15, 30, 60; corrosion 30, 60, 120. Other options (batch 32, input clip, output clamp, log transforms) stay at the family default. The smoke grid of two tiny settings exists to test the machinery in minutes.</p>
+  <p>Organised into banks: only <code>hidden</code> and <code>epochs</code> vary among the bank keys, so each training unit has \(4 \times 3 = 12\) banks, and each bank holds the remaining \(3 \times 4 \times 2 = 24\) settings × 5 seeds = 120 members. Per family the sweep trains \(288 \times 5 = 1{,}440\) networks per unit. With 3 units for four families, 5 for four, and 1 for concrete, a full sweep of the nine table families trains</p>
+  \[ 1{,}440 \times (3 + 3 + 5 + 3 + 1 + 3 + 5 + 5 + 5) = 1{,}440 \times 33 = 47{,}520 \]
+  <p>networks (in <code>TAB_ORDER</code>: alloys, polymers, electrolytes, insulators, concrete, chemistry, pcmc, surface tension, corrosion). The plan runs each family's sweep as one job with <code>--members 5 --checkpoint-every 25</code>, CV mode except concrete, and a five-hour timeout.</p>
+  <aside class="note"><p>Why a fixed grid rather than a random search? With five discrete knobs a grid is easy to read, every setting is trained under identical conditions, and cross-fitted selection (section 9.6) removes the optimism of picking the best of 288. Chapter 12 describes the project's random and evolutionary searches for the families where the grid was not enough.</p></aside>
+
+  <h3 id="ch-09-5">9.5 Seeds, pooled runs, and the decision to stop growing them</h3>
+  <h4>Pooling seeds from several runs</h4>
+  <p>The analysis averages a setting's predictions over its seeds. If seeds trained on different nights are to be averaged, they must be draws from the same experiment. <code>tab_sweep</code> in <code>gpu/pipeline/analyze.py</code> pools a family's main sweep with any later runs only when every check passes: the same data SHA-256, the same settings in the same order, the same prediction sets with the same shapes, and no seed twice (lines 124-136). Otherwise it raises an error: "a family's numbers never mix seeds trained on different data or settings." The settings are compared after <code>normalized_config</code>:</p>
+<pre><code class="lang-python">def normalized_config(c):
+    """A setting as a result.json records it, with any option added to BASE since that run filled in by its default (each new option's
+    default reproduces the old behaviour, e.g. features='all'), so runs written by different versions of this trainer compare field by
+    field. Used before pooling seeds from different runs (gpu/pipeline/analyze.py tab_sweep)."""
+    return {**BASE, **c, 'hidden': [int(h) for h in c['hidden']]}</code></pre>
+  <p class="codesrc">gpu/train_tabular.py, lines 66-70</p>
+  <p>When the <code>features</code> option was added (DEC-038), older <code>result.json</code> files lacked the field; filling it with its default, which reproduces the old behaviour, lets an old and a new record of the same setting compare equal. Because each member's random stream depends only on its seed (section 9.2), seed 516 trained tonight is the same draw it would have been in the original run; on CPU the README reports such seeds are bit-identical to the same seeds trained in one run (<code>gpu/pipeline/tests/test_nightly_tab_grow.py</code>).</p>
+  <h4>DEC-044 and DEC-046: the arithmetic of more seeds</h4>
+  <p>Crystal properties already grow their network ensemble by two seeds a night up to ten when nothing else changes (DEC-023). DEC-044 (2026-12-10) extended this to the table families: one night adds five seeds (516, 617, 718, 819, 920, continuing \(11 + 101i\)) in a job <code>tabgrow_&lt;family&gt;_s516</code>, up to ten, within about 180 estimated GPU minutes a night. Five at a time, not two, because of section 9.2: in a batched bank "two new seeds would likely cost nearly as much GPU time as five" (<code>gpu/pipeline/nightly.py</code>, comment at lines 62-65).</p>
+  <p>The decision row estimated the gain with the \(a + b/n\) model derived in Chapter 8, section 8.10. For polymers the last export had one network at 22.97 K and the five-seed average at 21.96 K. Then</p>
+  \[ a + b = 22.97, \quad a + \frac{b}{5} = 21.96 \;\Longrightarrow\; b = \frac{5}{4}(22.97 - 21.96) = 1.2625, \quad a = 21.7075, \quad a + \frac{b}{10} = 21.834, \]
+  <p>an expected gain of about 0.13 K, one eighth of the 1-to-5 gain, "and about half that for the blend; insulators about 0". DEC-044 called this "a guess, not a measurement". The same day, DEC-046 turned the growth off before its first night: about 4.5 GPU hours over two nights for a gain of about 0.3%, inside the seed-to-seed noise, after an outside review "put nightly work on unchanged data in the waste column and asked for an outside test (a lab pilot) before more model work". The code was kept and tested (<code>TAB_GROW_SEEDS = 0</code>, line 66; setting it to 5 restores growth). The episode is worth remembering as a pattern: the derivation that justified the work also showed it was not worth doing.</p>
+
+  <h3 id="ch-09-6">9.6 From 47,520 networks to one verdict per family</h3>
+  <h4>Why the best of 288 is optimistic</h4>
+  <p>Suppose setting \(c\) has true error \(\mu_c\) and the cross-validation estimates it as \(\hat\mu_c = \mu_c + \varepsilon_c\) with zero-mean noise. Let \(c^\ast\) be the truly best setting. Then \(\min_c \hat\mu_c \le \hat\mu_{c^\ast}\) for every draw of the noise, so</p>
+  \[ \mathbb{E}\big[\min_c \hat\mu_c\big] \le \mathbb{E}\big[\hat\mu_{c^\ast}\big] = \mu_{c^\ast} = \min_c \mu_c . \]
+  <p>The reported best is biased low, by more the more candidates there are and the noisier their estimates. With 288 settings the bias is not small. The analysis reports this number (<code>optimistic_best_of_all</code>) but labels it optimistic and never bases a verdict on it.</p>
+  <h4>Cross-fitted selection</h4>
+<pre><code class="lang-python">def crossfit(P, y, folds):
+    """P: [candidates, rows] out-of-fold predictions. For each fold, take the candidate with the lowest MAE on the OTHER folds
+    and keep its predictions on this fold. Returns (predictions [rows], chosen candidate per fold)."""
+    err = np.abs(P - y)
+    out, chosen = np.empty(len(y)), []
+    for f in range(int(folds.max()) + 1):
+        c = int(np.argmin(err[:, folds != f].mean(axis=1)))
+        out[folds == f] = P[c, folds == f]
+        chosen.append(c)
+    return out, chosen</code></pre>
+  <p class="codesrc">gpu/pipeline/analyze.py, lines 42-51</p>
+  <p>For each fold \(f\), choose the setting with the lowest error on the <em>other</em> folds, and keep that setting's predictions on fold \(f\). The choice never looks at fold \(f\)'s errors, so fold \(f\)'s score is an honest estimate of "the procedure that picks the best setting on held-out data", not of the luckiest setting. The same function selects among the nine tree models and among the ridge models of the baseline zoo (Chapter 7, section 7.8), so every method gets the same best-of-many treatment (DEC-012). The network candidates are the 288 seed-averaged settings: <code>ens = P['cv_val'].mean(axis=1)</code> (line 170). For concrete's fixed split the equivalent is to choose on REWARD and score on MONITOR, which "played no part in the choice" (lines 202-230).</p>
+  <h4>The paired bootstrap over groups</h4>
+<pre><code class="lang-python">def _paired(err_a, err_b, formulas):
+    """Bootstrap over formulas of MAE(a) - MAE(b); returns (diff, lo, hi, share of formulas where a is better)."""
+    names, inv = np.unique(formulas, return_inverse=True)
+    n = len(names)
+    cnt = np.bincount(inv, minlength=n).astype(float)
+    sa, sb = np.bincount(inv, weights=err_a, minlength=n), np.bincount(inv, weights=err_b, minlength=n)
+    rng = np.random.default_rng(909)
+    draws = rng.integers(0, n, size=(B, n))
+    diffs = (sa[draws].sum(1) - sb[draws].sum(1)) / cnt[draws].sum(1)
+    d = (sa.sum() - sb.sum()) / cnt.sum()
+    better = float(np.mean(sa / cnt &lt; sb / cnt))
+    return float(d), float(np.percentile(diffs, 2.5)), float(np.percentile(diffs, 97.5)), better</code></pre>
+  <p class="codesrc">gpu/structure/compare_structure.py, lines 50-61 (B = 2000, line 18)</p>
+  <p>Written for crystal formulas but used for every grouping (mixes, alloy systems, papers): sum each method's absolute errors per group, then draw \(G\) groups with replacement 2,000 times with a fixed seed (909), and for each draw compute the difference of the two pooled MAEs. The 2.5th and 97.5th percentiles give a 95% interval. Resampling whole groups respects the dependence between rows of the same mix or system (Chapter 6), and pairing (the same rows for both methods in every draw) cancels the variation in how hard the drawn rows are. The verdict is then mechanical:</p>
+<pre><code class="lang-python">def verdict(lo, hi):
+    return 'network clearly better' if hi &lt; 0 else 'trees clearly better' if lo &gt; 0 else 'no clear difference'</code></pre>
+  <p class="codesrc">gpu/pipeline/analyze.py, lines 32-33</p>
+  <h4>The fairness block</h4>
+  <p>The first overnight report's headlines compared the average of five network seeds with one tree model; on chemistry, bulk modulus and shear modulus "the single networks were no better than the trees; only the average was" (LES-010). Since then every verdict carries a <code>fairness</code> block (DEC-013; lines 70-87): each single seed, cross-fitted on its own, against the trees; the trees' three best models averaged, as an ensemble opponent; the half-and-half blend against the trees and against the network average; and median absolute errors. The blend has no fitted weight, so it has no selection to be optimistic about. Chapter 8, section 8.10, derived why the blend can never be worse than the average of its two parts' MAEs.</p>
+  <figure class="fig"><pre class="mermaid">flowchart TB
+  A[288 settings x 5 seeds] --> B[out-of-fold predictions]
+  T[tree and linear zoo] --> C[out-of-fold predictions]
+  B --> D[average seeds]
+  D --> E[cross-fitted pick]
+  C --> F[cross-fitted pick]
+  E --> G[paired group bootstrap]
+  F --> G
+  G --> H[verdict]
+  B --> I[single seeds]
+  I --> J[fairness block]
+  E --> J
+  F --> J</pre><figcaption>Figure 9.1. How one table family's sweep becomes a verdict. Network and baseline predictions are both out-of-fold; the setting or model used for each fold is chosen on the other folds; the comparison is a bootstrap over whole groups; single seeds and a fixed blend are reported beside it.</figcaption></figure>
+
+  <h3 id="ch-09-7">9.7 What an 8 GB laptop GPU did, and did not, speed up</h3>
+  <h4>The card, and a lesson about checking it</h4>
+  <p>The project documents first named the laptop's card as an RTX 5080 of the 16 GB class. The card's own status tool reported "NVIDIA GeForce RTX 5070 Laptop GPU, 8,151 MiB, maximum power 90 W" (<code>gpu/reference_gpu/README.md</code>; LES-008). Half the memory changes what fits, and nobody had checked. The documents were made hardware-neutral and <code>python -m gpu.check_env</code> now prints the actual card; a few files still say 5080, and LES-008 lists them.</p>
+  <h4>Memory is not the constraint for table networks</h4>
+  <p>A bank's memory is dominated by four copies of its parameters (weights, gradients and Adam's two moments; activations for a batch of 32 are small). In 32-bit floats, a 120-member bank of 9-64-32-1 networks needs about \(120 \times 2{,}753 \times 4 \times 4 \approx 5.3\) MB; of 9-256-128-1 networks about 68 MB; even with 690 input columns (the width of the surfactant feature matrix in <code>domains/cleaning/work/cleaned/surfpro_features.npz</code>) and [256, 128] layers, about 400 MB. These are my calculations from the layer sizes. The overnight report records a peak of 3,799 MiB for the whole night, crystal jobs included, with a peak temperature of 66 °C, 68.4 W and 63.4% average utilisation (<code>docs/results/20261122T014943Z_overnight_REPORT_20261126T2001.md</code>). The orchestrator's thermal guard (stop a job at 92 °C, wait for 75 °C, pause between jobs at 82 °C or more; <code>gpu/README.md</code>) never had to act on that night.</p>
+  <h4>Speed: small tables do not benefit; banks and crystals do</h4>
+  <p>The first measurements are blunt (<code>gpu/reference_gpu/README.md</code>, suite run of 2026-11-21, against a cloud machine's 2 CPU threads):</p>
+  <div class="tw"><table><thead><tr><th>Task (5 seeds, one setting)</th><th>MAE, CPU reference</th><th>MAE, laptop GPU</th><th>Seconds, CPU</th><th>Seconds, GPU</th></tr></thead><tbody>
+  <tr><td>Alloys, grouped CV (HV)</td><td class="n">77.71</td><td class="n">77.72</td><td class="n">5.0</td><td class="n">46.5</td></tr>
+  <tr><td>Alloys, 32 seeds in one bank (HV)</td><td class="n">76.78</td><td class="n">76.75</td><td class="n">10.2</td><td class="n">24.8</td></tr>
+  <tr><td>Electrolytes (log10 S/cm)</td><td class="n">1.934</td><td class="n">1.932</td><td class="n">19.4</td><td class="n">90.5</td></tr>
+  <tr><td>Insulators (log10)</td><td class="n">0.1168</td><td class="n">0.1168</td><td class="n">7.2</td><td class="n">29.7</td></tr>
+  <tr><td>Polymers (K)</td><td class="n">15.18</td><td class="n">15.17</td><td class="n">11.4</td><td class="n">24.2</td></tr>
+  <tr><td>Chemistry (LogS)</td><td class="n">0.7648</td><td class="n">0.7646</td><td class="n">13.7</td><td class="n">57.6</td></tr>
+  <tr><td>Concrete, fixed split, REWARD (MPa)</td><td class="n">13.33</td><td class="n">13.30</td><td class="n">1.8</td><td class="n">7.6</td></tr>
+  <tr><td>Crystal model, 3,000 records, 15 epochs</td><td class="n">0.13507</td><td class="n">0.13509</td><td class="n">481 structures/s</td><td class="n">4,164 structures/s</td></tr>
+  </tbody></table></div>
+  <p>On every table task the GPU was <em>slower</em>, by factors of 2 to 9, than two threads of a shared cloud CPU; on the crystal-graph network (Chapter 10) it was 8.7 times faster. The bank throughput profile (<code>gpu/profile_batched_mlp.py</code>: synthetic 8,000 × 17 data, 17-96-48-1 networks, batch 32) shows why:</p>
+  <div class="tw"><table><thead><tr><th>Networks per bank \(K\)</th><th>Laptop CPU, model-rows/s</th><th>Laptop GPU, model-rows/s</th></tr></thead><tbody>
+  <tr><td class="n">1</td><td class="n">35,851</td><td class="n">5,502</td></tr>
+  <tr><td class="n">5</td><td class="n">119,819</td><td class="n">33,830</td></tr>
+  <tr><td class="n">32</td><td class="n">367,291</td><td class="n">186,221</td></tr>
+  <tr><td class="n">128</td><td class="n">946,820</td><td class="n">764,453</td></tr>
+  <tr><td class="n">512</td><td class="n">not measured</td><td class="n">2,913,568</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">gpu/reference_gpu/README.md. A model-row is one row seen by one network: \(K \times n \times \text{epochs}/\text{wall time}\) (gpu/profile_batched_mlp.py, line 42).</p>
+  <p>The GPU's throughput grows almost in proportion to \(K\) (5,502 to 2.9 million, a factor of 530 for 512 times the networks): it is paying a fixed cost per step and doing nearly free work inside it. The CPU's grows more slowly. Batching helps both: on the 2-thread CPU, 32 seeds in one bank took 2.0 times as long as 5 seeds for 6.4 times the networks (<code>gpu/README.md</code>). The crossover between laptop CPU and GPU lies somewhere above \(K = 128\) for this network size; the README lists "CPU against GPU at 512 networks and above" as still to be measured. The file's own summary: "accuracy on the GPU equals the CPU's to the third or fourth digit; the small table models do not benefit from the GPU; the crystal-structure model and large banks of networks do."</p>
+  <h4>The overnight sweeps, step by step</h4>
+  <p>The sweep's real job times (2026-11-26 report) allow a rough cost per optimiser step. A fold with \(n_{\mathrm{tr}}\) training rows takes \(\lceil n_{\mathrm{tr}}/32\rceil\) steps per epoch; each of the 12 banks runs its epoch count; summing over epoch counts and folds gives the number of batched steps. For alloys (426 rows then, about 284 per training fold, 9 batches; epochs 150 + 300 + 600): \(3 \times 4 \times 1{,}050 \times 9 = 113{,}400\) steps in 5.8 minutes, about 3.1 ms per step. The same calculation (my own, with approximate fold sizes) gives about 3.4 ms for concrete, 3.2 ms for electrolytes and 2.8 ms for chemistry, whose 7,982 rows take far more steps but no longer per step; the surfactant and corrosion families, with hundreds of input columns, take 5 to 13 ms. A step of 120 networks on 32 rows each in about 3 ms is 1.1 to 1.4 million model-rows per second. That near-constant cost per step, whatever the table, is what launch overhead predicts, and it is the measured basis of DEC-044's remark that two seeds would cost nearly as much as five.</p>
+  <div class="tw"><table><thead><tr><th>Sweep job (288 settings × 5 seeds)</th><th>Minutes, 2026-11-26 night</th><th>Estimate in plan.py</th></tr></thead><tbody>
+  <tr><td>Alloys</td><td class="n">5.8</td><td class="n">6</td></tr>
+  <tr><td>Polymers</td><td class="n">4.7</td><td class="n">5</td></tr>
+  <tr><td>Electrolytes</td><td class="n">13.6</td><td class="n">14</td></tr>
+  <tr><td>Insulators</td><td class="n">5.5</td><td class="n">6</td></tr>
+  <tr><td>Concrete</td><td class="n">1.9</td><td class="n">2</td></tr>
+  <tr><td>Chemistry</td><td class="n">9.7</td><td class="n">10</td></tr>
+  <tr><td>Surfactants, CMC</td><td class="n">96.3</td><td class="n">96</td></tr>
+  <tr><td>Surfactants, surface tension</td><td class="n">74.6</td><td class="n">75</td></tr>
+  <tr><td>Corrosion</td><td class="n">52.8</td><td class="n">53</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">docs/results/20261122T014943Z_overnight_REPORT_20261126T2001.md (job table); gpu/pipeline/plan.py, TAB_EST_MIN, lines 20-23 ("minutes MEASURED on an RTX 5070 Laptop GPU")</p>
+  <p>All nine table sweeps together take about 4.4 hours; the tuned tree baselines took 0.2 to 5 minutes per family on the CPU. The night of that report ran 203 jobs in 29.62 GPU-hours, most of it crystal networks (Chapter 13). Whether the table sweeps would run faster on the laptop's own CPU has not been measured at this bank size; the profile suggests the two would be close.</p>
+
+  <h3 id="ch-09-8">9.8 Reproducibility: what is identical, what agrees to the fourth digit, and what only agrees in distribution</h3>
+  <ul>
+    <li><strong>Same command, same device: identical.</strong> Seeds fix starting weights and data order per member; a resumed run restores the generators and optimiser state from the checkpoint and continues bit-identically on the same device (<code>gpu/README.md</code>). Retraining the same seeds on unchanged data repeats the same numbers, which is why DEC-023 adds only <em>new</em> seeds ("the 2026-11-27 table families reproduced the 2026-11-26 run exactly").</li>
+    <li><strong>CPU against CUDA: close, not identical.</strong> Starting weights are identical by construction (section 9.2), but floating-point sums run in different orders on different hardware and the differences grow during training. The suite table above agrees to the third or fourth significant digit (77.71 against 77.72 HV; 13.33 against 13.30 MPa).</li>
+    <li><strong>PyTorch against JavaScript: same procedure, different draws.</strong> Different generators, 32-bit against 64-bit arithmetic: the two trainers are compared only through their metrics, and the alloy ensemble's 77.71 against 75.34 HV is the largest gap recorded (DEC-011).</li>
+  </ul>
+  <p>The honest way to state a GPU result is therefore "this procedure, on these folds, with these seeds", and the honest way to compare two procedures is on the same folds, with differences judged against the spread across seeds and groups, which is what section 9.6 does.</p>
+
+  <h3 id="ch-09-9">9.9 The honest record: networks against tuned trees across nine table families</h3>
+  <p>The table below is the 2026-12-11 dashboard export, which holds each family's latest completed run. Lower MAE is better; units differ by family. "Singles" counts, among the five seeds each cross-fitted on its own, how many were clearly better or clearly worse than the trees.</p>
+  <div class="tw"><table><thead><tr><th>Family (rows / groups)</th><th>Network average</th><th>Trees</th><th>Blend</th><th>Network minus trees, 95% interval</th><th>Verdict</th><th>Singles better / worse</th><th>Recommended</th></tr></thead><tbody>
+  <tr><td>Alloys, HV (577 / 437)</td><td class="n">64.16</td><td class="n">59.93</td><td class="n">58.92</td><td class="n">[−0.15, 8.77]</td><td>no clear difference</td><td class="n">0 / 5</td><td>trees</td></tr>
+  <tr><td>Polymers, K (1,025 / 779)</td><td class="n">21.96</td><td class="n">20.77</td><td class="n">20.20</td><td class="n">[−0.09, 2.44]</td><td>no clear difference</td><td class="n">0 / 5</td><td>blend</td></tr>
+  <tr><td>Electrolytes, log10 S/cm (630 / 201)</td><td class="n">1.440</td><td class="n">1.311</td><td class="n">1.316</td><td class="n">[−0.007, 0.305]</td><td>no clear difference</td><td class="n">0 / 3</td><td>trees</td></tr>
+  <tr><td>Insulators, log10 (843 / 771)</td><td class="n">0.1178</td><td class="n">0.1223</td><td class="n">0.1164</td><td class="n">[−0.0099, 0.0007]</td><td>no clear difference</td><td class="n">0 / 0</td><td>blend</td></tr>
+  <tr><td>Chemistry, LogS (7,982 / 7,736)</td><td class="n">0.7452</td><td class="n">0.7736</td><td class="n">0.7298</td><td class="n">[−0.040, −0.017]</td><td>network clearly better</td><td class="n">0 / 0</td><td>blend</td></tr>
+  <tr><td>Surfactants, pCMC (1,395 / 115)</td><td class="n">0.5846</td><td class="n">0.5266</td><td class="n">0.5306</td><td class="n">[−0.006, 0.111]</td><td>no clear difference</td><td class="n">0 / 3</td><td>trees</td></tr>
+  <tr><td>Surfactants, tension, mN/m (972 / 190)</td><td class="n">5.220</td><td class="n">4.844</td><td class="n">4.936</td><td class="n">[0.153, 0.596]</td><td>trees clearly better</td><td class="n">0 / 2</td><td>trees</td></tr>
+  <tr><td>Corrosion, log10 mm/yr (5,761 / 191)</td><td class="n">0.7771</td><td class="n">0.7793</td><td class="n">0.7630</td><td class="n">[−0.028, 0.023]</td><td>no clear difference</td><td class="n">0 / 0</td><td>trees</td></tr>
+  <tr><td>Concrete forecast, MPa (MONITOR; exploratory)</td><td class="n">6.251</td><td class="n">12.06</td><td class="n">8.138</td><td class="n">[−7.46, −4.16]</td><td>network clearly better</td><td class="n">2 / 2</td><td>trees</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">public/pipeline/index.json (generated 2026-12-11; runs trained 2026-11-27 to 2026-12-03); recommendations from gpu/recipes.json (version 6)</p>
+  <p>What the record says, at the strength the evidence allows (the wording rule of Chapter 6):</p>
+  <ul>
+    <li><strong>No single network is clearly better than tuned trees on any table family.</strong> Across 45 single-seed comparisons, the only "clearly better" singles are 2 of 5 on the exploratory concrete forecast, where 2 others are clearly worse. On alloys and polymers all five seeds are clearly worse.</li>
+    <li><strong>The network average wins clearly in two places</strong>: chemistry (by 0.028 LogS, 4%) and the concrete forecast (an extrapolation where trees are structurally handicapped; Chapter 7, section 7.10). Trees win clearly on surface tension. The other six are ties.</li>
+    <li><strong>The blend is the most useful network product.</strong> It has the lowest MAE of the three on alloys, polymers, insulators, chemistry and corrosion, and is clearly better than the trees on insulators, chemistry and corrosion (and on concrete). Three recipes use it.</li>
+    <li><strong>Verdicts moved as the data grew.</strong> In the 2026-11-26 report, with 514 polymer rows, the network was clearly better than the trees (−1.51 K, [−2.89, −0.10]); on 1,025 rows it is a tie with the trees ahead. Electrolytes went from trees clearly better (478 rows) to no clear difference (630 rows). The polymer recipe's evidence line still cites the 2026-11-22 night ("blend beat trees −2.02 [−2.87, −1.25] K"), while the current export finds the blend no clearly better than the trees. A recipe is a decision with a date, not a permanent fact.</li>
+  </ul>
+  <p>The concrete page's own comparison, made by hand in the browser before the GPU kit existed, says the same thing in miniature: over eight splits by mix the five-network ensemble averaged 4.17 MPa against 4.25 for the trees, four splits better, three worse, one level, 95% interval for the difference \(-0.48\) to \(+0.31\): "A tie" (<code>research/nn_vs_trees.json</code>). Adding textbook laws as inputs moved the single network from 4.29 to 4.17 MPa but left it tied with the trees (<code>research/physics_inputs.json</code>). The crystal families, where the network sees atoms and bonds rather than a table of descriptors, are a different story: there the network average is clearly better on four of five properties, though single networks are clearly worse than trees on bulk and shear modulus in all ten runs (Chapter 10).</p>
+  <aside class="key"><p>Across the table families, tuned trees are as good as the networks the project trained, and a half-and-half blend is the most reliable way to get anything from the network. That is a finding, not a failure: the machinery of this chapter exists to make it possible to say so with an interval attached.</p></aside>
+
+  <h3 id="ch-09-10">9.10 Open questions</h3>
+  <ul>
+    <li>Would a CPU-only sweep be as fast? The profile says the laptop CPU beat the GPU up to 128 networks per bank, and the sweeps use 120; nobody has timed a full sweep on the laptop's CPU.</li>
+    <li>Does the 288-setting grid cover the right region? On alloys and polymers every seed of the cross-fitted network is clearly worse than the trees. The grid never varies the batch size, input clipping or feature set, and never uses early stopping or decoupled weight decay.</li>
+    <li>Would a fitted blend weight help? The fixed 50/50 blend is safe from selection optimism; a weight chosen by cross-fitting, like the settings, could do better on families where one side is clearly weaker, at some cost in complexity.</li>
+    <li>How stable are the verdicts? Polymers and electrolytes changed verdict as rows were added. A rule for when a recipe must be re-decided, rather than kept with an old evidence line, is not yet written down.</li>
+  </ul>
+
+  <div class="exercises"><h3 id="ch-09-ex">Exercises</h3><ol>
+    <li>A bank holds \(K = 120\) members of 17-96-48-1 networks. Give the shapes of the weight and bias tensors, the input tensor of one training batch, and the output, and the number of trainable numbers per member.
+      <details><summary>Answer</summary>\(W^{(1)}\) [120, 17, 96], \(b^{(1)}\) [120, 1, 96]; \(W^{(2)}\) [120, 96, 48], \(b^{(2)}\) [120, 1, 48]; \(W^{(3)}\) [120, 48, 1], \(b^{(3)}\) [120, 1, 1]. Batch input [120, 32, 17]; output [120, 32]. Per member \(17\cdot96 + 96 + 96\cdot48 + 48 + 48 + 1 = 1632 + 96 + 4608 + 97 = 6{,}433\).</details></li>
+    <li>Show that the surrogate \(S = \sum_k \frac{1}{B}\sum_b \hat y_{kb}\,g_{kb}\) with detached \(g\) gives member \(k\)'s weights exactly the gradient \(\frac{1}{B}\sum_b g_{kb}\,\partial\hat y_{kb}/\partial W_k\), and explain what would go wrong if \(g\) were not detached.
+      <details><summary>Answer</summary>\(\partial S/\partial W_k = \sum_{k'}\frac1B\sum_b g_{k'b}\,\partial\hat y_{k'b}/\partial W_k\); only \(k' = k\) depends on \(W_k\), giving the stated sum, which is the batch-averaged chain rule with output delta \(g\). Without detaching, autograd would also differentiate \(g\): for squared loss \(g = e\), so \(S = \frac1B\sum \hat y(\hat y - y)\) and its derivative is \(2\hat y - y\) per row, not \(\hat y - y\), which is wrong.</details></li>
+    <li>For a family with five grouped folds, how many banks are trained in one standard sweep, how many networks, and how many networks share each bank?
+      <details><summary>Answer</summary>12 banks per fold × 5 folds = 60 bank trainings; \(288 \times 5 \times 5 = 7{,}200\) networks; 120 per bank (24 settings × 5 seeds).</details></li>
+    <li>Explain, using the inequality \(\mathbb{E}[\min_c \hat\mu_c] \le \min_c \mu_c\), why reporting the best of 288 cross-validated settings is optimistic even though each setting's estimate is unbiased, and why cross-fitting is not.
+      <details><summary>Answer</summary>Each \(\hat\mu_c\) is unbiased, but the minimum picks whichever setting had the most favourable noise, so it is biased low. In cross-fitting the setting used on fold \(f\) is chosen from errors on other folds, which are independent of fold \(f\)'s noise given the data, so fold \(f\)'s score is unbiased for the selection procedure as a whole.</details></li>
+    <li>For concrete the analysis chooses the network setting on REWARD and compares on MONITOR. What would be wrong with choosing and comparing on MONITOR, and why is the result still called exploratory?
+      <details><summary>Answer</summary>Choosing on MONITOR would make its score optimistic in exactly the sense of exercise 4. It is still exploratory because these concrete rows had already informed project decisions before the GPU kit was run (DEC-010), so they are not a fresh test even when the choice is made elsewhere.</details></li>
+    <li>Using the overnight job time for electrolytes (13.6 minutes), 478 rows in five grouped folds, batch 32, and epochs of 150, 300 and 600, estimate the time per batched optimiser step.
+      <details><summary>Answer</summary>Training rows per fold about \(478 \times 4/5 \approx 382\), so 12 batches per epoch. Steps \(= 5 \times 4 \times 1{,}050 \times 12 = 252{,}000\). \(13.6 \times 60 = 816\) s, so about 3.2 ms per step.</details></li>
+    <li>DEC-044 used \(a + b/n\). If instead the network's error behaved as \(a + b/\sqrt{n}\), what would going from 5 to 10 seeds gain for polymers (one network 22.97 K, five 21.96 K)?
+      <details><summary>Answer</summary>\(b(1 - 1/\sqrt5) = 1.01\), so \(b = 1.01/0.5528 = 1.827\), \(a = 21.143\). At \(n = 10\): \(21.143 + 1.827/3.162 = 21.721\), a gain of about 0.24 K: still under 1.1%, and the conclusion of DEC-046 stands. (For a mean of \(n\) correlated members the \(a + b/n\) form is the derived one; \(1/\sqrt n\) is an upper-side sensitivity check.)</details></li>
+    <li><code>tab_sweep</code> refuses to pool two runs whose data hashes differ, even if their settings are identical. Give a concrete way pooling them could mislead.
+      <details><summary>Answer</summary>If rows were added between the runs (as happened for polymers and electrolytes), the old run's seeds never saw the new rows and have no out-of-fold prediction for them, or were trained with different folds. Averaging them with new seeds would mix models trained on different data, and the "seed average" would no longer be an average of draws from one procedure; its error could not be compared with the trees trained on the new data.</details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-09-src">Sources for this chapter</h3><ul>
+    <li>Repository: <code>gpu/bank.py</code>, <code>gpu/train_tabular.py</code>, <code>gpu/data.py</code> (<code>load_concrete</code>, fold sources), <code>gpu/pipeline/plan.py</code> (<code>tabular_grid</code>, <code>TAB_EST_MIN</code>), <code>gpu/pipeline/analyze.py</code> (<code>verdict</code>, <code>crossfit</code>, <code>fairness</code>, <code>tab_runs</code>, <code>tab_sweep</code>, <code>analyze_tabular</code>), <code>gpu/structure/compare_structure.py</code> (<code>_paired</code>), <code>gpu/pipeline/nightly.py</code> (seed-growth constants), <code>gpu/profile_batched_mlp.py</code>, <code>gpu/README.md</code> (CPU reference table, reproducibility notes, thermal guard), <code>gpu/reference_gpu/README.md</code>, <code>gpu/recipes.json</code>, <code>public/pipeline/index.json</code> (generated 2026-12-11), <code>docs/results/20261122T014943Z_overnight_REPORT_20261126T2001.md</code>, <code>research/nn_vs_trees.json</code>, <code>research/physics_inputs.json</code>, <code>docs/DECISIONS.md</code> (DEC-004, DEC-007, DEC-010, DEC-011, DEC-012, DEC-013, DEC-023, DEC-038, DEC-044, DEC-046, LES-003, LES-008, LES-010), <code>docs/AGENTS.md</code> (wording rule).</li>
+    <li>The per-step timings, bank memory sizes and the count of 47,520 networks are my calculations from the files above (fold sizes approximate); nothing was run on a GPU for this book.</li>
+    <li>Paszke, A. et al. (2019). PyTorch: an imperative style, high-performance deep learning library. <em>NeurIPS 32</em>. <a href="https://arxiv.org/abs/1912.01703">arXiv:1912.01703</a></li>
+    <li>Efron, B. and Tibshirani, R. J. (1993). <em>An Introduction to the Bootstrap</em>. Chapman &amp; Hall. <a href="https://doi.org/10.1201/9780429246593">doi:10.1201/9780429246593</a></li>
+    <li>Cawley, G. C. and Talbot, N. L. C. (2010). On over-fitting in model selection and subsequent selection bias in performance evaluation. <em>Journal of Machine Learning Research</em> 11, 2079-2107. <a href="https://jmlr.org/papers/v11/cawley10a.html">jmlr.org/papers/v11/cawley10a.html</a></li>
+    <li>Varma, S. and Simon, R. (2006). Bias in error estimation when using cross-validation for model selection. <em>BMC Bioinformatics</em> 7, 91. <a href="https://doi.org/10.1186/1471-2105-7-91">doi:10.1186/1471-2105-7-91</a></li>
+    <li>Kingma, D. P. and Ba, J. (2015). Adam: a method for stochastic optimization. <em>ICLR</em>. <a href="https://arxiv.org/abs/1412.6980">arXiv:1412.6980</a></li>
+    <li>Lakshminarayanan, B., Pritzel, A. and Blundell, C. (2017). Simple and scalable predictive uncertainty estimation using deep ensembles. <em>NeurIPS 30</em>. <a href="https://arxiv.org/abs/1612.01474">arXiv:1612.01474</a></li>
+    <li>Grinsztajn, L., Oyallon, E. and Varoquaux, G. (2022). Why do tree-based models still outperform deep learning on typical tabular data? <em>NeurIPS 35, Datasets and Benchmarks</em>. <a href="https://arxiv.org/abs/2207.08815">arXiv:2207.08815</a></li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Bank of networks</dt><dd>Several independent networks with identical layer shapes stored as stacked tensors and trained together in the same kernels.</dd>
+    <dt>Batched matrix multiplication</dt><dd>One operation that performs many independent matrix products, one per index of a leading axis.</dd>
+    <dt>Kernel launch overhead</dt><dd>The fixed time a GPU spends starting each operation, which dominates when each operation does little work.</dd>
+    <dt>Surrogate loss</dt><dd>A scalar built so that its automatic gradient equals a chosen gradient, here the clipped error divided by the batch size.</dd>
+    <dt>Bank keys</dt><dd>The options that fix a network's tensor shapes and loop (layers, epochs, batch, transforms), so members sharing a bank must agree on them.</dd>
+    <dt>Member keys</dt><dd>The options a bank member can carry as its own number: learning rate, weight decay and loss.</dd>
+    <dt>Training unit</dt><dd>One training set on which every bank is trained: a cross-validation fold, or the fixed split.</dd>
+    <dt>Sweep</dt><dd>Training every setting of a grid with several seeds on every unit; 288 settings × 5 seeds per family here.</dd>
+    <dt>Cross-fitted selection</dt><dd>Choosing, for each fold, the setting with the lowest error on the other folds and scoring it on this fold.</dd>
+    <dt>Selection optimism</dt><dd>The downward bias of the best score among many noisy estimates.</dd>
+    <dt>Paired group bootstrap</dt><dd>Resampling whole groups with replacement and recomputing the difference of two methods' errors on the same rows each time.</dd>
+    <dt>Fairness block</dt><dd>The part of each verdict that also reports single seeds, the top-3 trees averaged, a fixed blend and median errors.</dd>
+    <dt>Model-rows per second</dt><dd>Throughput measured as rows processed summed over all networks trained together.</dd>
+    <dt>Seed growth</dt><dd>Adding new seeds of the same sweep on later nights and pooling them with the earlier ones (DEC-023, DEC-044).</dd>
+    <dt>Checkpoint ident</dt><dd>A hash of a run's configuration and data stored in each checkpoint, so a run can only resume from its own checkpoints.</dd>
+    <dt>Recipe</dt><dd>The dated decision in gpu/recipes.json naming which model (trees, network or blend) a task should use, with its evidence.</dd>
+  </dl>
+</section>

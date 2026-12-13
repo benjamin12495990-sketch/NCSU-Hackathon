@@ -1,0 +1,889 @@
+<section class="chapter" id="ch-14" data-part="Part V Software">
+  <header class="chhead">
+    <p class="chnum">Chapter 14</p>
+    <h2>The web application</h2>
+    <p class="chlede">Everything the project learns reaches people through one web page: a React single-page application that loads the concrete models as JSON, designs mixes in the visitor's own browser, and opens a page for each of the other material families. This chapter takes the page apart: how it boots, how it routes, where it keeps state, how it validates, announces and exports a result, how it stays accessible, and how it is tested and shipped.</p>
+  </header>
+
+  <h3 id="ch-14-1">14.1 One static page does the work; a server is optional</h3>
+  <p>The application is a <em>single-page application</em> (SPA): the browser downloads one HTML file and some JavaScript once, and every later change of view is done by JavaScript rewriting the page, not by asking a server for a new page. The project's stack, from <code>package.json</code>, is small:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Package</th><th>Version range</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>react</code>, <code>react-dom</code></td><td>^19.3.1</td><td>Components, state, rendering</td></tr>
+      <tr><td><code>three</code></td><td>^0.187.0</td><td>WebGL 3D views (Chapter 16)</td></tr>
+      <tr><td><code>vite</code> (dev)</td><td>^8.3.6</td><td>Development server and production bundler</td></tr>
+      <tr><td><code>@vitejs/plugin-react</code> (dev)</td><td>^6.1.2</td><td>JSX transform and fast refresh</td></tr>
+      <tr><td><code>oxlint</code> (dev)</td><td>^1.90.0</td><td>Linter</td></tr>
+    </tbody>
+  </table></div>
+  <p>There is no state-management library, no router library, no chart library and no CSS framework. Routing is about twenty lines (section 14.4), charts are hand-written SVG (Chapter 16), and styles are plain CSS files next to their components. The Vite configuration is one line, <code>defineConfig({ plugins: [react()] })</code> in <code>vite.config.js</code>. This minimalism is a choice with a cost and a benefit. The cost is that the project owns code a library would otherwise provide (a hash router, a session store). The benefit is that every behaviour is visible in a file a student can read in a few minutes, and the production bundle carries nothing the page does not use.</p>
+  <p>The defining property of the concrete designer is that <strong>the model runs in the browser</strong>. The trained gradient-boosted trees (Chapter 7) are exported as JSON arrays, the browser downloads them once, and the design search of Chapter 15 runs locally in a few hundred milliseconds to a few seconds. The comment at the top of <code>src/lib/loadModel.js</code> states it: "Downloads the JSON files in public/model/ once, when the page opens. Everything after this runs in the browser with no network calls." A second, optional path sends the same request to a serverless function, <code>api/design.js</code>, which runs the same code on a server with a fresh random seed (section 14.8).</p>
+  <p>The diagram below follows one design request from the first byte to the rendered result.</p>
+  <pre class="mermaid">flowchart TD
+  H[index.html sets theme and mode] --&gt; M[main.jsx mounts App]
+  M --&gt; L[loadModel fetches 12 JSON files]
+  L --&gt; F[SHA-256 of model.json and model_low.json]
+  L --&gt; D[data state in App]
+  U[Visitor types target and presses Design mixes] --&gt; C[checkTarget]
+  C -- problem --&gt; R[refuse: show message, focus field]
+  C -- ok --&gt; X[concreteLimits from exposure]
+  X --&gt; G[design in src/lib/design.js]
+  D --&gt; G
+  G --&gt; S[result state with inputs snapshot]
+  S --&gt; RS[RunSummary: focus and live announcement]
+  S --&gt; T[ranked table and phone cards]
+  S --&gt; ST[MixStage 3D, lazy-loaded]
+  S --&gt; EV[Evidence panel]
+  S --&gt; EX[CSV and JSON experiment plan]
+  U -- Ping server --&gt; API[POST /api/design]
+  API --&gt; G2[same design code, random seed]
+  G2 --&gt; S</pre>
+  <p>The main files and what each owns:</p>
+  <div class="tw"><table>
+    <thead><tr><th>File</th><th>Owns</th></tr></thead>
+    <tbody>
+      <tr><td><code>index.html</code></td><td>The one HTML file; sets theme and mode before React runs</td></tr>
+      <tr><td><code>src/main.jsx</code></td><td>Mounts <code>App</code> inside <code>StrictMode</code></td></tr>
+      <tr><td><code>src/App.jsx</code></td><td>The concrete page, routing between tools, the run, the result</td></tr>
+      <tr><td><code>src/lib/loadModel.js</code></td><td>Fetching the model files and fingerprinting the two models</td></tr>
+      <tr><td><code>src/lib/route.js</code></td><td>One address per tool (hash routing)</td></tr>
+      <tr><td><code>src/lib/concreteForm.js</code></td><td>Validation, input snapshots, the form in the address bar</td></tr>
+      <tr><td><code>src/lib/useSessionState.js</code>, <code>src/lib/controlMemory.js</code></td><td>Per-tab memory of filters and of other tools' controls</td></tr>
+      <tr><td><code>src/lib/design.js</code></td><td>The generate-and-rank search (Chapter 15)</td></tr>
+      <tr><td><code>src/components/RunSummary.jsx</code>, <code>src/lib/runSummaryText.js</code></td><td>The result summary and the screen-reader sentence</td></tr>
+      <tr><td><code>src/components/Evidence.jsx</code>, <code>src/lib/evidence.js</code></td><td>What can honestly be said about one candidate</td></tr>
+      <tr><td><code>src/lib/experimentPlan.js</code></td><td>The CSV and JSON plans a lab takes to the bench</td></tr>
+      <tr><td><code>src/lib/mode.js</code>, <code>src/lib/theme.js</code></td><td>Lab or presentation mode; light or dark theme</td></tr>
+      <tr><td><code>src/components/DomainMenu.jsx</code>, <code>src/lib/domains.js</code></td><td>The menu of tools; the single list of families</td></tr>
+      <tr><td><code>src/components/FamilyPage.jsx</code>, <code>src/components/sim/</code></td><td>Pages for the other eight families and the nightly overview</td></tr>
+      <tr><td><code>api/design.js</code></td><td>The optional serverless endpoint</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="ch-14-2">14.2 The page sets its theme before React runs, so it never flashes</h3>
+  <p>A page that decides its colour scheme in JavaScript after loading has a well-known defect: for a fraction of a second it paints in the default (light) colours, then jumps to dark. The fix is to decide before the first paint, in a tiny blocking script in the HTML head. <code>index.html</code> does exactly that, for the theme and for the lab/presentation mode:</p>
+  <pre><code class="lang-html">    &lt;script&gt;
+      // Pick the theme before the first paint so the page never flashes the wrong one.
+      // Saved choice first, else the system setting. See src/lib/theme.js.
+      var theme = null
+      try { theme = localStorage.getItem('theme') } catch (e) {}
+      if (theme !== 'dark' &amp;&amp; theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      document.documentElement.dataset.theme = theme
+      // Lab or presentation mode, the same way (src/lib/mode.js). Lab unless presentation was chosen before.
+      var mode = null
+      try { mode = localStorage.getItem('mode') } catch (e) {}
+      document.documentElement.dataset.mode = mode === 'present' ? 'present' : 'lab'
+    &lt;/script&gt;</code></pre>
+<p class="codesrc">index.html, lines 8-19</p>
+  <p>Line by line. A classic (non-module) <code>&lt;script&gt;</code> in the head runs synchronously while the HTML is parsed, before the body exists and before anything is painted. <code>localStorage.getItem('theme')</code> reads the visitor's earlier choice; it sits in <code>try</code> because storage access can throw in some privacy modes. Any value other than <code>'dark'</code> or <code>'light'</code> (including <code>null</code>, nothing saved) falls through to the operating system's preference, read with the media query <code>prefers-color-scheme: dark</code>. The result is written to <code>document.documentElement.dataset.theme</code>, which sets the attribute <code>data-theme</code> on <code>&lt;html&gt;</code>. Every colour in the CSS is a custom property (a CSS variable) whose value depends on that attribute, for example the rule <code>:root[data-theme='dark'] { ... }</code> in <code>src/index.css</code>. The mode works the same way, with <code>lab</code> as the default.</p>
+  <p>React then mounts. <code>src/main.jsx</code> is ten lines:</p>
+  <pre><code class="lang-js">import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App.jsx'
+
+createRoot(document.getElementById('root')).render(
+  &lt;StrictMode&gt;
+    &lt;App /&gt;
+  &lt;/StrictMode&gt;,
+)</code></pre>
+<p class="codesrc">src/main.jsx, lines 1-10</p>
+  <p><code>createRoot</code> is React 18 and later's entry point; <code>StrictMode</code> is a development aid that, among other checks, mounts every component, unmounts it and mounts it again, so that an effect which forgets to clean up shows its bug at once. This has a visible consequence in the code: every effect in the app returns a cleanup function (event listeners removed, observers disconnected, WebGL contexts released), and <code>src/lib/pipeline.js</code> deliberately does not abort shared fetches, with the comment that StrictMode "unmounts and remounts every component once under <code>npm run dev</code>" and an aborted shared promise "would fail it for all the others". In a production build StrictMode's double mount does not happen.</p>
+
+  <h3 id="ch-14-3">14.3 Code splitting downloads three.js and the family pages only when needed</h3>
+  <p>The three.js library is large compared with the rest of the application, and most visitors to the concrete page look at the form before they ever see a 3D view. <code>App.jsx</code> therefore loads heavy parts lazily:</p>
+  <pre><code class="lang-js">// Three.js is big, so the 3D stage is downloaded only when a result is shown.
+const MixStage = lazy(() =&gt; import('./components/MixStage.jsx'))
+// The trained families share one page, downloaded (with its data) only when it is opened.
+const FamilyPage = lazy(() =&gt; import('./components/FamilyPage.jsx'))
+// The families trained in the GPU pipeline share another page (src/components/sim/), and the overview lists every nightly task.
+const SimPage = lazy(() =&gt; import('./components/sim/SimPage.jsx'))
+const SimDashboard = lazy(() =&gt; import('./components/sim/SimDashboard.jsx'))
+const PAGES = { materials: FamilyPage, insulators: FamilyPage, polymers: FamilyPage, corrosives: SimPage, cleaning: SimPage, electrolytes: SimPage,
+                crystals: SimPage, chemistry: SimPage, nightly: SimDashboard }</code></pre>
+<p class="codesrc">src/App.jsx, lines 27-35</p>
+  <p><code>lazy(() =&gt; import('...'))</code> tells React to call the dynamic <code>import()</code> only the first time the component renders. Vite's production build turns every dynamic <code>import()</code> into a separate file, a <em>chunk</em>, which the browser fetches on demand. While it loads, a <code>&lt;Suspense fallback=...&gt;</code> boundary shows a placeholder: a card saying "Loading…" for a family page, and an empty canvas box for the 3D stage (<code>App.jsx</code>, lines 303-305 and 426-434).</p>
+  <p>Three groups of chunks result:</p>
+  <ul>
+    <li><strong>MixStage</strong> imports three.js statically (<code>import * as THREE from 'three'</code> in <code>src/components/MixStage.jsx</code>), but MixStage itself is lazy, so three.js travels in the MixStage chunk and arrives only after the first result exists.</li>
+    <li><strong>The family pages</strong>: <code>FamilyPage</code> (alloys, insulators, polymers), <code>SimPage</code> (corrosion, surfactants, electrolytes, crystals, solubility) and <code>SimDashboard</code> (the nightly overview). <code>PAGES</code> maps each menu id to its page component.</li>
+    <li><strong>The other 3D viewers</strong> (<code>CrystalViewer</code>, <code>MoleculeViewer</code>, <code>CorrosionPlate</code>) do not even import three.js at module level; they call <code>import('three')</code> inside an effect when they first mount (Chapter 16). If two viewers both import three.js, the browser downloads it once: dynamic imports of the same module resolve to the same chunk.</li>
+  </ul>
+  <p>The data follows the same rule. The concrete page's twelve model files are fetched when the app opens; a family page fetches its own files "only when this page opens" (comment in <code>src/components/FamilyPage.jsx</code>); the polymer conformer file (about 1 MB) is fetched "only when a 3D view first needs it" (<code>src/lib/moleculeModel.js</code>). I did not run a production build for this book, so I cannot quote chunk sizes; the exercise at the end asks you to measure them.</p>
+
+  <h3 id="ch-14-4">14.4 One address per tool: hash routing with push and replace</h3>
+  <p>A web page should have an address for each thing a visitor might want to bookmark, share or return to with the Back button. A classic multi-page site gets this for free; an SPA must manage it. There are two common techniques. <em>Path routing</em> uses addresses like <code>/concrete</code> and the History API; it needs the web server to answer every such path with the same <code>index.html</code>, which means server configuration. <em>Hash routing</em> puts the route after a <code>#</code>, as in <code>/#/concrete</code>; the part after <code>#</code> (the fragment) is never sent to the server, so any static file server works unchanged. The project chose hash routing for that reason; the file says so:</p>
+  <pre><code class="lang-js">// One URL per tool: "#/concrete", "#/solubility", and so on, with the concrete form's inputs after a "?". A hash route needs nothing from the
+// host, so it works on any static server. Pushing an entry when the tool changes is what lets the browser's Back button return to the
+// previous tool; changing inputs only replaces the entry, so Back is not cluttered by every keystroke.
+import { DEFAULT_DOMAIN, DOMAINS, domainBySlug } from './domains.js'
+
+export function parseRoute(hash = typeof location === 'undefined' ? '' : location.hash) {
+  const m = /^#\/([a-z0-9-]+)(?:\?(.*))?$/.exec(hash || '')
+  const domain = m ? domainBySlug(m[1]) : null
+  return { id: domain?.id ?? null, params: new URLSearchParams(m?.[2] ?? '') }
+}
+
+export const hashFor = (id, params) =&gt; {
+  const slug = DOMAINS.find((d) =&gt; d.id === id)?.slug ?? id
+  const q = params ? String(params) : ''
+  return `#/${slug}${q ? `?${q}` : ''}`
+}
+
+export const initialDomain = () =&gt; parseRoute().id ?? DEFAULT_DOMAIN
+
+// Make the address bar name the tool. `replace` keeps the history as it is (used for the first load and for input changes).
+export function writeRoute(id, params, { replace = false } = {}) {
+  const next = hashFor(id, params)
+  if (location.hash === next) return
+  history[replace ? 'replaceState' : 'pushState'](null, '', next)
+}</code></pre>
+<p class="codesrc">src/lib/route.js, lines 1-25</p>
+  <p>The regular expression in <code>parseRoute</code>, <code>/^#\/([a-z0-9-]+)(?:\?(.*))?$/</code>, reads: start of string, a literal <code>#/</code>, a <em>slug</em> of lowercase letters, digits and hyphens (captured), then optionally a <code>?</code> followed by anything (captured as the query). The slug is looked up in <code>DOMAINS</code> (section 14.14); an unknown slug gives <code>id: null</code>, and the caller falls back to the default tool. The query becomes a <code>URLSearchParams</code> object, the browser's standard parser for <code>key=value&amp;key=value</code> strings. Note that slugs and ids can differ: the alloy page has id <code>materials</code> but slug <code>alloys</code>, so <code>hashFor</code> translates.</p>
+  <p>The key design decision is in <code>writeRoute</code>: <code>history.pushState</code> or <code>history.replaceState</code>. Both change the address bar without reloading. <code>pushState</code> adds a new entry to the session history, so Back returns to the previous entry; <code>replaceState</code> overwrites the current entry, so Back skips it. The page uses push when the visitor changes tool and replace when the visitor changes an input:</p>
+  <pre><code class="lang-js">  const navigate = (id) =&gt; {
+    if (id === domainId) return
+    writeRoute(id, null)            // a new history entry, so the browser's Back button returns to the tool we came from
+    setDomainId(id)
+  }
+  const formRef = useRef(null)
+  const autoRan = useRef(false)
+  useEffect(() =&gt; {
+    // Back and Forward (and a pasted link in this tab) change the address without reloading: show the tool it names.
+    const onAddress = () =&gt; {
+      const r = parseRoute()
+      setDomainId(r.id ?? initialDomain())
+      const f = formRef.current
+      if (r.id === 'concrete' &amp;&amp; f &amp;&amp; r.params.toString() &amp;&amp; r.params.toString() !== formToParams(f).toString()) {
+        const next = paramsToForm(r.params, DEFAULT_MIX)   // a different concrete link was opened: take its inputs, and its design if it had one
+        setTarget(next.target); setAge(next.age); setAllowSlag(next.allowSlag); setAllowFlyAsh(next.allowFlyAsh)
+        setCautious(next.cautious); setOnlySupported(next.onlySupported); setReq(next.req)
+        if (next.ran) autoRan.current = false
+        setPendingRun(next.ran)
+      }
+    }
+    window.addEventListener('popstate', onAddress)
+    window.addEventListener('hashchange', onAddress)
+    return () =&gt; { window.removeEventListener('popstate', onAddress); window.removeEventListener('hashchange', onAddress) }
+  }, [])</code></pre>
+<p class="codesrc">src/App.jsx, lines 116-140</p>
+  <pre><code class="lang-js">  // The address follows the form, replacing the current history entry so Back is not filled with every keystroke.
+  useEffect(() =&gt; {
+    if (domainId !== 'concrete') return
+    writeRoute('concrete', formToParams(formRef.current), { replace: true })
+  }, [domainId, target, age, allowSlag, allowFlyAsh, cautious, onlySupported, req, result])</code></pre>
+<p class="codesrc">src/App.jsx, lines 232-236</p>
+  <p>Why replace for inputs? If every keystroke in the strength field pushed an entry, typing "35" would create entries for "3" and "35", and the Back button would walk through every intermediate value before leaving the tool. With replace, the current entry always holds the latest inputs, and Back means "the tool I was on before". The guard <code>if (location.hash === next) return</code> in <code>writeRoute</code> avoids touching history at all when nothing changed.</p>
+  <p>The listener for <code>popstate</code> and <code>hashchange</code> handles the other direction: the address changed without the app asking (Back, Forward, or a link pasted into the same tab). It shows the tool the address names and, if it is a concrete address with different inputs, copies those inputs into the form. Both events are listened to because browsers fire them in slightly different situations (<code>hashchange</code> for a fragment change by navigation, <code>popstate</code> for history traversal); handling both and making the handler idempotent is the robust choice.</p>
+  <h4>The concrete form lives in the address</h4>
+  <p>The concrete page stores its whole form in the query string, so a refreshed or shared link restores it. <code>src/lib/concreteForm.js</code> converts in both directions:</p>
+  <pre><code class="lang-js">// ---- The form in the address bar: "#/concrete?t=35&amp;d=28&amp;s=1&amp;a=1&amp;c=1&amp;b=1&amp;h=1:2&amp;r=1" ----
+export const AGES = [3, 7, 14, 28, 56, 90]
+export const DEFAULT_FORM = { target: '25', age: 28, allowSlag: true, allowFlyAsh: true, cautious: true, onlySupported: true, ran: false }
+const bit = (v) =&gt; (v ? '1' : '0')
+const flag = (params, key, fallback) =&gt; { const v = params.get(key); return v === '1' ? true : v === '0' ? false : fallback }
+const MIX_KEYS = { h: 'humidity', f: 'freeze', w: 'wear' }
+
+// The concrete form as URL parameters. `ran` says a design had been made, so opening the link makes it again (the design is deterministic).
+export function formToParams(f) {
+  const p = new URLSearchParams()
+  p.set('t', String(f.target ?? ''))
+  p.set('d', String(f.age))
+  p.set('s', bit(f.allowSlag))
+  p.set('a', bit(f.allowFlyAsh))
+  p.set('c', bit(f.cautious))
+  p.set('b', bit(f.onlySupported))
+  for (const [k, name] of Object.entries(MIX_KEYS)) if (f.req?.[name]?.on) p.set(k, `1:${f.req[name].level}`)
+  if (f.ran) p.set('r', '1')
+  return p
+}
+
+// The other way, defending against anything a pasted link might hold: unknown values fall back to the defaults.
+export function paramsToForm(params, baseReq) {
+  const req = JSON.parse(JSON.stringify(baseReq))
+  for (const [k, name] of Object.entries(MIX_KEYS)) {
+    const m = /^1:([123])$/.exec(params.get(k) ?? '')
+    if (m) req[name] = { on: true, level: Number(m[1]) }
+  }
+  const age = Number(params.get('d'))
+  return {
+    target: params.has('t') ? String(params.get('t')).slice(0, 12) : DEFAULT_FORM.target,
+    age: AGES.includes(age) ? age : DEFAULT_FORM.age,
+    allowSlag: flag(params, 's', DEFAULT_FORM.allowSlag),
+    allowFlyAsh: flag(params, 'a', DEFAULT_FORM.allowFlyAsh),
+    cautious: flag(params, 'c', DEFAULT_FORM.cautious),
+    onlySupported: flag(params, 'b', DEFAULT_FORM.onlySupported),
+    req,
+    ran: params.get('r') === '1',
+  }
+}</code></pre>
+<p class="codesrc">src/lib/concreteForm.js, lines 48-87</p>
+  <div class="example"><p class="exh">Worked example: the address of a marine brief</p>
+    <p>A visitor picks the "Marine or coastal" kind of work, types 35, keeps 28 days and the four checkboxes, and presses Design mixes. In <code>src/lib/requirements.js</code> the marine preset switches on humidity at level 3 (and a 50-year life, which is a filter on the materials table, not a mix constraint). <code>formToParams</code> writes <code>t=35</code>, <code>d=28</code>, <code>s=1</code>, <code>a=1</code>, <code>c=1</code>, <code>b=1</code>, <code>h=1:3</code> (humidity on, level 3), and <code>r=1</code> because a design exists. The address becomes</p>
+    <p><code>#/concrete?t=35&amp;d=28&amp;s=1&amp;a=1&amp;c=1&amp;b=1&amp;h=1:3&amp;r=1</code></p>
+    <p>Opened in a new tab, <code>paramsToForm</code> rebuilds the form; <code>r=1</code> sets <code>pendingRun</code>, and an effect (lines 226-231 of <code>App.jsx</code>) runs the design as soon as the model has loaded. Because the browser path uses a fixed random seed (Chapter 15), the recreated list is identical to the one that was shared.</p>
+  </div>
+  <p><code>paramsToForm</code> treats the address as untrusted input. The target is cut to 12 characters (a pasted link cannot fill the field with a megabyte of text), the age must be one of the six offered (<code>AGES = [3, 7, 14, 28, 56, 90]</code>), each flag must be exactly <code>1</code> or <code>0</code>, and each environment parameter must match <code>/^1:([123])$/</code>. Anything else falls back to the default. The target is deliberately not validated here: it is kept as text and validated by the same <code>checkTarget</code> that validates typing (section 14.6), so a bad value in a link shows the same message as a bad value typed by hand.</p>
+
+  <h3 id="ch-14-5">14.5 State lives in three places: React, the address, and the tab's session storage</h3>
+  <p>A React component's <em>state</em> is a value that, when changed through its setter, makes React re-render the component. <code>App</code> keeps about twenty pieces of state with <code>useState</code> (lines 79-108): the loaded <code>data</code>, the form fields, the <code>result</code>, which mix the 3D stage shows (<code>view</code>), which candidate the evidence panel describes (<code>evidenceFor</code>), the current tool (<code>domainId</code>), a run counter, and the screen-reader announcement. React state dies with the page. Three mechanisms make some of it survive a refresh, each chosen for what it must remember.</p>
+  <div class="tw"><table>
+    <thead><tr><th>What</th><th>Where it is kept</th><th>Lifetime</th><th>File</th></tr></thead>
+    <tbody>
+      <tr><td>Concrete form inputs, "a design was made"</td><td>Address fragment</td><td>Bookmarkable, shareable</td><td><code>src/lib/concreteForm.js</code></td></tr>
+      <tr><td>Reference-material filters, kind of work</td><td><code>sessionStorage</code> under <code>fd:concrete-filters</code>, <code>fd:concrete-field</code></td><td>This tab, until closed</td><td><code>src/lib/useSessionState.js</code></td></tr>
+      <tr><td>Every control on the other tools</td><td><code>sessionStorage</code> under <code>fd:controls:&lt;slug&gt;</code></td><td>This tab, until closed</td><td><code>src/lib/controlMemory.js</code></td></tr>
+      <tr><td>Theme, mode</td><td><code>localStorage</code> keys <code>theme</code>, <code>mode</code></td><td>This browser, indefinitely</td><td><code>src/lib/theme.js</code>, <code>src/lib/mode.js</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Why the split? The design brief is worth sharing, so it goes in the address. The filters on the table of existing materials are a personal view that should survive a refresh but has no reason to be in a shared link. The theme is a preference across visits. <code>sessionStorage</code> and <code>localStorage</code> have the same interface; the first is scoped to one tab and cleared when it closes, the second persists.</p>
+  <h4>useSessionState: a useState that survives a refresh</h4>
+  <pre><code class="lang-js">export function useSessionState(key, initial) {
+  const [value, setValue] = useState(() =&gt; {
+    try {
+      const raw = sessionStorage.getItem(`fd:${key}`)
+      return raw === null ? initial : { ...initial, ...JSON.parse(raw) }
+    } catch { return initial }
+  })
+  useEffect(() =&gt; {
+    try { sessionStorage.setItem(`fd:${key}`, JSON.stringify(value)) } catch { /* not kept */ }
+  }, [key, value])
+  return [value, setValue]
+}</code></pre>
+<p class="codesrc">src/lib/useSessionState.js, lines 4-15</p>
+  <p>The initialiser passed to <code>useState</code> is a function, so it runs once, on the first render. It reads the stored JSON and merges it over the default with <code>{ ...initial, ...JSON.parse(raw) }</code>: if a later version of the page adds a field to the filters, an old stored object lacks it and the default fills the gap. Every write happens in an effect after render, and both read and write sit in <code>try</code>, because storage can be disabled, full, or throw on access; in that case the value is "simply not kept", which is the right failure for a convenience.</p>
+  <h4>controlMemory: remembering controls the page does not own</h4>
+  <p>The eight family pages each manage their own state in their own components, written at different times. Rather than add storage code to each, <code>src/lib/controlMemory.js</code> works "from the outside": it watches every form control under the page's <code>&lt;main&gt;</code>, records changes, and on the next visit puts values back as if the visitor had typed them. <code>App.jsx</code> switches it on for every tool except concrete (lines 148-151). Three problems had to be solved.</p>
+  <p><strong>Identifying a control without an id.</strong> React's <code>useId</code> generates ids such as <code>_r_1_q</code> that can change between renders of a different page, so they cannot key stored values. A control is identified instead by what the visitor sees: its <code>aria-label</code>, else the text of its <code>&lt;label&gt;</code>, else its placeholder, joined with its type, plus a counter for repeats:</p>
+  <pre><code class="lang-js">const SETTERS = {
+  value: Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set,
+  select: Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set,
+}
+const CONTROLS = 'input:not([type=file]):not([type=password]):not([type=hidden]), select, textarea'
+const GENERATED = /^(_r_|:r)/
+
+export const nameOf = (el) =&gt; (el.getAttribute('aria-label') || el.labels?.[0]?.textContent || el.placeholder || '').replace(/\s+/g, ' ').trim()
+export const baseKey = (el) =&gt; (el.id &amp;&amp; !GENERATED.test(el.id) ? `#${el.id}` : nameOf(el) ? `${nameOf(el)}|${el.type || el.tagName}` : null)
+
+// {key -&gt; element} for every control under root, the key being the base plus the control's place among those with the same base.
+export function keyed(root) {
+  const seen = new Map()
+  const out = new Map()
+  for (const el of root.querySelectorAll(CONTROLS)) {
+    const base = baseKey(el)
+    if (!base) continue
+    const k = seen.get(base) ?? 0
+    seen.set(base, k + 1)
+    out.set(`${base}#${k}`, el)
+  }
+  return out
+}</code></pre>
+<p class="codesrc">src/lib/controlMemory.js, lines 13-35</p>
+  <p><strong>Setting a value so that React notices.</strong> React tracks the last value it rendered into an input. If a script writes <code>el.value = '35'</code>, React's tracker sees the new value as already known and the component's <code>onChange</code> never fires, so the page's own logic would not run. The standard work-around, used here, is to call the setter from <code>HTMLInputElement.prototype</code> directly (bypassing React's override on the element) and then dispatch a bubbling <code>input</code> event, which React's event system does see:</p>
+  <pre><code class="lang-js">function apply(el, saved) {
+  if ('checked' in saved) {
+    if (el.checked !== saved.checked) el.click()
+    return true
+  }
+  if (el.disabled) return false
+  if (el.value === saved.value) return true
+  if (el.tagName === 'SELECT') {
+    if (![...el.options].some((o) =&gt; o.value === saved.value)) return false
+    SETTERS.select.call(el, saved.value)
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  } else {
+    SETTERS.value.call(el, saved.value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  return true
+}</code></pre>
+<p class="codesrc">src/lib/controlMemory.js, lines 40-56</p>
+  <p>A checkbox is restored with <code>click()</code>, which toggles it and fires the events a real click would. A disabled control or a <code>&lt;select&gt;</code> whose option does not exist yet returns <code>false</code>, "cannot take it yet".</p>
+  <p><strong>Controls that appear late, and not fighting the visitor.</strong> Many family pages render their controls only after their data arrives, and some sliders are disabled until a switch is on. The restore therefore runs again whenever the DOM changes:</p>
+  <pre><code class="lang-js">export function rememberControls(tool, root, { settleMs = 10000 } = {}) {
+  let touched = false
+  const done = new Set()
+  const saved = read(tool)
+  const onUser = (e) =&gt; {
+    if (!e.isTrusted) return   // a restore dispatches events too; only the visitor's own count
+    touched = true
+    for (const [key, el] of keyed(root)) {
+      if (el === e.target) { const map = read(tool); map[key] = stateOf(el); write(tool, map); break }
+    }
+  }
+  const restore = () =&gt; {
+    if (touched) return
+    const now = keyed(root)
+    // switches first: a slider that is disabled until its switch is on takes its value on the next pass
+    const entries = Object.entries(saved).sort(([, a], [, b]) =&gt; ('checked' in b) - ('checked' in a))
+    for (const [key, s] of entries) {
+      const el = now.get(key)
+      if (!el || done.has(key)) continue
+      if (apply(el, s)) done.add(key)
+    }
+  }
+  root.addEventListener('input', onUser, true)
+  root.addEventListener('change', onUser, true)
+  const mo = new MutationObserver(restore)
+  mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
+  restore()
+  const stop = setTimeout(() =&gt; mo.disconnect(), settleMs)</code></pre>
+<p class="codesrc">src/lib/controlMemory.js, lines 59-86</p>
+  <p>A <code>MutationObserver</code> calls <code>restore</code> whenever children are added anywhere below <code>root</code> or a <code>disabled</code> attribute changes. Saved checkboxes are applied before values (the sort on line 74), so a switch that enables a slider is on before the slider is tried; the slider then succeeds on the next pass. Each key is restored at most once (<code>done</code>). Two guards keep it from fighting the visitor: <code>onUser</code> ignores events whose <code>isTrusted</code> is false (the synthetic events the restore itself dispatches), and the first trusted event sets <code>touched</code>, after which restoring stops for good. After ten seconds (<code>settleMs</code>) the observer is disconnected anyway, so a page that keeps mutating does not pay for it forever.</p>
+  <aside class="warn"><p>This mechanism is a heuristic. A control whose label text changes with the data (a label that contains a number, say) gets a new key and is not restored; two pages that render the same labels in a different order would restore in the wrong place. The choice trades exactness for not touching eight components. I found no test file for <code>controlMemory.js</code> in the <code>npm test</code> list.</p></aside>
+  <h4>Theme and mode: an external store read with useSyncExternalStore</h4>
+  <p>The theme is not React state; it is an attribute on <code>&lt;html&gt;</code>, set by <code>index.html</code> before React existed. Components that need it (the toggle, every 3D view that must recolour) read it through React's <code>useSyncExternalStore</code>, which takes a <code>subscribe</code> function and a snapshot getter:</p>
+  <pre><code class="lang-js">export const getTheme = () =&gt; (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+
+export function setTheme(theme) {
+  document.documentElement.dataset.theme = theme
+  try {
+    localStorage.setItem(KEY, theme)
+  } catch {
+    // Storage can be blocked (private window); the choice then lasts until reload.
+  }
+}
+
+const subscribe = (notify) =&gt; {
+  const watcher = new MutationObserver(notify)
+  watcher.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  return () =&gt; watcher.disconnect()
+}
+
+// Components that must react to the theme (the toggle, the 3D stage) read it here.
+export const useTheme = () =&gt; useSyncExternalStore(subscribe, getTheme, () =&gt; 'light')</code></pre>
+<p class="codesrc">src/lib/theme.js, lines 8-26</p>
+  <p>The subscription is a <code>MutationObserver</code> on the <code>data-theme</code> attribute. Whatever changes the attribute (the toggle, a developer in the console), every subscribed component re-renders with the new value. The third argument, <code>() =&gt; 'light'</code>, is the snapshot used for server rendering, which this app does not do; it is required by the API. <code>src/lib/mode.js</code> is the same file with <code>mode</code> for <code>theme</code>.</p>
+
+  <h3 id="ch-14-6">14.6 The form refuses what it cannot use, and says why beside the field</h3>
+  <p>The strength field accepts free text, because people type "35 MPa" and, in much of the world, "35,5". JavaScript's own conversion is far too permissive for a safety-relevant number: <code>Number('0x23')</code> is 35 (hexadecimal), <code>Number('3e1')</code> is 30 (exponent), <code>Number('')</code> is 0 and <code>Number(' 35 ')</code> is 35. <code>checkTarget</code> therefore accepts only plain decimals:</p>
+  <pre><code class="lang-js">export const TARGET_MIN_MPA = 5
+export const TARGET_MAX_MPA = 80
+
+// Accept plain decimals only ("35", "35.5", "35,5", "35 MPa"); reject forms such as 0x23 or 3e1 that JavaScript would quietly turn into a
+// number. Returns { mpa } or { problem: { kind, message } }.
+export function checkTarget(text) {
+  const t = String(text ?? '').trim().replace(/\s*mpa$/i, '').replace(',', '.')
+  if (!/^\d+(\.\d+)?$/.test(t)) {
+    return { problem: { kind: 'format', message: 'Type the strength you need in MPa as a number, for example 35.' } }
+  }
+  const mpa = Number(t)
+  if (mpa &lt; TARGET_MIN_MPA || mpa &gt; TARGET_MAX_MPA) {
+    return { problem: { kind: 'range', message: `Choose a strength between ${TARGET_MIN_MPA} and ${TARGET_MAX_MPA} MPa. The lab results behind the model run from about 2 to 83 MPa.` } }
+  }
+  return { mpa }
+}</code></pre>
+<p class="codesrc">src/lib/concreteForm.js, lines 4-19</p>
+  <p>The text is trimmed, a trailing "MPa" in any case is removed, and the first comma becomes a point. The remaining string must match <code>^\d+(\.\d+)?$</code>: one or more digits, optionally a point and one or more digits. A minus sign, a leading point ("<code>.5</code>"), an exponent or a hexadecimal prefix all fail as a <em>format</em> problem. A number outside 5 to 80 MPa is a <em>range</em> problem, and the message explains the bound: the lab results behind the model run from about 2 to 83 MPa, and the model has no evidence beyond that. The test file <code>src/lib/concreteForm.test.mjs</code> checks exactly these cases: <code>'0x23'</code>, <code>'3e1'</code> and <code>'-5'</code> are format errors, <code>'4'</code> and <code>'81'</code> are range errors.</p>
+  <p>When the message shows is a separate decision, made on line 252 of <code>App.jsx</code>:</p>
+  <pre><code class="lang-js">  const problem = checkTarget(target).problem
+  // Shown beside the field once it has been left or submitted, and at once for something that is not a number (but not while it is empty).
+  const targetProblem = problem &amp;&amp; (targetTouched || (problem.kind === 'format' &amp;&amp; String(target).trim() !== '')) ? problem : null</code></pre>
+<p class="codesrc">src/App.jsx, lines 250-252</p>
+  <p>A range problem appears only once the field has been left (blur) or the form submitted, so typing "3" on the way to "35" does not flash an error. A format problem appears at once, because "3x" will never become valid by typing more. The input carries <code>aria-invalid="true"</code> and <code>aria-describedby="target-problem"</code> while a problem shows (lines 358-361), so a screen reader announces the field as invalid and reads the message as its description. When a run is attempted with a bad value, <code>refuse()</code> marks the field touched, clears the old result ("the old results are cleared, not left beside a new brief") and moves keyboard focus to the field on the next animation frame.</p>
+
+  <h3 id="ch-14-7">14.7 Pressing Design mixes: run() in eleven lines</h3>
+  <pre><code class="lang-js">  const run = (targetText = target) =&gt; {
+    setTarget(targetText)
+    setView('row0')
+    const checked = checkTarget(targetText)
+    if (checked.problem) return refuse()
+    const mpa = checked.mpa
+    try {
+      // The environment can cap the water/binder ratio and raise the strength the concrete needs.
+      const limits = concreteLimits(req, data.exposure)
+      const needed = Math.max(mpa, limits.minStrengthMPa)
+      setResult({
+        ...design({ targetMPa: needed, ageDays: age, allowSlag, allowFlyAsh, cautious, onlySupported, maxWaterBinder: limits.maxWaterBinder }, data),
+        cautious, onlySupported, allowSlag, allowFlyAsh, asked: mpa, limits, req, inputs: inputs(mpa), source: 'client', createdAt: new Date().toISOString(),
+      })
+      setEvidenceFor(0)
+      setError('')
+      setRunCount((n) =&gt; n + 1)
+    } catch (e) {
+      setResult(null)
+      setError(`Something went wrong while designing mixes: ${e.message}`)
+    }
+  }</code></pre>
+<p class="codesrc">src/App.jsx, lines 171-192</p>
+  <p>Step by step:</p>
+  <ol>
+    <li><code>setTarget(targetText)</code> and <code>setView('row0')</code>: a preset button passes its own value, which becomes the field's text; the 3D stage will show the new top candidate.</li>
+    <li><code>checkTarget</code>; on a problem, <code>refuse()</code> and stop.</li>
+    <li><code>concreteLimits(req, data.exposure)</code> turns the environment sliders into limits (code below). The strength actually designed for is <code>max(asked, minimum from the environment)</code>: a marine brief asked at 25 MPa is designed at the class minimum.</li>
+    <li><code>design(...)</code> runs the whole search of Chapter 15 synchronously and returns the ranked list, the two baselines and counts.</li>
+    <li>The result object is extended with the settings it was made with: the switches, the limits, the requirements, <code>inputs</code> (a deep-copied snapshot, section 14.9), <code>source: 'client'</code> and a timestamp. A result therefore carries its own provenance; nothing later has to guess which settings produced it.</li>
+    <li><code>setRunCount((n) =&gt; n + 1)</code> triggers the effect that focuses and announces the summary (section 14.10).</li>
+    <li>Any exception becomes a readable message in place of the result, never a blank page.</li>
+  </ol>
+  <pre><code class="lang-js">// Turns the environment sliders into limits on the concrete mix, using the
+// ACI 318-19 exposure classes stored in exposure.json. Where several classes
+// apply, ACI takes the lowest water/cement ratio and the highest strength.
+export const HUMIDITY = [
+  { label: 'Moist or in contact with water, no chlorides', classes: ['C1', 'W1'] },
+  { label: 'In contact with water, must stay watertight', classes: ['W2'] },
+  { label: 'Wet with chlorides: de-icing salt or sea water', classes: ['W2', 'C2'] },
+]
+export const FREEZE = [
+  { label: 'Freezes, rarely wet', classes: ['F1'] },
+  { label: 'Freezes, often wet', classes: ['F2'] },
+  { label: 'Freezes, often wet, with de-icing salt', classes: ['F3'] },
+]
+export const WEAR = ['Light foot traffic (no extra limit for concrete)', 'Vehicles or carts', 'Heavy abrasion']
+
+export function concreteLimits(req, exposure) {
+  const applied = []
+  const add = (names) =&gt; {
+    for (const name of names) {
+      const c = exposure.classes[name]
+      if (c &amp;&amp; !applied.some((a) =&gt; a.name === name)) applied.push({ name, ...c })
+    }
+  }
+  if (req.humidity.on) add(HUMIDITY[req.humidity.level - 1].classes)
+  if (req.freeze.on) add(FREEZE[req.freeze.level - 1].classes)
+  let maxWaterBinder = null
+  let minStrengthMPa = 0
+  for (const c of applied) {
+    if (c.max_w_cm != null) maxWaterBinder = maxWaterBinder == null ? c.max_w_cm : Math.min(maxWaterBinder, c.max_w_cm)
+    if (c.min_fc_MPa != null) minStrengthMPa = Math.max(minStrengthMPa, c.min_fc_MPa)
+  }
+  // Light foot traffic needs no extra strength; from vehicles upward the wear minimum applies.
+  const wear = req.wear.on &amp;&amp; req.wear.level &gt;= 2 ? exposure.wear : null
+  if (wear) minStrengthMPa = Math.max(minStrengthMPa, wear.min_fc_MPa)
+  return { applied, wear, maxWaterBinder, minStrengthMPa }
+}</code></pre>
+<p class="codesrc">src/lib/exposure.js, lines 1-36</p>
+  <p>Each humidity and freezing level maps to American Concrete Institute ACI 318-19 exposure classes. The limits for each class (a maximum water to cementitious-material ratio, <code>max_w_cm</code>, and a minimum specified strength, <code>min_fc_MPa</code>) live in <code>public/model/exposure.json</code>, a file outside the set I was allowed to open for this book, so I give the logic and the values reported by the project's own documents. Where several classes apply, the code takes the smallest ratio and the largest strength, which is how ACI combines classes ("the strictest of the ones switched on", <code>README.md</code>). Wear from vehicles upward adds a strength minimum that the README gives as 28 MPa. The README is frank about the source quality: the values are "ACI 318-19 values as reported by secondary sources", the code itself was not opened, and "Class C1 and the wear minimum are recalled values we could not confirm, and the page marks them".</p>
+  <div class="example"><p class="exh">Worked example: what the marine preset does to a 25 MPa request</p>
+    <p>Humidity level 3 is "Wet with chlorides: de-icing salt or sea water", classes W2 and C2. In ACI 318-19 class C2 carries a maximum w/cm of 0.40 and a minimum of 5,000 psi, about 35 MPa <span class="unv">[unverified]</span>; W2 is less strict. <code>docs/DEMO.md</code> records what the page does with it: "25 to 35 MPa, and water to binder capped at 0.4". So <code>limits = { maxWaterBinder: 0.4, minStrengthMPa: 35 }</code>, <code>needed = max(25, 35) = 35</code>, and the result is labelled by <code>runLabel</code> as "Results are for 25 MPa at 28 days (designed for 35 MPa, raised by your environment)".</p>
+  </div>
+
+  <h3 id="ch-14-8">14.8 The server path runs the same code with a fresh seed</h3>
+  <p>The button "Ping server for a new batch" sends the same request to <code>/api/design</code>. On Vercel, a file in the top-level <code>api/</code> folder that exports a default function is deployed as a serverless function at that path; the repository has no <code>vercel.json</code>, so it relies on that convention. The function imports the very modules the browser uses:</p>
+  <pre><code class="lang-js">const MODEL_DIR = join(process.cwd(), 'public', 'model')
+const readJson = (name) =&gt; JSON.parse(readFileSync(join(MODEL_DIR, `${name}.json`), 'utf8'))
+
+// Loaded once per warm serverless instance, same JSON files the browser fetches.
+let cached = null
+function loadData() {
+  if (cached) return cached
+  const spec = readJson('features')
+  const space = readJson('space')
+  cached = {
+    spec,
+    space,
+    model: readJson('model'),
+    modelLow: readJson('model_low'),
+    metrics: readJson('metrics'),
+    factors: readJson('factors').ingredients,
+    known: prepareKnown(readJson('known'), space, spec.ingredients),
+    exposure: readJson('exposure'),
+    materialFile: readJson('materials'),
+  }
+  return cached
+}
+
+const toBool = (v, d) =&gt; (v === undefined ? d : v === true || v === 'true')
+
+export default function handler(req, res) {
+  if (req.method !== 'GET' &amp;&amp; req.method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST')
+    return res.status(405).json({ error: 'Use GET or POST.' })
+  }
+  const body = req.method === 'POST' ? req.body ?? {} : req.query
+
+  const targetMPa = Number(body.targetMPa)
+  if (!Number.isFinite(targetMPa) || targetMPa &lt; 5 || targetMPa &gt; 80) {
+    return res.status(400).json({ error: 'targetMPa must be a number between 5 and 80.' })
+  }
+  const ageDays = Number(body.ageDays ?? 28)
+  const limit = Math.min(Math.max(Number(body.limit) || 10, 1), 50)
+  // No seed given: a fresh random one each call, so repeated pings surface
+  // new candidates instead of the page's fixed demo batch.
+  const seed = body.seed !== undefined ? Number(body.seed) : Math.floor(Math.random() * 2 ** 31)
+  const cautious = toBool(body.cautious, true)
+  const onlySupported = toBool(body.onlySupported, true)
+  const envReq = { ...DEFAULT_REQ, ...(body.req ?? {}) }
+  const objective = body.objective ?? 'co2'</code></pre>
+<p class="codesrc">api/design.js, lines 18-62</p>
+  <pre><code class="lang-js">    res.setHeader('Cache-Control', 'no-store')
+    return res.status(200).json({
+      ...result,
+      cautious,
+      onlySupported,
+      asked: targetMPa,
+      limits,
+      req: envReq,
+      objective,
+      seed,
+      shortlist: rankMaterials(data.materialFile.materials, envReq, targetMPa, objective),
+    })</code></pre>
+<p class="codesrc">api/design.js, lines 85-96</p>
+  <p>What to notice:</p>
+  <ul>
+    <li><strong>Same code.</strong> <code>design</code>, <code>prepareKnown</code>, <code>concreteLimits</code> and <code>rankMaterials</code> are imported from <code>src/lib/</code>. There is one implementation of the search, not a client copy and a server copy that could drift.</li>
+    <li><strong>Warm-instance cache.</strong> The JSON files are read from <code>public/model/</code> with <code>readFileSync</code> on the first request and kept in the module-level <code>cached</code>. A serverless platform reuses a "warm" instance for later requests, which then skip the disk reads.</li>
+    <li><strong>A fresh seed.</strong> With no <code>seed</code> in the request, <code>Math.floor(Math.random() * 2 ** 31)</code> gives a new one, so repeated pings explore different candidates. The browser path keeps a fixed seed so that a demo, a shared link and a test give the same list every time. The response echoes the seed, so a server list can be reproduced by sending it back.</li>
+    <li><strong>HTTP hygiene.</strong> Methods other than GET and POST get <code>405</code> with an <code>Allow</code> header, as the HTTP specification asks; a bad target gets <code>400</code>; a crash gets <code>500</code> with the message; results carry <code>Cache-Control: no-store</code>, because a random-seed answer must not be cached and served to someone else.</li>
+    <li><strong>Defaults for callers without a page.</strong> A curl command that sends no environment gets every requirement off (<code>DEFAULT_REQ</code>), and the reference-material shortlist is ranked on the server and returned with the candidates.</li>
+  </ul>
+  <p>A call from a terminal looks like this (the host is your own deployment):</p>
+  <pre><code class="lang-bash">curl -X POST https://&lt;your-deployment&gt;/api/design \
+  -H 'Content-Type: application/json' \
+  -d '{"targetMPa": 30, "ageDays": 28, "limit": 5}'</code></pre>
+  <aside class="warn"><p>Three differences between the two paths are worth knowing. (1) The server validates the target with <code>Number()</code> and a 5-80 range, not with <code>checkTarget</code>, so it would accept <code>"3e1"</code> as 30; the page itself always sends a number it has already checked. (2) <code>ageDays</code> is converted with <code>Number(body.ageDays ?? 28)</code> but not checked against the six offered ages; an age of 1000 days would be fed to the model, far outside its data. (3) An experiment plan made from a server result records <code>file_sha256: null</code>, because the server runs its own copy of the model files and the page cannot fingerprint those (section 14.12). On <code>npm run dev</code> or the offline build of <code>docs/LOCAL_APP.md</code>, there is no serverless runtime, and the button shows an error (<code>docs/DEMO.md</code>: "on <code>npm run dev</code> it shows an error").</p></aside>
+
+  <h3 id="ch-14-9">14.9 A result that no longer matches the form says so</h3>
+  <p>After a run the visitor may change the form without pressing Design mixes again. The page now shows a list made for one brief beside a form that describes another. There are two honest options: clear the list, or keep it and say plainly that it is out of date. The project keeps it, because comparing a list with a slightly changed brief is useful, but labels it. The machinery is a snapshot and a diff:</p>
+  <pre><code class="lang-js">// The inputs a run used, copied at the moment it was made. The filters for the table of existing materials are not among them: that
+// table is not generated, so they act at once and never make a design list old.
+export const inputsOf = ({ asked, age, cautious, onlySupported, allowSlag, allowFlyAsh, req }) =&gt;
+  ({ asked, age, cautious, onlySupported, allowSlag, allowFlyAsh, req: JSON.parse(JSON.stringify(req)) })
+
+// Names of the inputs whose current value differs from the run's. `now` has the form's values as typed (`target` is the text).
+export function changedInputs(run, now) {
+  if (!run) return []
+  const out = []
+  const t = checkTarget(now.target)
+  if (t.problem) out.push(t.problem.kind === 'range' ? `Strength needed (outside ${TARGET_MIN_MPA} to ${TARGET_MAX_MPA} MPa)` : 'Strength needed (not a valid number)')
+  else if (t.mpa !== run.asked) out.push('Strength needed')
+  if (now.age !== run.age) out.push('Curing days')
+  if (now.allowSlag !== run.allowSlag) out.push('Slag available')
+  if (now.allowFlyAsh !== run.allowFlyAsh) out.push('Fly ash available')
+  if (now.cautious !== run.cautious) out.push('Cautious estimate')
+  if (now.onlySupported !== run.onlySupported) out.push('Only mixes backed by nearby lab results')
+  if (JSON.stringify(now.req) !== JSON.stringify(run.req)) out.push('Constraints on the generated mix')
+  return out
+}
+
+// "Results are for 25 MPa at 28 days", with the environment's change to the brief when there is one.
+export const runLabel = (result) =&gt; {
+  const base = `Results are for ${result.asked} MPa at ${result.ageDays} days`
+  return result.targetMPa &gt; result.asked ? `${base} (designed for ${result.targetMPa} MPa, raised by your environment)` : base
+}</code></pre>
+<p class="codesrc">src/lib/concreteForm.js, lines 21-46</p>
+  <p><code>inputsOf</code> copies the inputs at the moment of the run; the environment object is deep-copied with <code>JSON.parse(JSON.stringify(req))</code>, so later edits to the live form cannot reach into the snapshot (the test "the snapshot is a copy" checks this). <code>changedInputs</code> compares field by field and returns human names. The target is compared as a number after <code>checkTarget</code>, so retyping "25" as "25.0" is not a change, while "abc" is reported as "Strength needed (not a valid number)". The filters on the reference-materials table are deliberately absent from the snapshot: that table is not generated, it re-ranks at once, so its filters can never make a design list old. In <code>App.jsx</code>:</p>
+  <pre><code class="lang-js">  // A list keeps the settings it was made with. Whatever the form has changed since is named, for every input and for a strength that is no
+  // longer a number too, and the list and its downloads are labelled with the run they belong to.
+  const changes = changedInputs(result?.inputs, { target, age, cautious, onlySupported, allowSlag, allowFlyAsh, req })
+  const stale = !!result &amp;&amp; changes.length &gt; 0
+  const tag = result ? runLabel(result) : ''</code></pre>
+<p class="codesrc">src/App.jsx, lines 245-249</p>
+  <p>The summary then shows "Out of date: you changed Curing days, Slag available since this was made. Results are for 25 MPa at 28 days. Press Design mixes to make a new list." in a <code>role="status"</code> paragraph, so assistive technology announces it when it appears. The same <code>runLabel</code> text heads the table and the downloads, so a CSV can never be mistaken for a run with other settings.</p>
+
+  <h3 id="ch-14-10">14.10 A finished run is focused, scrolled to and announced</h3>
+  <p>After pressing Design mixes, a sighted mouse user sees the result appear. A keyboard user's focus is still on the button, and a screen-reader user hears nothing at all unless the page says something. Three things happen when a run finishes:</p>
+  <pre><code class="lang-js">  // A finished run moves the viewer to its summary: scrolled into view, focused (so keyboard users continue from it), and announced.
+  useEffect(() =&gt; {
+    if (!runCount || !summaryRef.current) return
+    setAnnounce(runAnnouncement(result))
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    summaryRef.current.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+    summaryRef.current.focus({ preventScroll: true })
+  }, [runCount]) // eslint-disable-line react-hooks/exhaustive-deps</code></pre>
+<p class="codesrc">src/App.jsx, lines 153-160</p>
+  <pre><code class="lang-js">    &lt;section className="runsummary" id="run-summary" ref={summaryRef} tabIndex={-1} aria-labelledby="run-summary-title"&gt;
+      &lt;p className="sr" role="status" aria-live="polite"&gt;{announce}&lt;/p&gt;
+      &lt;h2 id="run-summary-title"&gt;Result for {result.targetMPa} MPa at {result.ageDays} days&lt;/h2&gt;
+      {changes.length &gt; 0 &amp;&amp; (
+        &lt;p className="warn" role="status"&gt;
+          Out of date: you changed {changes.join(', ')} since this was made. {label}. Press Design mixes to make a new list.
+        &lt;/p&gt;
+      )}</code></pre>
+<p class="codesrc">src/components/RunSummary.jsx, lines 15-22</p>
+  <p>First, the announcement text is set. <code>RunSummary</code> renders it inside a visually hidden paragraph with <code>role="status"</code> and <code>aria-live="polite"</code>, a <em>live region</em>: when its text changes, screen readers read the new text after finishing what they are currently saying ("polite"; "assertive" would interrupt). The <code>.sr</code> class hides it visually but not from assistive technology: <code>position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)</code> (<code>src/index.css</code>, line 121). <code>display: none</code> would hide it from screen readers too.</p>
+  <p>Second, the summary is scrolled into view. If the visitor's operating system asks for reduced motion (<code>prefers-reduced-motion: reduce</code>), the scroll jumps (<code>behavior: 'auto'</code>) instead of animating. Third, focus moves to the summary's <code>&lt;section&gt;</code>, which has <code>tabIndex={-1}</code>: focusable by script but not part of the Tab order. <code>preventScroll: true</code> stops <code>focus()</code> from doing its own, unsmoothed scroll on top of the first one. A keyboard user's next Tab now continues from the result.</p>
+  <p>The announced sentence is built by a pure function so it can be read and tested apart from React:</p>
+  <pre><code class="lang-js">export function runAnnouncement(result) {
+  if (!result) return ''
+  const best = result.top?.[0]
+  const head = `Design finished for ${result.targetMPa} MPa at ${result.ageDays} days.`
+  if (!best) return `${head} No new mix reaches the target with these settings.`
+  const n = result.top.length
+  return `${head} ${n} new ${n === 1 ? 'candidate' : 'candidates'}. The top one is expected to reach ${best.strength.toFixed(1)} MPa, `
+    + `with a cautious estimate of ${best.low.toFixed(1)} MPa and ${kg(best.co2)} kilograms of CO2 equivalent per cubic metre.`
+}</code></pre>
+<p class="codesrc">src/lib/runSummaryText.js, lines 9-17</p>
+  <p>Note "CO2" spelled with a plain 2 and "kilograms ... per cubic metre" written out: screen readers pronounce subscripts and unit symbols unpredictably, so the spoken sentence avoids them, while the visible summary uses CO<sub>2</sub> and m³. The effect is keyed on <code>runCount</code>, not on <code>result</code>, so a second run with an identical result (the browser path is deterministic) is still announced.</p>
+
+  <h3 id="ch-14-11">14.11 The evidence panel says only what can be counted</h3>
+  <p>The project's ground rule DEC-002 is that "every number is labelled for what it is": model outputs are predictions, lab values are measurements. The evidence panel applies it to one candidate. Its sentences are generated by <code>candidateEvidence</code>, which is shared with the experiment plan so the page and the file say the same thing:</p>
+  <pre><code class="lang-js">// Conditions that change real strength but are not in the model's data (the UCI set records seven amounts and the age only).
+export const NOT_IN_DATA = [
+  'curing temperature and humidity',
+  'cement type and strength class',
+  'aggregate type, size and grading',
+  'mixing, compaction, and specimen shape and size',
+]
+
+const f1 = (x) =&gt; (Number.isFinite(x) ? x.toFixed(1) : '–')
+
+// c: one row of design().top; result: the design result with the page's settings; metrics: public/model/metrics.json.
+export function candidateEvidence(c, result, metrics) {
+  const closeWithin = metrics?.low_confidence_distance
+  const target = result.targetMPa
+  const neighbours = (c.neighbours ?? []).map((n) =&gt; ({
+    ...n,
+    close: Number.isFinite(closeWithin) &amp;&amp; n.distance &lt;= closeWithin,
+    reached: n.strength &gt;= target,
+  }))
+  const backing = neighbours.filter((n) =&gt; n.close &amp;&amp; n.reached).length
+  const statements = [
+    `Predicted, not tested: expected ${f1(c.strength)} MPa, cautious estimate ${f1(c.low)} MPa at ${result.ageDays} days.`,
+    backing &gt;= 2
+      ? `${backing} of the ${neighbours.length} nearest tested mixes are close to it and reached ${target} MPa in the lab by ${result.ageDays} days or sooner.`
+      : `Not backed by nearby lab results: ${backing === 0 ? 'none' : 'only 1'} of the ${neighbours.length} nearest tested mixes ${backing === 1 ? 'is' : 'are'} close to it and reached ${target} MPa by ${result.ageDays} days.`,
+    `On the ingredient where it differs most, it is ${Math.round(c.gap)} kg away from the closest tested mix.`,
+    'Each amount is inside the range the labs tested, one ingredient at a time; the combination can still be unlike any tested mix.',
+  ]
+  if (result.limits?.maxWaterBinder != null) {
+    statements.push(`Water / binder ${c.waterBinder.toFixed(2)}, within the cap of ${result.limits.maxWaterBinder} set by your environment.`)
+  }
+  if (result.req?.freeze?.on) statements.push(FREEZE_AIR)
+  statements.push(`Not in the model's data: ${NOT_IN_DATA.join('; ')}. Two batches of the same recipe can differ for these reasons.`)
+  return { statements, neighbours, backing, closeWithin }</code></pre>
+<p class="codesrc">src/lib/evidence.js, lines 7-40</p>
+  <p>Each statement is either a model output named as such ("Predicted, not tested"), a count ("2 of the 3 nearest tested mixes are close to it and reached 25 MPa"), a measured distance, or a fact about the data ("Not in the model's data: curing temperature and humidity; cement type and strength class; ..."). There is no confidence score, because the project has no calibrated per-candidate probability to show; the "neighbours passed" rule of Chapter 15 is presented as the count it is. <code>Evidence.jsx</code> adds a table of the three neighbours (distance, whether close, recipe, age, measured strength, whether it reached the target), the names of both models with the first eight hexadecimal digits of each file's SHA-256 fingerprint, the held-out metrics from <code>public/model/metrics.json</code>, and the dataset and its licence (UCI Concrete Compressive Strength, Yeh 1998, CC BY 4.0).</p>
+
+  <h3 id="ch-14-12">14.12 Experiment plans tie a list to the exact models that made it</h3>
+  <p>The page's output is not a decision; it is a list of experiments worth running. The two download buttons write that list as files a lab can take to the bench: a JSON record and a CSV sheet. Three properties make them trustworthy.</p>
+  <h4>A fingerprint of the models</h4>
+  <p>When the model files load, the page computes the SHA-256 hash of the exact bytes of <code>model.json</code> and <code>model_low.json</code>:</p>
+  <pre><code class="lang-js">  const fingerprints = {}
+  const sha256 = async (text) =&gt; {
+    if (!globalThis.crypto?.subtle) return null
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+    return [...new Uint8Array(digest)].map((b) =&gt; b.toString(16).padStart(2, '0')).join('')
+  }
+  const get = async (name) =&gt; {
+    const res = await fetch(base + name)
+    if (!res.ok) throw new Error(`Could not load ${name} (HTTP ${res.status}).`)
+    if (name !== 'model.json' &amp;&amp; name !== 'model_low.json') return res.json()
+    const text = await res.text()
+    fingerprints[name] = await sha256(text).catch(() =&gt; null)
+    return JSON.parse(text)
+  }
+  const names = ['features', 'model', 'model_low', 'metrics', 'known', 'space', 'factors', 'test_points', 'materials', 'frontier', 'exposure', 'oxides']
+  const [spec, model, modelLow, metrics, knownRaw, space, factorFile, testPoints, materialFile, frontierFile, exposure, oxides] = await Promise.all(names.map((n) =&gt; get(n + '.json')))</code></pre>
+<p class="codesrc">src/lib/loadModel.js, lines 9-24</p>
+  <p>A cryptographic hash such as SHA-256 maps any byte string to 256 bits so that, in practice, two different files never share a hash. Writing it into the plan means that a measurement recorded months later can be matched to the precise model that predicted it, even after the model has been retrained. The browser's <code>crypto.subtle</code> interface is available only in a <em>secure context</em>, which means https or localhost; on a plain-http intranet address it is missing, the fingerprint is <code>null</code>, and the plan says so rather than inventing one. The hex conversion <code>b.toString(16).padStart(2, '0')</code> turns each byte into exactly two hexadecimal characters, so the hash string is always 64 characters long. Note the file is hashed as text before parsing, so the hash is of the bytes served, not of a re-serialised object.</p>
+  <h4>The plan's contents</h4>
+  <p><code>makeExperimentPlan</code> (<code>src/lib/experimentPlan.js</code>, lines 51-118) writes, in order: a format name and version (<code>formulation-designer-experiment-plan</code>, version 2); the creation time; a status line ("Every candidate is an untested prediction"); a <code>model</code> section with the dataset, training time, both model descriptions, the split, the fingerprints (<code>null</code> for a server list), <code>release_id: null</code> with a note that the models "have no reviewed release id yet", and the held-out results including the eight other splits; a <code>decision</code> section with every setting, the random seed and the search counts; four sentences on how to read the uncertainty; the best measured mix for comparison; a CO<sub>2</sub> note; and one record per candidate with an empty <code>lab_record</code> (batch date, batched amounts, specimen, curing, temperature, slump, test age, measured strength, notes). One of the four sentences deserves quoting because it is a statistical warning many tools omit: the held-out coverage "is not the chance that one candidate here passes. The search picks low-CO2 mixes, where the models may miss more often." (Chapter 15 explains why.)</p>
+  <h4>A CSV that cannot attack the spreadsheet that opens it</h4>
+  <pre><code class="lang-js">const csvCell = (v) =&gt; {
+  if (v === null || v === undefined) return ''
+  let s = String(v)
+  if (/^[=+\-@\t\r]/.test(s) &amp;&amp; typeof v !== 'number') s = `'${s}`   // a text cell must never be read as a spreadsheet formula
+  return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
+}</code></pre>
+<p class="codesrc">src/lib/experimentPlan.js, lines 120-125</p>
+  <p><em>CSV injection</em> (or formula injection) is a real attack: a spreadsheet program treats a cell that begins with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code> as a formula, and a formula can fetch URLs or, in older setups, run commands. A plan contains free text (names, notes, evidence sentences), so any text cell starting with one of those characters, or with a tab or carriage return, gets a leading apostrophe, which spreadsheets read as "this is text". The check <code>typeof v !== 'number'</code> matters: a genuine negative number such as a CO<sub>2</sub> difference of <code>-5.2</code> must stay a number, so it is not prefixed. The second line applies standard CSV quoting (RFC 4180): a cell containing a quote, comma or line break is wrapped in double quotes, with inner quotes doubled.</p>
+  <pre><code class="lang-js">export const planFileName = (plan, ext) =&gt; `experiment-plan-${plan.created_at.replaceAll(':', '-').replace(/\.\d+Z$/, 'Z')}.${ext}`
+
+function saveText(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() =&gt; URL.revokeObjectURL(url), 10000)   // not at once: some browsers cancel a download whose address is withdrawn early
+}
+
+export function downloadExperimentPlan(result, ctx, kind = 'json') {
+  const plan = makeExperimentPlan(result, ctx)
+  if (kind === 'csv') saveText(planFileName(plan, 'csv'), '\uFEFF' + planToCsv(plan), 'text/csv;charset=utf-8')   // BOM: Excel reads UTF-8
+  else saveText(planFileName(plan, 'json'), JSON.stringify(plan, null, 2) + '\n', 'application/json')
+  return plan
+}</code></pre>
+<p class="codesrc">src/lib/experimentPlan.js, lines 152-170</p>
+  <p>The file name embeds the creation time with colons replaced (Windows forbids <code>:</code> in file names) and milliseconds dropped, for example <code>experiment-plan-2026-12-01T14-03-22Z.csv</code>; the CSV and JSON of one list share it, so a lab sheet can be matched to its plan. The CSV begins with <code>﻿</code>, the Unicode byte-order mark, because Microsoft Excel otherwise guesses a legacy encoding and garbles characters such as ³ and ₂. Rows end with CRLF (<code>\r\n</code>), the line ending RFC 4180 specifies. The download itself is the standard browser pattern: wrap the text in a <code>Blob</code>, create an object URL, click a temporary anchor with a <code>download</code> attribute, and revoke the URL ten seconds later, not at once, because "some browsers cancel a download whose address is withdrawn early". Nothing is uploaded; the plan is made and saved in the browser.</p>
+
+  <h3 id="ch-14-13">14.13 Lab and presentation modes change what is shown, never the numbers</h3>
+  <p>The same page serves two audiences: a researcher who wants every method note and table, and a room watching a projector. <code>src/lib/mode.js</code> states the rule: "Both modes show the same numbers from the same runs. Presentation mode only hides the long method paragraphs (marked .lab-detail), folds the big tables away and makes the result and its 3D picture larger; every caveat flag stays visible." The implementation is pure CSS keyed on the attribute:</p>
+  <pre><code class="lang-css">/* Presentation mode (src/lib/mode.js): method paragraphs marked .lab-detail are hidden and long tables fold under a summary line.
+   The numbers, flags and caveats are the same in both modes. */
+[data-mode='present'] .lab-detail { display: none; }
+.modefold { margin: 10px 0; }
+.modefold &gt; summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+/* Presentation mode, page-wide: a banner says it is on, the text and the 3D views are larger, and the pipeline's model-test tables
+   (.pr) and the data-detail list in a family page's header are hidden with the other .lab-detail blocks. Caveat sections stay. */
+.present-banner { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px; background: var(--card); font-size: 0.92rem; }
+[data-mode='present'] main { font-size: 1.07rem; }
+[data-mode='present'] .pr, [data-mode='present'] .fam-head .plan { display: none; }
+[data-mode='present'] .canvas { height: 520px; }
+@media (max-width: 860px) { [data-mode='present'] .canvas { height: 360px; } }</code></pre>
+<p class="codesrc">src/index.css, lines 243-254</p>
+  <p>Because the switch is a CSS attribute selector, not a branch in the components, there is no code path in which presentation mode computes or rounds a number differently; that is the guarantee behind "same numbers". A banner with <code>role="status"</code> says presentation view is on and what is folded away (<code>App.jsx</code>, lines 295-300).</p>
+  <p>Both toggles are buttons with <code>role="switch"</code> and <code>aria-checked</code>, the ARIA pattern for an on/off control, and an <code>aria-label</code> ("Presentation mode", "Dark mode") that names what is switched, not the current state. Colours everywhere, including inside the WebGL views, are CSS variables; the 3D components read them with <code>getComputedStyle</code> and re-read them when <code>useTheme()</code> changes (Chapter 16), so the dark theme reaches the canvas too.</p>
+
+  <h3 id="ch-14-14">14.14 The menu and the README are written from one list</h3>
+  <p><code>src/lib/domains.js</code> holds the ten menu entries: the nightly overview and nine families. Each entry carries an <code>id</code>, a URL <code>slug</code>, a <code>label</code>, a <code>purpose</code> chip ("Generate candidates", "Screen existing records", "Predict for your conditions", "Benchmarks"), a sentence <code>purposeText</code>, and flags: <code>live</code>, <code>overview</code>, <code>pipeline</code> (trained by the nightly GPU pipeline of Chapter 13), <code>trainedOffline</code>, <code>noPlan</code>. All ten are <code>live: true</code> today and the default is <code>concrete</code>.</p>
+  <p>The menu, <code>src/components/DomainMenu.jsx</code>, is a disclosure pattern: a button with <code>aria-expanded</code> and <code>aria-controls</code> opens a <code>&lt;nav aria-label="Simulations"&gt;</code> drawer.</p>
+  <pre><code class="lang-js">  // While the menu is open: start on the current simulation, and let Escape close it.
+  useEffect(() =&gt; {
+    if (!open) return undefined
+    drawer.current?.querySelector('[aria-current="true"]')?.focus()
+    const onKey = (e) =&gt; {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      burger.current?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () =&gt; document.removeEventListener('keydown', onKey)
+  }, [open])
+
+  const choose = (id) =&gt; {
+    onSelect(id)
+    setOpen(false)
+    burger.current?.focus()
+  }
+
+  // Tabbing out of the open menu closes it. A click can report no related
+  // target (Safari), so only a real target outside the menu counts.
+  const onBlur = (e) =&gt; {
+    const next = e.relatedTarget
+    if (next &amp;&amp; !e.currentTarget.contains(next) &amp;&amp; next !== burger.current) setOpen(false)
+  }</code></pre>
+<p class="codesrc">src/components/DomainMenu.jsx, lines 12-36</p>
+  <p>When the drawer opens, focus goes to the current tool's button (the one with <code>aria-current="true"</code>), so a keyboard user starts where they are. Escape closes it and returns focus to the burger button; choosing an item does the same. Tabbing out closes it, but only when <code>relatedTarget</code> (the element receiving focus) is a real element outside the menu, because Safari reports no related target for some clicks and a naive check would close the menu under the pointer. A scrim behind the drawer closes it on click and is <code>aria-hidden</code>.</p>
+  <p>The README lists the same families. A hand-written list drifted: DEC-045 records that an outside review on 2026-12-10 "found the README saying four families are live while domains.js marks all nine live". The fix was to generate the README's list from <code>domains.js</code> and make the test suite fail when they disagree:</p>
+  <pre><code class="lang-js">export function liveList(domains = DOMAINS) {
+  const fams = domains.filter((d) =&gt; !d.overview)
+  const live = fams.filter((d) =&gt; d.live)
+  const lines = [
+    `The menu has ${fams.length} simulations (families of materials), ${live.length} of them live, plus ${domains.length - fams.length} overview page.`,
+    '',
+    ...domains.map((d) =&gt; `- **${d.label}**${d.overview ? ' (overview)' : d.live ? '' : ' (planned, not live)'}: ${d.purposeText}. `
+      + (d.overview ? '' : d.live ? `Live: ${how(d)}.` : 'Choosing it shows what it would predict, vary and rank by.')).map((l) =&gt; l.trimEnd()),
+  ]
+  return lines.join('\n')
+}
+
+export function readmeBlock(text) {
+  const a = text.indexOf(START)
+  const b = text.indexOf(END)
+  if (a &lt; 0 || b &lt; a) throw new Error('README.md has no live-list markers')
+  return { before: text.slice(0, a + START.length), body: text.slice(a + START.length, b), after: text.slice(b) }
+}
+
+if (process.argv[1] &amp;&amp; fileURLToPath(import.meta.url) === process.argv[1]) {
+  const text = readFileSync(README, 'utf8')
+  const { before, body, after } = readmeBlock(text)
+  const want = '\n' + liveList() + '\n'
+  if (process.argv.includes('--write')) {
+    writeFileSync(README, before + want + after)
+    console.log('README.md: live list rewritten from src/lib/domains.js')
+  } else if (body !== want) {
+    console.error('README.md: the live list differs from src/lib/domains.js; run: node scripts/readme_live_list.mjs --write')
+    process.exit(1)
+  } else {
+    console.log('README.md: the live list matches src/lib/domains.js')
+  }</code></pre>
+<p class="codesrc">scripts/readme_live_list.mjs, lines 21-52</p>
+  <p>The README holds two HTML comment markers; <code>readmeBlock</code> splits the text there; <code>liveList</code> writes the counting sentence and one bullet per entry. Run with <code>--write</code>, the script rewrites the block; run plainly, it exits with status 1 on a mismatch. <code>src/lib/readmeLiveList.test.mjs</code> imports the same functions, so <code>npm test</code> fails the moment someone edits one list without the other. With today's flags the sentence reads "The menu has 9 simulations (families of materials), 9 of them live, plus 1 overview page." This is a general technique worth remembering: when two artefacts must agree, generate one from the other and test the agreement, rather than relying on care.</p>
+
+  <h3 id="ch-14-15">14.15 The family pages and the nightly dashboard only read exported files</h3>
+  <p>The concrete page is special: it designs. The other tools fall into two groups, shown by the <code>PAGES</code> map.</p>
+  <p><strong>FamilyPage</strong> (alloys, insulators, polymers) fetches <code>public/model/&lt;family&gt;/family.json</code> and the family's data when opened, trains a small neural network in the browser (Chapter 9), measures a 90% interval live, and hosts the family's generator (Chapter 15) and its pipeline results. The page's comment states its provenance rule: "Every number comes from public/model/&lt;family&gt;/family.json ... or is measured live in this browser; none is typed here." Training runs in slices of about 30 ms (<code>TICK_MS</code>), yielding to the browser between slices so the page stays responsive; the concrete page's own network training sets a shared flag, <code>busy.training</code> (<code>src/lib/busy.js</code>), that the 3D stage checks to skip redraws while it trains (Chapter 16).</p>
+  <p><strong>SimPage</strong> (corrosion, surfactants, electrolytes, crystals, solubility) and <strong>SimDashboard</strong> (the overview) read the files the nightly pipeline exports to <code>public/pipeline/</code> (Chapter 13, DEC-027). <code>SimPage</code> picks a component from its <code>DESIGNERS</code> map (<code>CorrosionDesigner</code>, <code>ElectrolyteDesigner</code>, <code>SurfactantFinder</code>, <code>CrystalFinder</code>, <code>PropertyFinder</code>) and shows the pipeline's model comparison with a "How this can be wrong" box. Files are loaded through <code>loadPipeline</code>, which keeps one shared promise per file name, so two components asking for <code>index.json</code> trigger one download, and a failed download is removed from the cache so a later visit can retry.</p>
+  <p>The dashboard reads <code>public/pipeline/index.json</code>. The copy in the repository, opened for this chapter, was generated on 2026-12-11 at 01:17:29, is not a rehearsal, and lists 14 tasks. For each task it shows the mean absolute error of the network, the trees, their no-fit blend and a no-model baseline (predicting the mean) as bars on one scale, and the three paired comparisons as dots with 95% interval bars against a dashed zero line, faint when the interval crosses zero (the wording rule of Chapter 6). Two rows illustrate the range: for crystal formation energy the network's 0.03718 eV/atom against the trees' 0.1295 (recommended model: network); for the alloy table family the trees' 59.93 HV against the network's 64.16 and the blend's 58.92 (recommended: trees). A rehearsal export, made to test the pipeline, shows its numbers with "no verdict" in place of any comparison word.</p>
+  <aside class="note"><p>The dashboard's concrete row (trees 12.06 MPa) and the concrete page (3.29 MPa) do not contradict each other: DEC-045 records that the README now explains the nightly's concrete task is trained on 1 to 7 day results and scored on 14 to 28 day ones, a much harder extrapolation than the page's split by mix (Chapter 13).</p></aside>
+
+  <h3 id="ch-14-16">14.16 Accessibility is designed into each control</h3>
+  <p>Accessibility is not a separate feature in this code base; it shows up in almost every file read for this chapter. Collected in one place:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Need</th><th>What the page does</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>Know a run finished</td><td>Polite live region with a full sentence; focus moved to the summary</td><td><code>RunSummary.jsx</code>, <code>App.jsx</code> 153-160</td></tr>
+      <tr><td>Know a field is wrong</td><td><code>aria-invalid</code>, <code>aria-describedby</code>, message beside the field, focus moved to it</td><td><code>App.jsx</code> 356-362</td></tr>
+      <tr><td>Know a result is stale</td><td>Warning paragraph with <code>role="status"</code></td><td><code>RunSummary.jsx</code> 18-22</td></tr>
+      <tr><td>Operate toggles</td><td><code>role="switch"</code> with <code>aria-checked</code></td><td><code>ModeToggle.jsx</code>, <code>ThemeToggle.jsx</code></td></tr>
+      <tr><td>Operate the menu by keyboard</td><td>Focus to current item, Escape closes, focus returns</td><td><code>DomainMenu.jsx</code></td></tr>
+      <tr><td>Avoid motion</td><td><code>prefers-reduced-motion</code> stops auto-rotation, fly-in, smooth scroll and CSS transitions</td><td>3D views, <code>App.jsx</code>, <code>index.css</code> 127-129</td></tr>
+      <tr><td>Read a 3D picture</td><td>Canvas wrapper with <code>role="img"</code> and a computed <code>aria-label</code> naming counts; arrow keys rotate, + and − zoom</td><td><code>CrystalViewer.jsx</code>, <code>MoleculeViewer.jsx</code>, <code>CorrosionPlate.jsx</code></td></tr>
+      <tr><td>See focus</td><td><code>:focus-visible</code> outline of 3px in the accent colour</td><td><code>index.css</code> line 34</td></tr>
+      <tr><td>Use a phone</td><td>Ranked table replaced by cards (the table "needs about 1,260 px"); expanders with <code>aria-expanded</code>; toggles with <code>aria-pressed</code></td><td><code>CandidateCards.jsx</code></td></tr>
+      <tr><td>No WebGL</td><td>A sentence replaces the canvas; the numbers and legend still show</td><td>All 3D views</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="warn"><p>Two gaps are visible in the code. The concrete stage's canvas wrapper in <code>MixStage.jsx</code> has an <code>aria-label</code> but no role; an <code>aria-label</code> on a plain <code>&lt;div&gt;</code> is not reliably announced, unlike the <code>role="img"</code> pattern the other viewers use. And among the files I read I found no record of a test with an actual screen reader; the accessibility here is designed from the ARIA patterns, not verified with users. Both are open questions, not known failures.</p></aside>
+
+  <h3 id="ch-14-17">14.17 Tests, lint, build and deployment</h3>
+  <h4>Tests: node --test on pure modules</h4>
+  <p><code>npm test</code> runs Node's built-in test runner (<code>node --test</code>) on eleven files. There is no browser, no DOM and no React in these tests; they test pure functions, which is why so much logic in the app lives in <code>src/lib/</code> files "with no React and no three.js here, so it can be checked alone". The test names, read from each file:</p>
+  <div class="tw"><table>
+    <thead><tr><th>File</th><th class="n">Tests</th><th>What they check</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/lib/concreteForm.test.mjs</code></td><td class="n">7</td><td>Valid and invalid targets; nothing changed means nothing old; every input marks a run old, including a non-number; the snapshot is a copy; the run label names an environment raise; round trip through the address; nonsense links give the default form</td></tr>
+      <tr><td><code>src/lib/alloyLattice.test.mjs</code></td><td class="n">6</td><td>VEC rule thresholds (Guo 2011); hard-sphere cell size within 2% of 3.57 Å for CoCrFeNi; site counts sum correctly; the block is reproducible and element-ordered; the rule against reported structures never says FCC for BCC on this data; unsupported labels left out</td></tr>
+      <tr><td><code>src/lib/electrolyteCell.test.mjs</code></td><td class="n">5</td><td>Exported structures valid with positive volume; most designer records have a structure; swap and move relabelling; disordered positions filled in proportion; nearest stand-in structure</td></tr>
+      <tr><td><code>src/lib/corrosionPlate.test.mjs</code></td><td class="n">2</td><td>Loss is rate times years at the prediction and at the cautious estimate; caption numbers</td></tr>
+      <tr><td><code>src/lib/insulatorDesign.test.mjs</code></td><td class="n">9</td><td>JavaScript inputs equal the training inputs on every row; charge balance; formula parsing; candidate rules; toxic switch; volume guess beats keeping the volume; a flat network gives the parent value; interval and range; Materials Project listing</td></tr>
+      <tr><td><code>src/lib/polymerDesign.test.mjs</code></td><td class="n">9</td><td>Input parity on every fifth row; rounding; pair-order symmetry; scopes and tiers; target directions; novelty; range limits; Fox grouping; determinism, sync and sliced</td></tr>
+      <tr><td><code>src/lib/insulatorStructure.test.mjs</code></td><td class="n">5</td><td>A hand-made BaO to SrO cell; swapped atoms first; every candidate built; shipped structures valid; ids and chunks</td></tr>
+      <tr><td><code>src/lib/moleculeModel.test.mjs</code></td><td class="n">9</td><td>Every monomer has a segment or a recorded failure; bonds valid; centred with x longest; three units head to tail with H caps; bond lengths within 25% of covalent radii; no overlaps; flat aromatic rings; sticks, legend and framing; method recorded</td></tr>
+      <tr><td><code>pilot/pilot.test.mjs</code></td><td class="n">13</td><td>The lab-pilot scoring protocol (Chapter 17)</td></tr>
+      <tr><td><code>src/lib/readmeLiveList.test.mjs</code></td><td class="n">2</td><td>README list equals <code>domains.js</code>; counting sentence</td></tr>
+      <tr><td><code>src/lib/otherSplits.test.mjs</code></td><td class="n">2</td><td>The eight per-split errors shown on the page match <code>research/nn_vs_trees.json</code>; the qualifier sentence</td></tr>
+    </tbody>
+  </table></div>
+  <p>Notice what is not tested: <code>design.js</code> itself, <code>route.js</code>, <code>controlMemory.js</code>, <code>experimentPlan.js</code>'s CSV escaping, and every React component. The concrete design is instead checked by the separate scripts of Chapter 7 (<code>npm run parity</code> compares the JavaScript tree walk with scikit-learn), which I did not run (the specification for this book forbids it). <code>otherSplits.test.mjs</code> is a pattern worth copying: numbers typed into the page are tested against the research file they were copied from, so a retrain that changes the research file breaks the test until the page is updated.</p>
+  <h4>Lint, build, preview</h4>
+  <p><code>npm run lint</code> runs <code>oxlint</code>, a fast Rust-based linter for JavaScript; two places in <code>App.jsx</code> carry <code>eslint-disable-line react-hooks/exhaustive-deps</code> comments where an effect deliberately reads state it does not list as a dependency (the run-count effect must fire only on a new run, not on every result change). <code>npm run build</code> runs <code>vite build</code>, which writes the static site to <code>dist/</code>: <code>index.html</code>, hashed JavaScript and CSS chunks, and a copy of <code>public/</code>, including the model files. <code>npm run preview</code> serves <code>dist/</code> locally. <code>npm run dev</code> starts Vite's development server with hot module replacement at port 5173 (<code>docs/DEMO.md</code>).</p>
+  <h4>Deployment</h4>
+  <p>The README's API example points at a Vercel deployment; Vercel builds the Vite site and deploys <code>api/design.js</code> as a function by convention. <code>docs/LOCAL_APP.md</code> describes a second route for machines without internet: <code>npm ci &amp;&amp; npm run build &amp;&amp; python run_local.py</code> serves the built site on 127.0.0.1, and <code>package_local.py</code> makes a portable ZIP (1.9 MB on 2026-11-28, per that document). Offline, the "Ping server" button cannot work, because there is no function runtime. The same document says the local route was checked on Linux only and that the package carries no licence and is not to be handed outside the team. I did not build, serve or deploy anything for this chapter, and I did not check that the deployed address in the README is live (<code>docs/DEMO.md</code> itself tells the presenter to "check that is the live address").</p>
+
+  <div class="exercises"><h3 id="ch-14-ex">Exercises</h3><ol>
+    <li>Explain why typing "35" in the strength field and then pressing Back leaves the concrete tool rather than showing "3". Which line of <code>route.js</code> and which call in <code>App.jsx</code> are responsible?
+      <details><summary>Answer</summary><p>Input changes call <code>writeRoute('concrete', ..., { replace: true })</code> (<code>App.jsx</code> lines 233-236), and <code>writeRoute</code> then uses <code>history.replaceState</code> (line 24 of <code>route.js</code>), which overwrites the current history entry. Only <code>navigate</code> (a change of tool) uses <code>pushState</code>. So the history holds one entry per tool visited, and Back returns to the previous tool.</p></details></li>
+    <li>For each string, give what <code>checkTarget</code> returns: <code>"35,5 MPa"</code>, <code>"  40 "</code>, <code>".5"</code>, <code>"1e2"</code>, <code>"90"</code>, <code>"0x23"</code>.
+      <details><summary>Answer</summary><p><code>"35,5 MPa"</code>: suffix removed, comma to point, <code>{ mpa: 35.5 }</code>. <code>"  40 "</code>: trimmed, <code>{ mpa: 40 }</code>. <code>".5"</code>: fails the regular expression (needs a digit before the point), format problem. <code>"1e2"</code>: format problem (an exponent is not a plain decimal), even though <code>Number</code> would give 100. <code>"90"</code>: a plain decimal above 80, range problem. <code>"0x23"</code>: format problem.</p></details></li>
+    <li>The server endpoint does not validate <code>ageDays</code>. Write the two lines you would add after line 54 of <code>api/design.js</code>, reusing an existing export, and say what status code to return.
+      <details><summary>Answer</summary><p>Import <code>AGES</code> from <code>../src/lib/concreteForm.js</code> and add: <code>if (!AGES.includes(ageDays)) return res.status(400).json({ error: `ageDays must be one of ${AGES.join(', ')}.` })</code>. 400 (Bad Request) is right because the client sent an invalid value. Reusing <code>AGES</code> keeps the page and the server agreeing, the same reason the README list is generated from <code>domains.js</code>.</p></details></li>
+    <li>Why does <code>controlMemory.js</code> call <code>Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set</code> instead of writing <code>el.value = saved.value</code>? What would go wrong otherwise?
+      <details><summary>Answer</summary><p>React records the value it last rendered into a controlled input by overriding the element's <code>value</code> property. A plain assignment updates React's record too, so when the <code>input</code> event arrives React sees no change and does not call the component's <code>onChange</code>; the page's own state would keep the old value while the box shows the new one. Calling the prototype's setter changes the DOM value without updating React's record, so the dispatched event is seen as a real change and the component's logic runs.</p></details></li>
+    <li><code>csvCell(-5.2)</code> and <code>csvCell('-5.2')</code> give different results. Which, and why is that the intended behaviour?
+      <details><summary>Answer</summary><p><code>csvCell(-5.2)</code> returns <code>-5.2</code>: the value is a number, so the formula guard is skipped and a spreadsheet reads a number. <code>csvCell('-5.2')</code> returns <code>'-5.2</code> with a leading apostrophe: it is text beginning with <code>-</code>, which a spreadsheet could read as a formula, so it is forced to text. The plan's numeric fields are numbers and must stay numeric for calculation; only free text needs the guard.</p></details></li>
+    <li>A colleague proposes replacing the live region in <code>RunSummary</code> with <code>alert(runAnnouncement(result))</code>. Give two reasons against it.
+      <details><summary>Answer</summary><p>An alert is modal: it blocks the page and must be dismissed by every user, sighted or not, after every run. And it takes focus away from the summary, undoing the focus management that lets a keyboard user continue from the result. A polite live region reads the sentence to screen-reader users without interrupting them and costs sighted users nothing.</p></details></li>
+    <li>Run <code>npm run build</code> in your own copy and list the JavaScript chunks Vite writes to <code>dist/assets/</code> with their sizes. Which chunk contains three.js, and how much smaller is the code a first-time visitor to the concrete page downloads before pressing Design mixes than the total?
+      <details><summary>Answer</summary><p>This is a measurement exercise; the numbers depend on your versions. Expect a main chunk (React, the concrete page and its libraries), a chunk for MixStage that includes three.js, chunks for FamilyPage, SimPage and SimDashboard, and possibly a shared three.js chunk if the bundler splits it out because several dynamic imports use it. The first visit downloads only the main chunk plus the twelve model JSON files; the difference is the sum of the lazy chunks.</p></details></li>
+    <li>The README's live list was once wrong. Name another pair of artefacts in this repository that must agree, and sketch a test like <code>readmeLiveList.test.mjs</code> for it.
+      <details><summary>Answer</summary><p>One example is the age list: <code>AGES</code> in <code>src/lib/concreteForm.js</code>, the ages the server accepts, and the ages the model was trained on. A test could import <code>AGES</code> and assert that every age is within the age range recorded in the training metadata. Another is the CO<sub>2</sub> factors shown on the page and those in <code>public/model/factors.json</code>; a test could render the table's data function and compare. The principle: generate one artefact from the other where possible, and otherwise test their agreement in <code>npm test</code>.</p></details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-14-src">Sources for this chapter</h3><ul>
+    <li>Repository files read: <code>package.json</code>, <code>vite.config.js</code>, <code>index.html</code>, <code>src/main.jsx</code>, <code>src/App.jsx</code>, <code>src/index.css</code>, <code>src/lib/loadModel.js</code>, <code>src/lib/route.js</code>, <code>src/lib/domains.js</code>, <code>src/lib/concreteForm.js</code>, <code>src/lib/concreteForm.test.mjs</code>, <code>src/lib/useSessionState.js</code>, <code>src/lib/controlMemory.js</code>, <code>src/lib/theme.js</code>, <code>src/lib/mode.js</code>, <code>src/lib/exposure.js</code>, <code>src/lib/requirements.js</code>, <code>src/lib/runSummaryText.js</code>, <code>src/lib/evidence.js</code>, <code>src/lib/experimentPlan.js</code>, <code>src/lib/pipeline.js</code>, <code>src/lib/busy.js</code>, <code>src/lib/otherSplits.js</code>, <code>src/components/RunSummary.jsx</code>, <code>src/components/Evidence.jsx</code>, <code>src/components/CandidateCards.jsx</code>, <code>src/components/DomainMenu.jsx</code>, <code>src/components/ModeToggle.jsx</code>, <code>src/components/ThemeToggle.jsx</code>, <code>src/components/FamilyPage.jsx</code>, <code>src/components/sim/SimPage.jsx</code>, <code>src/components/sim/SimDashboard.jsx</code>, all eleven test files listed in <code>package.json</code>, <code>api/design.js</code>, <code>scripts/readme_live_list.mjs</code>, <code>public/model/metrics.json</code>, <code>public/pipeline/index.json</code>, <code>README.md</code>, <code>docs/DEMO.md</code>, <code>docs/LOCAL_APP.md</code>, <code>docs/DECISIONS.md</code> (DEC-002, DEC-027, DEC-045).</li>
+    <li>React documentation: <a href="https://react.dev/reference/react/useSyncExternalStore">useSyncExternalStore</a>, <a href="https://react.dev/reference/react/lazy">lazy</a>, <a href="https://react.dev/reference/react/StrictMode">StrictMode</a>.</li>
+    <li>MDN Web Docs: <a href="https://developer.mozilla.org/en-US/docs/Web/API/History_API">History API</a>, <a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest">SubtleCrypto.digest</a>, <a href="https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/ARIA_Live_Regions">ARIA live regions</a>, <a href="https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver">MutationObserver</a>.</li>
+    <li>W3C, <a href="https://www.w3.org/WAI/ARIA/apg/patterns/switch/">ARIA Authoring Practices: Switch pattern</a> and <a href="https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/">Disclosure pattern</a>.</li>
+    <li>Y. Shafranovich, <a href="https://www.rfc-editor.org/rfc/rfc4180">RFC 4180: Common Format and MIME Type for CSV Files</a> (2005).</li>
+    <li>OWASP, <a href="https://owasp.org/www-community/attacks/CSV_Injection">CSV Injection</a>.</li>
+    <li>American Concrete Institute, ACI 318-19 Building Code Requirements for Structural Concrete, Table 19.3.2.1 (exposure class requirements); not opened by the project or by this author, see the README's caveat.</li>
+    <li>I.-C. Yeh, Modeling of strength of high-performance concrete using artificial neural networks, Cement and Concrete Research 28(12), 1797-1808 (1998), <a href="https://doi.org/10.1016/S0008-8846(98)00165-3">doi:10.1016/S0008-8846(98)00165-3</a>; dataset at the UCI Machine Learning Repository, <a href="https://doi.org/10.24432/C5PK67">doi:10.24432/C5PK67</a>.</li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Single-page application</dt><dd>A web application that loads one HTML page and changes views with JavaScript instead of loading new pages from a server.</dd>
+    <dt>Hash routing</dt><dd>Encoding the current view in the part of the address after <code>#</code>, which browsers never send to the server, so any static host can serve the app.</dd>
+    <dt>pushState and replaceState</dt><dd>History API calls that change the address without reloading; the first adds a history entry, the second overwrites the current one.</dd>
+    <dt>Code splitting</dt><dd>Splitting a JavaScript bundle into chunks that are downloaded only when a dynamic <code>import()</code> asks for them.</dd>
+    <dt>StrictMode</dt><dd>A React development wrapper that, among other checks, mounts components twice to expose effects that do not clean up.</dd>
+    <dt>sessionStorage</dt><dd>Browser key-value storage scoped to one tab and cleared when the tab closes.</dd>
+    <dt>useSyncExternalStore</dt><dd>A React hook that subscribes a component to a value kept outside React, re-rendering it whenever the value changes.</dd>
+    <dt>MutationObserver</dt><dd>A browser API that calls a function when parts of the DOM, such as children or attributes, change.</dd>
+    <dt>Live region</dt><dd>An element whose text changes are read aloud by screen readers; <code>aria-live="polite"</code> waits for a pause.</dd>
+    <dt>Secure context</dt><dd>A page served over https or from localhost; some browser APIs, including <code>crypto.subtle</code>, exist only there.</dd>
+    <dt>SHA-256 fingerprint</dt><dd>A 256-bit cryptographic hash of a file's bytes, used to identify the exact model file that made a prediction.</dd>
+    <dt>CSV injection</dt><dd>An attack in which a text cell beginning with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code> is executed as a formula by a spreadsheet.</dd>
+    <dt>Byte-order mark</dt><dd>The character U+FEFF at the start of a text file, which tells programs such as Excel that the file is UTF-8.</dd>
+    <dt>Serverless function</dt><dd>A function deployed by a hosting platform that runs on demand per request, with no server for the developer to manage.</dd>
+    <dt>Stale result</dt><dd>A displayed result whose inputs differ from the form's current inputs; the page names the differences.</dd>
+    <dt>Presentation mode</dt><dd>A display mode that hides method text with CSS while showing exactly the same numbers and caveats as lab mode.</dd>
+    <dt>Disclosure pattern</dt><dd>An accessible control in which a button with <code>aria-expanded</code> shows or hides a region it controls.</dd>
+    <dt>node --test</dt><dd>Node.js's built-in test runner, used here to test pure modules without a browser.</dd>
+  </dl>
+</section>

@@ -1,0 +1,556 @@
+<section class="chapter" id="ch-11" data-part="Part IV Models">
+  <header class="chhead">
+    <p class="chnum">Chapter 11</p>
+    <h2>Uncertainty: quantile models, conformal prediction and intervals</h2>
+    <p class="chlede">Every prediction on the site comes with a range: a cautious lower estimate for concrete, and a 90% interval almost everywhere else. This chapter derives where those ranges come from, proves the one guarantee that conformal calibration gives, and shows how the project checks it. It then measures where that guarantee runs out: on kinds of material that a single width does not fit, on compounds unlike anything in training, and in a pilot batch of only ten samples.</p>
+  </header>
+
+  <h3 id="ch-11-1">11.1 Two kinds of not knowing, and what an ensemble can see</h3>
+  <p>A model's error on a new material has two sources, and it helps to name them before building anything.</p>
+  <ul>
+    <li><em>Aleatoric uncertainty</em> is scatter in the measured value itself, given everything the model is told. Two concrete cylinders cast from the same mix and broken at the same age do not give the same strength; curing conditions, compaction and testing add a spread that no model of the mix proportions can remove. Calculated labels have their own version: a DFT band gap depends on the functional, the k-point grid and the relaxation, so the "same" crystal computed twice in two databases can differ. Inputs that are missing from the data (the curing temperature, say) also look like noise to the model.</li>
+    <li><em>Epistemic uncertainty</em> is the model not knowing the underlying function at that input, because little or no training data lies nearby. A crystal containing an element the network has never seen (the held-out-elements split of Chapter 10), or a surfactant whose closest relative in the data was measured by only one laboratory (section 11.9), is uncertain mostly for this reason. More data of the right kind reduces it; more data of the wrong kind does not.</li>
+  </ul>
+  <p>The law of total variance makes the split precise. Treat the trained model as random, because its weights depend on a random seed and on which rows happened to be in training; call that randomness \(\theta\). For a fixed input \(x\), with \(Y\) the measured value,</p>
+  \[ \operatorname{Var}(Y \mid x) = \underbrace{\mathbb E_\theta\big[\operatorname{Var}(Y \mid x, \theta)\big]}_{\text{noise the model cannot remove}} + \underbrace{\operatorname{Var}_\theta\big(\mathbb E[Y \mid x, \theta]\big)}_{\text{disagreement between plausible models}}. \]
+  <p>The second term is the one an ensemble can see. The project trains up to ten networks per crystal property that differ only in their seed (Chapter 10), and <code>_run_preds</code> in gpu/pipeline/analyze.py keeps their standard deviation per crystal, called <code>sigma</code>: <code>sig = (vp.std(0), tp.std(0))</code>. This "deep ensemble" spread (Lakshminarayanan et al. 2017) captures only part of the epistemic term: the part caused by random initialisation and batch order. All ten networks share the architecture, the training rows and the training recipe, so a blind spot common to all of them, such as a new element, can produce ten confident and identical wrong answers.</p>
+  <p>The intervals built in the rest of this chapter do not separate the two kinds. They measure the total error on rows the model did not train on and set the width from it, so they include aleatoric scatter, epistemic error and label noise in the held-out values, in whatever proportions those rows happen to have. That is a strength (no model of the noise is needed) and a limit (the width is right only for rows like the ones it was measured on).</p>
+  <div class="example"><p class="exh">Worked example: how much the seeds disagree</p>
+    <p>For the OptB88vdW band gap, the 2026-12-02 report gives two 90% intervals for the ten-network average. The constant interval is \(\pm 0.4247\) eV for every crystal. The interval scaled by the seed spread (section 11.8) has a <em>median</em> half-width of 0.03847 eV, eleven times smaller, and covers about the same share of test crystals, 0.891 against 0.874. On the typical crystal the ten networks agree so closely that the scaled interval is only a few hundredths of an electronvolt wide (most test crystals are metals, whose calculated gap is exactly zero), and on a minority they disagree a great deal. Where they agree, the error is usually small; the constant width is set by the minority.</p>
+  </div>
+
+  <h3 id="ch-11-2">11.2 What a 90% interval promises: marginal and conditional coverage</h3>
+  <p>An interval method takes an input \(x\) and returns a set \(C(x)\), here always an interval \([\ell(x), u(x)]\). Fix a <em>miscoverage level</em> \(\alpha\), the share of misses one is willing to accept; a 90% interval has \(\alpha = 0.1\). Three different promises can be made.</p>
+  <ul>
+    <li><em>Marginal coverage:</em> \(\mathbb P\big(Y_{n+1} \in C(X_{n+1})\big) \ge 1 - \alpha\), where the probability is over a new pair \((X_{n+1}, Y_{n+1})\) drawn like the calibration rows <em>and</em> over the calibration rows themselves. It is a statement about the long-run share of hits over many materials, not about any one of them.</li>
+    <li><em>Conditional coverage:</em> \(\mathbb P\big(Y \in C(X) \mid X = x\big) \ge 1 - \alpha\) for every \(x\). This is what a user would like ("for this crystal, 90%"). Without assumptions about the distribution it cannot be guaranteed with finite data; Lei et al. (2018) and Angelopoulos and Bates (2021) discuss why, and what weaker versions are possible.</li>
+    <li><em>Group-conditional coverage:</em> the same promise for each of a few groups chosen in advance (metals and non-metals, flagged and unflagged compounds). This one is achievable, by calibrating each group separately (section 11.8).</li>
+  </ul>
+  <p>The nightly report says plainly which one it gives: "These are <strong>marginal</strong> guarantees (true on average over rows like the test rows), not a promise for each single material. A material unlike anything in the data (a new element, a far-off composition) can be outside its interval more often" (docs/results/20261202T065614Z_nightly_REPORT.md).</p>
+  <div class="example"><p class="exh">Worked example: a marginal 88% made of 97% and 69%</p>
+    <p>The public export of the OptB88vdW band-gap task (public/pipeline/crystal_optb88vdw_bandgap.json) holds 2,000 of its 9,307 test crystals, picked by a hash of the record id, with the true value and the predictions of each model. With the network's interval of \(\pm 0.4247\) eV, 1,383 crystals have a calculated gap of exactly zero and 96.7% of them are inside; 617 have a positive gap and 68.7% of them are inside. The overall share is the weighted average</p>
+    \[ \frac{1383}{2000}\times 0.967 + \frac{617}{2000}\times 0.687 = 0.669 + 0.212 = 0.881, \]
+    <p>close to the 0.874 the report measures on all 9,307. An interval can be nearly right on average while missing almost a third of the materials a user is most likely to ask about (a semiconductor's gap is the reason to look it up). Section 11.8 returns to this.</p>
+  </div>
+
+  <h3 id="ch-11-3">11.3 Quantile regression: the cautious concrete estimate</h3>
+  <p>The concrete page (Chapter 14) predicts compressive strength with two gradient-boosted tree models. One predicts the expected strength; the other predicts a <em>cautious lower estimate</em>, "a value that about 9 in 10 lab results should beat", and the mix designer keeps a candidate only when that lower estimate reaches the target. The second model is a <em>quantile regression</em>: instead of the mean of \(Y\) given \(x\) it estimates the 10th percentile.</p>
+  <h4>The pinball loss and why its minimiser is a quantile</h4>
+  <p>Fix \(\tau \in (0,1)\); here \(\tau = 0.1\). For a residual \(u = y - q\) (measured minus predicted) the <em>pinball loss</em> (Koenker and Bassett 1978) is</p>
+  \[ \rho_\tau(u) = \begin{cases} \tau\,u &amp; u \ge 0,\\ (\tau - 1)\,u &amp; u \lt 0. \end{cases} \]
+  <p>Both branches are non-negative. With \(\tau = 0.1\), a prediction that is too low by 1 MPa costs 0.1 and a prediction that is too high by 1 MPa costs 0.9: overestimating is penalised nine times as heavily, so the minimiser sits low. To see exactly where, let \(Y\) have a continuous distribution function \(F\) given \(x\), and minimise the expected loss \(L(q) = \mathbb E[\rho_\tau(Y - q)]\) over the number \(q\):</p>
+  \[ \begin{aligned} L(q) &amp;= \tau \int_{q}^{\infty} (y - q)\,dF(y) + (1-\tau) \int_{-\infty}^{q} (q - y)\,dF(y),\\ L'(q) &amp;= -\tau\,\big(1 - F(q)\big) + (1 - \tau)\,F(q) = F(q) - \tau. \end{aligned} \]
+  <p>The derivative is negative while \(F(q) \lt \tau\) and positive after, so the minimum is where \(F(q) = \tau\): the \(\tau\)-quantile of \(Y\) given \(x\). With data, minimising the average pinball loss over a sample gives the sample \(\tau\)-quantile, the same way minimising squared error gives the sample mean. A model trained with this loss therefore aims at a value that the measured strength exceeds with probability \(1 - \tau = 0.9\).</p>
+  <h4>The code</h4>
+  <pre><code class="lang-python">    # A second model for caution. Instead of the expected strength it learns the
+    # 10th percentile: a value that about 9 in 10 lab results should beat. The
+    # designer only keeps a mix when this lower estimate reaches the target.
+    low_model = GradientBoostingRegressor(loss="quantile", alpha=0.1, **PARAMS).fit(X[tr], y[tr])
+    low_pred = low_model.predict(X[te])
+    coverage = float(np.mean(y[te] &gt;= low_pred))  # how often that held on test data</code></pre>
+  <p class="codesrc">train/train.py, lines 105-110 (read as code; the script was not run)</p>
+  <ul>
+    <li><code>loss="quantile", alpha=0.1</code>: scikit-learn's name for the pinball loss with \(\tau = 0.1\). Each boosting stage fits a small tree to the negative gradient of the loss, which is \(\tau\) for rows above the current prediction and \(\tau - 1\) for rows below, and then sets each leaf's value from the residuals of the rows that land in it.</li>
+    <li><code>**PARAMS</code>: the same settings as the expected-strength model, 300 trees of depth 4, learning rate 0.05, subsample 0.8 (line 31).</li>
+    <li><code>X[tr], y[tr]</code>: the training rows of an 80/20 split <em>by mix</em>, in which recipes within 5 kg of each other on every ingredient count as one mix and every result of a test mix is held out (Chapter 5).</li>
+    <li><code>coverage</code>: the share of the test results at or above the cautious estimate. It is the only check of the quantile model, and it is honest because the test mixes played no part in fitting.</li>
+  </ul>
+  <h4>The result: 87.7% against an aim of 90%</h4>
+  <p>public/model/metrics.json records <code>"lower_estimate_coverage": 0.877</code> on 219 test results from 62 held-out mixes, and <code>"lower_estimate_mean_gap_MPa": 5.46</code>, the average of (expected minus cautious) on those results (train/train.py, line 172). The README lists the shortfall under its known failure modes: "The cautious estimate is less cautious than intended (87.7% coverage, not 90%). Where the two models cross, the app uses the lower of the two."</p>
+  <div class="example"><p class="exh">Worked example: is 87.7% clearly below 90%?</p>
+    <p>\(0.877 \times 219 = 192.1\), so about 192 of 219 results beat the cautious estimate. If the true rate were exactly 0.9 and the 219 results were independent, the count \(X\) would be binomial with mean \(219 \times 0.9 = 197.1\) and standard deviation \(\sqrt{219 \times 0.9 \times 0.1} = 4.44\). The chance of 192 or fewer is \(\mathbb P(X \le 192) = 0.150\): a shortfall this large happens about one time in seven by chance alone. A 95% Clopper-Pearson interval for the true rate from 192 of 219 runs from 0.826 to 0.917, and it includes 0.9. The results are not independent, either: they come from 62 mixes broken at several ages each, so the effective sample is smaller and the interval wider. The honest reading is that the cautious model is not clearly miscalibrated on this test, and that the test could not detect a modest miscalibration. The README's phrasing, an average over past held-out mixes and "not the chance that one chosen candidate passes", is the right one.</p>
+    <p>A second check uses the mean gap. If the errors of the expected-strength model were roughly normal with the test RMSE of 4.37 MPa, the 10th percentile would sit \(1.2816 \times 4.37 = 5.60\) MPa below the expected value, and a gap of 5.46 MPa would give a coverage of \(\Phi(5.46/4.37) = \Phi(1.249) = 0.894\). The measured gap is in the range the normal approximation predicts; the remaining shortfall to 0.877 is consistent with errors that have heavier tails than a normal distribution or a gap that is too small for the hardest mixes. This is an illustration under an assumption, not a measurement.</p>
+  </div>
+  <h4>Why quantile models tend to under-cover, and the conformal repair</h4>
+  <p>A quantile model fitted to training data has the right share of training rows below it, roughly, but nothing guarantees the share on new rows. Its fitted quantile follows the training rows too closely, and on new data the errors are larger than on training data, so the new rows fall below the fitted 10th percentile more than 10% of the time. There is no finite-sample guarantee. A second problem is that two separately fitted quantile models can cross (the cautious estimate above the expected one for some inputs), which is why the app takes the lower of the two.</p>
+  <p>Conformalized quantile regression (CQR; Romano, Patterson and Candès 2019) keeps the adaptive shape of a quantile model and adds the guarantee of the next sections. For a one-sided lower bound: on calibration rows not used in fitting, compute the scores \(E_i = \hat q_{0.1}(X_i) - Y_i\) (positive when the result falls below the cautious estimate), take the conformal quantile \(\hat Q\) of these scores at level \(1-\alpha\) (section 11.4), and report \(\hat q_{0.1}(x) - \hat Q\) as the lower bound. If the quantile model was too optimistic, \(\hat Q\) is positive and the bound moves down; if it was too pessimistic, \(\hat Q\) is negative and the bound moves up. The concrete page has not done this. It would need calibration mixes taken out of training, which costs accuracy on a dataset of 1,005 unique results, and a pre-registered check on mixes not yet used.</p>
+  <aside class="warn"><p>LES-002 records how easily a coverage number misleads. The write-up of an alternative neural network for concrete claimed its cautious estimate was better calibrated than the app's trees: 92.7% of results above the bound against a 90% target. The figure came from an older split that kept 25 repeated rows and let near-duplicate mixes into both training and test. With the same grouping rule as the app, "the favourable claim disappeared: coverage 81%". Coverage depends on the split as strongly as error does.</p></aside>
+
+  <h3 id="ch-11-4">11.4 Split conformal prediction: the algorithm</h3>
+  <p><em>Conformal prediction</em> (Vovk, Gammerman and Shafer 2005) turns any point predictor into an interval method with a marginal coverage guarantee, using only the assumption that the rows are exchangeable (section 11.5). The simplest version, <em>split conformal</em> (Papadopoulos et al. 2002; Lei et al. 2018), needs one extra set of rows.</p>
+  <ol>
+    <li>Fit a point predictor \(\hat\mu\) on the training rows.</li>
+    <li>On \(n\) <em>calibration</em> rows \((X_1, Y_1), \dots, (X_n, Y_n)\) that played no part in fitting, compute the <em>nonconformity scores</em> \(R_i = |Y_i - \hat\mu(X_i)|\), the absolute residuals.</li>
+    <li>Sort them, \(R_{(1)} \le R_{(2)} \le \dots \le R_{(n)}\), and set \(k = \lceil (n+1)(1-\alpha) \rceil\). If \(k \le n\), let \(\hat q = R_{(k)}\), the \(k\)-th smallest score; if \(k \gt n\), let \(\hat q = \infty\).</li>
+    <li>For a new input \(x\), report \(C(x) = [\hat\mu(x) - \hat q,\; \hat\mu(x) + \hat q]\).</li>
+  </ol>
+  <p>The only unusual detail is the \(n+1\) in step 3, which section 11.5 explains: the new point is the \((n+1)\)-th member of the group. In the project this is one short function, used by every interval the nightly reports:</p>
+  <pre><code class="lang-python">def _q(scores, level):
+    """Split-conformal quantile: the ceil((n+1) * level)-th smallest score."""
+    s = np.sort(np.asarray(scores, float))
+    if not len(s):
+        return float('nan')
+    k = int(np.ceil((len(s) + 1) * level)) - 1
+    return float(s[min(max(k, 0), len(s) - 1)])</code></pre>
+  <p class="codesrc">gpu/pipeline/analyze.py, lines 536-542</p>
+  <ul>
+    <li><code>level</code> is \(1 - \alpha\): 0.8, 0.9 or 0.95 (<code>LEVELS</code>, line 533).</li>
+    <li><code>np.ceil((len(s) + 1) * level)</code> is \(k\); the <code>- 1</code> converts a rank counted from 1 into a Python index counted from 0.</li>
+    <li><code>min(max(k, 0), len(s) - 1)</code> clips the index into the array. When \(k \gt n\) the textbook answer is an infinite interval; this line instead returns the largest score. For the project's calibration sets, which hold hundreds or thousands of rows, \(k \le n\) always holds at the 80, 90 and 95% levels and the clip never acts. It matters only below \(n = 1/\alpha - 1\) rows (below 9 rows at 90%), where the returned width is too small to carry the guarantee: with \(n = 5\), \(k = \lceil 5.4 \rceil = 6\), and the clipped width covers with probability \(5/6 = 0.833\), not 0.9. gpu/split_interval.py protects its strata with a minimum of 30 rows, where \(k = \lceil 27.9 \rceil = 28 \le 30\).</li>
+  </ul>
+  <figure class="fig"><svg viewBox="0 0 640 210" role="img" aria-label="A number line with 19 calibration scores marked as dots in increasing order. The 18th dot is highlighted as the interval half-width. The 20 gaps between and around the dots are the equally likely positions of a new score; the first 18 gaps are shaded as inside the interval and the last two as outside.">
+    <rect x="40" y="70" width="504" height="40" class="soft" stroke="none"/>
+    <line x1="30" y1="90" x2="610" y2="90" stroke="currentColor"/>
+    <g fill="currentColor">
+      <circle cx="68" cy="90" r="5"/><circle cx="96" cy="90" r="5"/><circle cx="124" cy="90" r="5"/><circle cx="152" cy="90" r="5"/>
+      <circle cx="180" cy="90" r="5"/><circle cx="208" cy="90" r="5"/><circle cx="236" cy="90" r="5"/><circle cx="264" cy="90" r="5"/>
+      <circle cx="292" cy="90" r="5"/><circle cx="320" cy="90" r="5"/><circle cx="348" cy="90" r="5"/><circle cx="376" cy="90" r="5"/>
+      <circle cx="404" cy="90" r="5"/><circle cx="432" cy="90" r="5"/><circle cx="460" cy="90" r="5"/><circle cx="488" cy="90" r="5"/>
+      <circle cx="516" cy="90" r="5"/><circle cx="572" cy="90" r="5"/>
+    </g>
+    <circle cx="544" cy="90" r="8" class="acc"/>
+    <line x1="544" y1="60" x2="544" y2="125" stroke="currentColor" stroke-dasharray="4 3"/>
+    <g font-size="13" fill="currentColor">
+      <text x="502" y="52">q̂ = 18th smallest</text>
+      <text x="40" y="140">new score lands in slots 1 to 18: inside the interval</text>
+      <text x="470" y="160" class="mut">slots 19, 20: outside</text>
+      <text x="40" y="190">19 scores make 20 equally likely slots for a new one: coverage 18/20 = 0.90</text>
+      <text x="30" y="30" class="mut">small error</text>
+      <text x="540" y="30" class="mut">large error</text>
+    </g>
+  </svg><figcaption>Split conformal with \(n = 19\) calibration scores at the 90% level: \(k = \lceil 20 \times 0.9 \rceil = 18\), so the half-width is the 18th smallest score. If the new row is exchangeable with the 19, its score is equally likely to fall in any of the 20 slots the 19 scores make, and 18 of those slots are at or below the highlighted score.</figcaption></figure>
+  <div class="example"><p class="exh">Worked example: ranks in the project's calibration sets</p>
+    <div class="tw"><table><thead><tr><th>Calibration set</th><th>\(n\)</th><th>\(k = \lceil (n+1) \times 0.9 \rceil\)</th><th>Largest possible coverage \(k/(n+1)\)</th></tr></thead><tbody>
+      <tr><td>Concrete page, out-of-fold errors of three fold networks (section 11.10)</td><td class="n">786</td><td class="n">709</td><td class="n">0.9013</td></tr>
+      <tr><td>Bulk modulus, validation crystals (held-out systems)</td><td class="n">3,036</td><td class="n">2,734</td><td class="n">0.9003</td></tr>
+      <tr><td>Shear modulus, validation crystals</td><td class="n">2,831</td><td class="n">2,549</td><td class="n">0.9004</td></tr>
+      <tr><td>TBmBJ band gap, validation crystals</td><td class="n">2,040</td><td class="n">1,837</td><td class="n">0.9005</td></tr>
+      <tr><td>Formation energy and OptB88vdW gap, validation crystals</td><td class="n">9,675</td><td class="n">8,709</td><td class="n">0.9001</td></tr>
+    </tbody></table></div>
+    <p class="codesrc">Validation counts from docs/results/20261202T065614Z_nightly_REPORT.md ("Choosing the recommended crystal model"); 786 from README.md and public/model/metrics.json (<code>train_rows</code>). Ranks computed for this chapter.</p>
+    <p>With thousands of calibration rows the \(+1\) changes the rank by about one place and the guarantee is essentially exactly 90%. Section 11.5 shows the coverage is then sandwiched between 0.9 and \(0.9 + 1/(n+1)\).</p>
+  </div>
+
+  <h3 id="ch-11-5">11.5 The proof: why the coverage is at least \(1 - \alpha\)</h3>
+  <h4>Exchangeability</h4>
+  <p>A sequence of random variables \(Z_1, \dots, Z_{m}\) is <em>exchangeable</em> if its joint distribution does not change when the order is permuted: for every permutation \(\pi\), \((Z_{\pi(1)}, \dots, Z_{\pi(m)})\) has the same distribution as \((Z_1, \dots, Z_m)\). Independent and identically distributed rows are exchangeable; exchangeability is slightly weaker (sampling without replacement from a finite pool is exchangeable but not independent). Here \(Z_i = (X_i, Y_i)\) for the \(n\) calibration rows and the new row \(Z_{n+1}\).</p>
+  <p>Because \(\hat\mu\) was fitted on other rows, it is a fixed function as far as these \(n+1\) rows are concerned, and the scores \(R_i = |Y_i - \hat\mu(X_i)|\) are the same fixed function applied to each row. A fixed function applied to each member of an exchangeable sequence gives an exchangeable sequence, so \(R_1, \dots, R_{n+1}\) are exchangeable.</p>
+  <h4>Step 1: the rank of the new score is uniform</h4>
+  <p>Assume first that the scores are almost surely all different (no ties). Let \(\operatorname{rank}(R_{n+1})\) be the position of \(R_{n+1}\) when all \(n+1\) scores are sorted. By exchangeability, each of the \(n+1\) scores is equally likely to be the one in any given position, so</p>
+  \[ \mathbb P\big(\operatorname{rank}(R_{n+1}) = j\big) = \frac{1}{n+1}, \qquad j = 1, \dots, n+1. \]
+  <p>(Formally: the event "\(R_{n+1}\) has rank \(j\)" and the event "\(R_i\) has rank \(j\)" have the same probability for every \(i\), by swapping \(i\) and \(n+1\); the \(n+1\) events partition the space; so each has probability \(1/(n+1)\).)</p>
+  <h4>Step 2: being inside the interval is a statement about the rank</h4>
+  <p>The new value is inside \(C(X_{n+1})\) exactly when \(R_{n+1} \le \hat q = R_{(k)}\), where \(R_{(k)}\) is the \(k\)-th smallest of the \(n\) calibration scores. Claim: with no ties, \(R_{n+1} \le R_{(k)}\) if and only if \(\operatorname{rank}(R_{n+1}) \le k\) among all \(n+1\).</p>
+  <ul>
+    <li>If \(R_{n+1} \le R_{(k)}\), every calibration score smaller than \(R_{n+1}\) is one of \(R_{(1)}, \dots, R_{(k-1)}\), so at most \(k-1\) scores are below it and its rank is at most \(k\).</li>
+    <li>If \(R_{n+1} \gt R_{(k)}\), at least \(k\) calibration scores (\(R_{(1)}, \dots, R_{(k)}\)) are below it and its rank is at least \(k+1\).</li>
+  </ul>
+  <h4>Step 3: put the two together</h4>
+  \[ \mathbb P\big(Y_{n+1} \in C(X_{n+1})\big) = \mathbb P\big(\operatorname{rank}(R_{n+1}) \le k\big) = \frac{k}{n+1} = \frac{\lceil (n+1)(1-\alpha) \rceil}{n+1} \ge \frac{(n+1)(1-\alpha)}{n+1} = 1 - \alpha. \]
+  <p>That is the whole proof. It used nothing about the model, the distribution of the data or the size of \(n\), only exchangeability and the fact that \(\hat\mu\) did not see the calibration rows. If \(k \gt n\) the interval is infinite and the bound holds trivially. Because \(\lceil a \rceil \lt a + 1\), the same line gives an upper bound when there are no ties:</p>
+  \[ 1 - \alpha \le \mathbb P\big(Y_{n+1} \in C(X_{n+1})\big) \lt 1 - \alpha + \frac{1}{n+1}. \]
+  <p><strong>Ties.</strong> If scores can be equal, define the rank with ties broken uniformly at random. The random-tie rank is again uniform, and \(R_{n+1} \le R_{(k)}\) holds whenever the random-tie rank is at most \(k\) (a tie with \(R_{(k)}\) only adds hits), so the lower bound still holds; the upper bound can fail, because ties add coverage.</p>
+  <h4>What the guarantee does not say</h4>
+  <p>The probability in the theorem averages over the calibration set as well as the new row. For one fixed calibration set, the coverage over future rows is a random quantity: if the scores have a continuous distribution function \(F_R\), it equals \(F_R(R_{(k)})\), and \(F_R(R_{(k)})\) is the \(k\)-th smallest of \(n\) uniform variables, which has a Beta\((k, n+1-k)\) distribution with mean \(k/(n+1)\) and standard deviation</p>
+  \[ \sqrt{\frac{k\,(n+1-k)}{(n+1)^2\,(n+2)}}. \]
+  <p>For the concrete page's \(n = 786\), \(k = 709\), this is 0.0106: a given calibration could equally well have produced an interval that truly covers 89% or 91%. For the bulk-modulus validation set (\(n = 3036\)) it is 0.0054; for formation energy (\(n = 9675\)) 0.0030. Measured coverage on a finite test set adds binomial noise on top: \(\sqrt{0.9 \times 0.1 / m}\) for \(m\) independent test rows.</p>
+  <p>And the guarantee rests entirely on exchangeability. When the calibration rows differ systematically from the rows the interval is used on (calibrated on known chemistry, used on new elements; calibrated mostly on metals, read for a semiconductor), the theorem says nothing. Weighted versions exist for a known shift in the inputs (Tibshirani et al. 2019), but they need the shift to be estimated.</p>
+
+  <h3 id="ch-11-6">11.6 Crystal intervals: calibrate on validation crystals, check on test crystals</h3>
+  <p>DEC-017 fixes the method for every task: "Prediction intervals are made by conformal calibration ... Crystal tasks calibrate on validation crystals and check on test. Table families take each fold's interval from the other folds' errors. Coverage is reported at 80, 90 and 95%." Its reason: "An interval is only useful if its stated coverage is checked on rows that were not used to set it."</p>
+  <pre><code class="lang-python">def conformal_split(val_res, test_res, val_sigma=None, test_sigma=None):
+    """Intervals pred +/- q, q from the validation residuals; coverage measured on the test rows. With sigma (the spread between
+    seeds), also scaled intervals pred +/- q * sigma: narrower where the seeds agree, wider where they do not."""
+    out = {}
+    for lv in LEVELS:
+        q = _q(np.abs(val_res), lv)
+        r = {'half_width': q, 'coverage': float(np.mean(np.abs(test_res) &lt;= q))}
+        if val_sigma is not None and test_sigma is not None:
+            eps = max(float(np.median(val_sigma)) * 0.1, 1e-9)
+            qn = _q(np.abs(val_res) / (val_sigma + eps), lv)
+            w = qn * (test_sigma + eps)
+            r['scaled'] = {'mean_half_width': float(w.mean()), 'median_half_width': float(np.median(w)), 'coverage': float(np.mean(np.abs(test_res) &lt;= w))}
+        out[f'{lv:.2f}'] = r
+    return out</code></pre>
+  <p class="codesrc">gpu/pipeline/analyze.py, lines 545-558</p>
+  <ul>
+    <li><code>val_res</code> and <code>test_res</code> are prediction minus truth on the validation and test crystals of the held-out-systems split. The validation crystals are "the same kind of hold-out as test": both are whole chemical systems absent from training (Chapter 10).</li>
+    <li><code>q = _q(np.abs(val_res), lv)</code>: the split-conformal width of section 11.4, from validation residuals only.</li>
+    <li><code>coverage</code>: the share of <em>test</em> crystals within \(\pm q\). The test crystals never touch the width, so this is a genuine check of the theorem's promise.</li>
+    <li>The <code>sigma</code> branch builds the scaled interval of section 11.8.</li>
+  </ul>
+  <p><code>analyze_intervals</code> (lines 600-669) calls this three times per property: for the network average, for the strongest trees (using the validation predictions the tree script saves, Chapter 10) and for the no-fit blend.</p>
+  <h4>All fifteen are slightly below 90%</h4>
+  <div class="tw"><table><thead><tr><th>Property (held-out systems)</th><th>Model</th><th>90% half-width</th><th>Coverage at 80 / 90 / 95%</th></tr></thead><tbody>
+    <tr><td>Bulk modulus (log10 GPa)</td><td>network average</td><td class="n">0.1515</td><td class="n">0.768 / 0.875 / 0.949</td></tr>
+    <tr><td></td><td>trees</td><td class="n">0.1621</td><td class="n">0.796 / 0.887 / 0.943</td></tr>
+    <tr><td></td><td>blend (recommended)</td><td class="n">0.1383</td><td class="n">0.778 / 0.884 / 0.946</td></tr>
+    <tr><td>Shear modulus (log10 GPa)</td><td>network average</td><td class="n">0.3172</td><td class="n">0.794 / 0.892 / 0.949</td></tr>
+    <tr><td></td><td>trees</td><td class="n">0.2982</td><td class="n">0.785 / 0.889 / 0.948</td></tr>
+    <tr><td></td><td>blend (recommended)</td><td class="n">0.2876</td><td class="n">0.793 / 0.887 / 0.952</td></tr>
+    <tr><td>Formation energy (eV/atom)</td><td>network average (recommended)</td><td class="n">0.07266</td><td class="n">0.782 / 0.885 / 0.936</td></tr>
+    <tr><td></td><td>trees</td><td class="n">0.281</td><td class="n">0.778 / 0.882 / 0.933</td></tr>
+    <tr><td></td><td>blend</td><td class="n">0.1546</td><td class="n">0.777 / 0.876 / 0.931</td></tr>
+    <tr><td>Band gap, OptB88vdW (eV)</td><td>network average (recommended)</td><td class="n">0.4247</td><td class="n">0.767 / 0.874 / 0.931</td></tr>
+    <tr><td></td><td>trees</td><td class="n">0.7572</td><td class="n">0.760 / 0.868 / 0.933</td></tr>
+    <tr><td></td><td>blend</td><td class="n">0.5398</td><td class="n">0.767 / 0.866 / 0.929</td></tr>
+    <tr><td>Band gap, TBmBJ (eV)</td><td>network average</td><td class="n">1.007</td><td class="n">0.754 / 0.872 / 0.935</td></tr>
+    <tr><td></td><td>trees</td><td class="n">1.319</td><td class="n">0.779 / 0.885 / 0.935</td></tr>
+    <tr><td></td><td>blend (recommended)</td><td class="n">1.038</td><td class="n">0.763 / 0.880 / 0.937</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">Source: docs/results/20261202T065614Z_nightly_REPORT.md, "Prediction intervals (conformal)", ten network runs; TBmBJ from docs/results/20261205T072652Z_nightly_REPORT.md (ten runs). The recommended models' rows reappear in docs/results/20261211T061729Z_nightly_REPORT.md.</p>
+  <p>Every 90% coverage lies between 0.866 and 0.892; every 80% coverage is below 0.80, and every 95% coverage but one (the shear blend, 0.952) is below 0.95. The intervals are not badly wrong (a log10 half-width of 0.1383 is a factor of \(10^{0.1383} = 1.37\) either way, and it holds 88% of the time instead of 90%), but the pattern is consistent. Is it more than chance?</p>
+  <div class="example"><p class="exh">Worked example: how far below is too far?</p>
+    <p>For formation energy, the calibration noise is the Beta standard deviation with \(n = 9675\), 0.0030, and the test noise for \(m = 9307\) independent crystals is \(\sqrt{0.09/9307} = 0.0031\). Together, \(\sqrt{0.0030^2 + 0.0031^2} = 0.0043\). The measured 0.885 is \(0.015/0.0043 = 3.5\) standard deviations below 0.9. For bulk modulus the same arithmetic gives \(\sqrt{0.0054^2 + 0.0053^2} = 0.0075\), and 0.884 is 2.1 standard deviations below. If the crystals were independent, these shortfalls would be hard to explain by chance.</p>
+  </div>
+  <p>Three explanations fit the numbers. None has been tested in the repository, so they are offered as hypotheses.</p>
+  <ol>
+    <li><strong>The validation crystals were also used to choose.</strong> Each network's best epoch and the trees' feature set were picked on the validation crystals; the code says so itself: "Both sides are a little optimistic on validation (the trees' feature set and each network's best epoch were picked on it)" (<code>validation_comparison</code>, gpu/pipeline/analyze.py; also DEC-034). Choosing on a set makes its residuals a little smaller than those of an untouched set, which breaks exchangeability in exactly the direction that shrinks the width. The validation errors are indeed lower than the test errors for every recommended model: bulk blend 0.07941 against 0.08189, shear blend 0.142 against 0.1481, formation-energy network 0.03223 against 0.03718, OptB88vdW network 0.1414 against 0.1836, TBmBJ blend 0.3768 against 0.4693 (validation MAEs from the 2026-12-02 and 2026-12-05 reports). That gap could also simply reflect which chemical systems landed in each set.</li>
+    <li><strong>Crystals are not independent.</strong> Crystals of one chemical system share errors, so the effective number of independent test units is closer to the number of systems than to the number of crystals, and the true noise is larger than the 0.0043 computed above.</li>
+    <li><strong>One split, fifteen readings.</strong> All five properties use the same hash of chemical systems, so their validation and test sets come from one random draw of systems. If that draw put somewhat harder systems in test, all fifteen coverages would fall together. Fifteen numbers below 0.9 are then closer to one observation than to fifteen.</li>
+  </ol>
+  <p>A comparison from the 2026-11-26 report argues against the first explanation being the whole story: on the formula split, with the same epoch selection on validation, the network averages' 90% coverages were 0.891 to 0.902 (original neighbour rule, two or three runs per property). Telling the explanations apart would need, for example, a second calibration set used for nothing else.</p>
+  <h4>On held-out elements the guarantee is not even claimed</h4>
+  <p>On the held-out-elements split the validation crystals contain Tb, Tm, Yb, Pr, Ag or Mo and the test crystals contain Pu, Pa, Hf, I, He, Ce or Cr (Chapter 10). Calibration and test rows are deliberately not exchangeable. The 2026-11-26 report (original neighbour rule, two network runs) shows what happens: the OptB88vdW gap network's 90% interval covered 0.846 of test crystals, the formation-energy network's 0.851, and the networks with element-property inputs 0.832 for the gap; the moduli, by contrast, came out at or above 0.9 (bulk trees 0.936). Without exchangeability the coverage can land on either side of the target, and nothing predicts which.</p>
+
+  <h3 id="ch-11-7">11.7 Table families: cross-conformal over grouped folds</h3>
+  <p>The table families (alloys, polymers, insulators and the rest) have a few hundred to a few thousand rows, too few to set aside a calibration set. Their models are evaluated by grouped cross-validation: each row's prediction comes from a model trained without that row's fold (an <em>out-of-fold</em> prediction, Chapter 6). The interval reuses those predictions:</p>
+  <pre><code class="lang-python">def conformal_cv(res, folds):
+    """Cross-conformal: each fold's interval comes from the OTHER folds' out-of-fold residuals; coverage is pooled over folds."""
+    out = {}
+    for lv in LEVELS:
+        cov, width = [], []
+        for f in range(int(folds.max()) + 1):
+            q = _q(np.abs(res[folds != f]), lv)
+            cov.append(np.abs(res[folds == f]) &lt;= q)
+            width.append(np.full((folds == f).sum(), q))
+        out[f'{lv:.2f}'] = {'half_width': float(np.concatenate(width).mean()), 'coverage': float(np.concatenate(cov).mean())}
+    return out</code></pre>
+  <p class="codesrc">gpu/pipeline/analyze.py, lines 561-571</p>
+  <ul>
+    <li><code>res</code> holds the out-of-fold residual of every row, and <code>folds</code> its fold number; the folds keep groups (a publication, a polymer system, a mix) together.</li>
+    <li>For each fold <code>f</code>, the width <code>q</code> comes from the residuals of all <em>other</em> folds, and the fold's own rows are checked against it. No row's residual helps set its own width.</li>
+    <li>The reported half-width is the average of the per-fold widths over rows, and the reported coverage is pooled over all rows.</li>
+  </ul>
+  <p>This is close to, but not the same as, the methods with published guarantees. Vovk's <em>cross-conformal</em> predictor (2015) and the <em>CV+</em> and <em>jackknife+</em> intervals of Barber et al. (2021) also use out-of-fold residuals, but they build the interval for a new point from every fold model's prediction at that point, shifted by each calibration residual, and take quantiles of those shifted values. For CV+ and jackknife+ Barber et al. prove a coverage of at least about \(1 - 2\alpha\) in the worst case (80% for a 90% target), and show that with stable fitting methods the coverage is close to \(1 - \alpha\) in practice. The simpler procedure of using the quantile of out-of-fold residuals around one model, which the project's check estimates and which the pilot widths use (they are "fitted on all rows", gpu/split_interval.py), has no worst-case guarantee; it works when the models fitted on different folds behave alike. The pooled coverage that <code>conformal_cv</code> reports is the honest test of that assumption on these data.</p>
+  <div class="tw"><table><thead><tr><th>Family (recommended model)</th><th>Method</th><th>90% half-width</th><th>Coverage</th></tr></thead><tbody>
+    <tr><td>Alloys, hardness (trees)</td><td>cross-conformal</td><td class="n">143.9 HV</td><td class="n">0.8891</td></tr>
+    <tr><td>Chemistry, water solubility (blend)</td><td>cross-conformal</td><td class="n">1.667</td><td class="n">0.9005</td></tr>
+    <tr><td>Surfactants, pCMC (trees)</td><td>cross-conformal</td><td class="n">1.242</td><td class="n">0.8989</td></tr>
+    <tr><td>Surfactants, surface tension (trees)</td><td>cross-conformal</td><td class="n">10.23 mN/m</td><td class="n">0.9002</td></tr>
+    <tr><td>Corrosion rate (trees)</td><td>cross-conformal</td><td class="n">1.632</td><td class="n">0.9002</td></tr>
+    <tr><td>Solid electrolytes (trees)</td><td>cross-conformal</td><td class="n">3.041</td><td class="n">0.9048</td></tr>
+    <tr><td>Insulators, log10 dielectric constant (blend)</td><td>cross-conformal</td><td class="n">0.2462</td><td class="n">0.9051</td></tr>
+    <tr><td>Polymers, glass transition (blend)</td><td>cross-conformal</td><td class="n">48.36 K</td><td class="n">0.9005</td></tr>
+    <tr><td>Concrete, later-age strength (trees)</td><td>split: calibrated on REWARD, checked on MONITOR (exploratory)</td><td class="n">20.42 MPa</td><td class="n">0.8625</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">Source: docs/results/20261211T061729Z_nightly_REPORT.md; methods from gpu/pipeline/analyze.py, <code>analyze_intervals</code>, and DEC-017. Units as in the report.</p>
+  <p>The cross-conformal coverages sit within about 0.01 of 0.9. That is less of an achievement than it looks: every fold's width is a quantile of a residual pool that overlaps heavily with the other folds' pools, so the pooled coverage is pushed toward the nominal level almost by construction, as long as no fold is very different from the rest. Section 11.9 shows what happens when one fold is. The concrete family of the nightly (a different task from the page's: later-age strength from early-age results, by the report's label "ages 14-28 d from 1-7 d") uses a split calibration and covers 0.8625, marked exploratory in DEC-017.</p>
+
+  <h3 id="ch-11-8">11.8 Why one width fails when errors differ, and three repairs</h3>
+  <p>A constant half-width \(\hat q\) is the 90th percentile of the pooled absolute residuals. If one kind of row has small errors and another large ones, the pooled percentile lands between them: too wide for the first kind and too narrow for the second. The marginal coverage is still right, because the over-coverage of the first kind pays for the under-coverage of the second.</p>
+  <h4>The band gap, by gap size</h4>
+  <p>The public export of the OptB88vdW task (2,000 test crystals, section 11.2) allows the network's interval to be checked by the true gap. The computation below was run for this chapter on that file; it repeats the method, not the nightly's full test set.</p>
+  <figure class="fig"><svg viewBox="0 0 640 320" role="img" aria-label="Bar chart of the share of test crystals inside the band-gap network's fixed 90% interval, by true band gap: 0.967 for zero-gap crystals, 0.828 for gaps up to 1 eV, 0.567 for 1 to 2 eV, 0.631 for 2 to 4 eV and 0.642 above 4 eV, against a dashed line at 0.90.">
+    <line x1="70" y1="250" x2="600" y2="250" stroke="currentColor"/>
+    <line x1="70" y1="50" x2="70" y2="250" stroke="currentColor"/>
+    <g font-size="13" fill="currentColor" class="mut">
+      <text x="30" y="254">0</text><text x="22" y="154">0.5</text><text x="30" y="54">1</text>
+    </g>
+    <g class="soft" stroke="currentColor">
+      <rect x="100" y="56.6" width="60" height="193.4"/>
+      <rect x="200" y="84.4" width="60" height="165.6"/>
+      <rect x="300" y="136.6" width="60" height="113.4"/>
+      <rect x="400" y="123.8" width="60" height="126.2"/>
+      <rect x="500" y="121.6" width="60" height="128.4"/>
+    </g>
+    <line x1="70" y1="70" x2="600" y2="70" class="acc" stroke-dasharray="6 4"/>
+    <g font-size="13" fill="currentColor">
+      <text x="608" y="74">0.90</text>
+      <text x="108" y="48">0.967</text><text x="208" y="78">0.828</text><text x="308" y="130">0.567</text><text x="408" y="117">0.631</text><text x="508" y="115">0.642</text>
+      <text x="92" y="272">0 eV</text><text x="196" y="272">0 to 1</text><text x="296" y="272">1 to 2</text><text x="396" y="272">2 to 4</text><text x="506" y="272">above 4</text>
+      <text x="92" y="290" class="mut">1,383</text><text x="206" y="290" class="mut">209</text><text x="306" y="290" class="mut">120</text><text x="406" y="290" class="mut">168</text><text x="506" y="290" class="mut">120</text>
+      <text x="200" y="312">true band gap (eV) and number of crystals</text>
+    </g>
+  </svg><figcaption>Share of test crystals inside the OptB88vdW network's fixed interval (\(\pm 0.4247\) eV), by true gap, on the 2,000-crystal public sample (public/pipeline/crystal_optb88vdw_bandgap.json; computed for this chapter). Overall 0.881. Metals are over-covered; every class of non-zero gap is under-covered, most of them badly.</figcaption></figure>
+  <p>The same check on the bulk-modulus export (public/pipeline/crystal_bulk_modulus_kv.json, 2,000 of 3,264 test crystals, blend interval \(\pm 0.1383\) log10 GPa, overall 0.888 on the sample) gives 63.2% for the 223 crystals with a true bulk modulus below 20 GPa and 42.4% for the 66 below 10 GPa ("soft" crystals, by a threshold chosen for this chapter). The network and the trees show the same pattern (45.5% and 37.9% below 10 GPa). Soft crystals have a large error in log units because a small absolute error is a large relative one, and a constant width in log10 is calibrated mostly on stiff crystals.</p>
+  <p>The README already lists the same failure for three page intervals, each in its own words: alloys "One width everywhere; it fails on alloy systems the model never saw"; insulators "fails on compounds with a dielectric constant above 30 (coverage 39% on 18 held-out rows)"; polymers "fails on homopolymers (coverage 71%)".</p>
+  <h4>Repair 1: scale the score by a difficulty estimate</h4>
+  <p>Replace the score \(R_i = |Y_i - \hat\mu(X_i)|\) by a <em>normalised score</em> \(R_i = |Y_i - \hat\mu(X_i)| / s(X_i)\), where \(s(x) \gt 0\) is any estimate of how hard \(x\) is, fixed before the calibration rows are seen. The proof of section 11.5 goes through unchanged (it never used the form of the score), and the interval becomes \(\hat\mu(x) \pm \hat q\, s(x)\): wider where \(s\) is large. The nightly uses the seed spread, \(s(x) = \sigma(x) + \varepsilon\), with \(\varepsilon\) one tenth of the median validation spread so that a crystal on which all seeds agree exactly does not get a zero-width interval (<code>eps = max(float(np.median(val_sigma)) * 0.1, 1e-9)</code>).</p>
+  <div class="tw"><table><thead><tr><th>Network average (held-out systems)</th><th>Constant: half-width / coverage</th><th>Scaled: median half-width / coverage</th></tr></thead><tbody>
+    <tr><td>Bulk modulus (log10 GPa)</td><td class="n">0.1515 / 0.875</td><td class="n">0.1192 / 0.877</td></tr>
+    <tr><td>Shear modulus (log10 GPa)</td><td class="n">0.3172 / 0.892</td><td class="n">0.2554 / 0.885</td></tr>
+    <tr><td>Formation energy (eV/atom)</td><td class="n">0.07266 / 0.885</td><td class="n">0.05473 / 0.904</td></tr>
+    <tr><td>Band gap, OptB88vdW (eV)</td><td class="n">0.4247 / 0.874</td><td class="n">0.03847 / 0.891</td></tr>
+    <tr><td>Band gap, TBmBJ (eV)</td><td class="n">1.007 / 0.872</td><td class="n">0.4579 / 0.901</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">Source: docs/results/20261202T065614Z_nightly_REPORT.md and docs/results/20261205T072652Z_nightly_REPORT.md (TBmBJ), last column of the interval tables.</p>
+  <p>The scaled intervals reach about the same overall coverage with a much smaller typical width, which means the seed spread does track difficulty. Three limits apply: they are computed only for the network average, not for the recommended blend; whether they repair the gapped or soft crystals specifically is not reported; and the site exports only the constant width.</p>
+  <h4>Repair 2: calibrate each group separately (Mondrian conformal)</h4>
+  <p>Split the rows into groups by a rule that depends only on \(x\) (or on the prediction), and run split conformal within each group. Each group then gets its own guarantee, because within a group the calibration rows and new rows are still exchangeable. This is called <em>Mondrian</em> or group-conditional conformal prediction (Vovk et al. 2005). The price is fewer calibration rows per group, hence noisier widths.</p>
+  <div class="example"><p class="exh">Worked example: two groups for the band gap and the bulk modulus</p>
+    <p>An illustration, computed for this chapter on the public samples: the 2,000 rows were halved by a hash of the record id, one half used to calibrate and the other to check. The groups were chosen after seeing the problem above, and both halves are test crystals of the nightly, so this is exploratory and decides nothing.</p>
+    <div class="tw"><table><thead><tr><th>Task and group</th><th>Calibration / check rows</th><th>One width: half-width, coverage in group</th><th>Per-group width: half-width, coverage</th></tr></thead><tbody>
+      <tr><td>Band gap network: predicted gap above 0.1 eV</td><td class="n">368 / 294</td><td class="n">0.5348, 0.714</td><td class="n">1.0623, 0.915</td></tr>
+      <tr><td>Band gap network: predicted gap 0.1 eV or less</td><td class="n">680 / 658</td><td class="n">0.5348, 0.989</td><td class="n">0.0527, 0.912</td></tr>
+      <tr><td>Bulk blend: predicted below 20 GPa</td><td class="n">94 / 103</td><td class="n">0.138, 0.709</td><td class="n">0.358, 0.922</td></tr>
+      <tr><td>Bulk blend: predicted 20 GPa or above</td><td class="n">887 / 916</td><td class="n">0.138, 0.893</td><td class="n">0.131, 0.882</td></tr>
+    </tbody></table></div>
+    <p>For the band gap, the per-group widths hold both groups near 0.9 (0.913 overall) <em>and</em> shrink the average width from 0.5348 to 0.3645 eV, because the large majority of predicted metals get a width of 0.05 eV. On crystals whose <em>true</em> gap is positive, coverage rises from 0.732 to 0.826, still short of 0.9, because the groups are defined by the prediction and some true semiconductors are predicted as metals. For bulk modulus, the crystals with a true value below 10 GPa (37 in the check half) go from 0.351 to 0.676.</p>
+  </div>
+  <h4>Repair 3: conformalised quantile regression</h4>
+  <p>CQR (section 11.3) fits lower and upper quantile models \(\hat q_{\alpha/2}\) and \(\hat q_{1-\alpha/2}\), uses the score \(E_i = \max\big(\hat q_{\alpha/2}(X_i) - Y_i,\; Y_i - \hat q_{1-\alpha/2}(X_i)\big)\), and reports \([\hat q_{\alpha/2}(x) - \hat Q,\; \hat q_{1-\alpha/2}(x) + \hat Q]\). The quantile models learn where errors are large from the inputs directly; the conformal step guarantees the marginal coverage. None of the project's models fits quantiles except the concrete page's cautious model.</p>
+  <aside class="key"><p>A constant width is calibrated for the average material in the calibration set. Whenever errors differ systematically between kinds of material, it over-covers the easy kind and under-covers the hard kind, and the overall coverage hides both. The repairs keep the conformal guarantee and add adaptivity, but each must be checked on rows that did not choose it, with the groups or the difficulty measure fixed in advance. The next section is the project's one case where that was done.</p></aside>
+
+  <h3 id="ch-11-9">11.9 Flagged and unflagged compounds: a split interval, pre-registered</h3>
+  <h4>The outside-training rule (DEC-040)</h4>
+  <p>The lab pilot (Chapter 17) plans to measure surfactants, so the question "is this compound like anything we trained on?" needed a rule a lab can check. <code>gpu/outside_training.py</code>, fixed on 2026-12-10 before it was evaluated, says: "A compound is outside the training data when fewer than MIN_SOURCES = 2 independent sources have measured this property for a similar compound", where a source is a measurement-reference group (the unit cross-validation holds out together) and similar means a count-Morgan Tanimoto similarity of at least 0.5 (radius 2, 512 bits, the model's own fingerprint).</p>
+  <pre><code class="lang-python">def tanimoto(A, B):
+    """Count Tanimoto, sum(min) / sum(max), between every row of A and every row of B. Two empty fingerprints have similarity 0."""
+    from scipy.spatial.distance import cdist
+    A, B = np.asarray(A, float), np.asarray(B, float)
+    tot = A.sum(1)[:, None] + B.sum(1)[None, :]
+    l1 = cdist(A, B, 'cityblock') if len(A) and len(B) else np.zeros((len(A), len(B)))
+    mins, maxs = (tot - l1) / 2, (tot + l1) / 2      # sum(min(a, b)) and sum(max(a, b)) for non-negative counts
+    return np.where(maxs &gt; 0, mins / np.where(maxs &gt; 0, maxs, 1), 0.0)</code></pre>
+  <p class="codesrc">gpu/outside_training.py, lines 74-81</p>
+  <p>For two count vectors \(a, b \ge 0\), \(\min(a_j, b_j) + \max(a_j, b_j) = a_j + b_j\) and \(\max - \min = |a_j - b_j|\). Summing over bits, \(\sum\min = (\sum a + \sum b - \lVert a-b\rVert_1)/2\) and \(\sum\max = (\sum a + \sum b + \lVert a-b\rVert_1)/2\), so one city-block distance matrix gives all the similarities at once. <code>support</code> (lines 84-90) then counts, for each compound, how many distinct reference groups have a row at similarity 0.5 or more.</p>
+  <p>The pre-registered test asked whether flagged rows really have larger out-of-fold errors (whole 95% interval of the difference above zero) and whether 5-50% of rows are flagged. Both families passed: surface tension, 15.6% flagged, trees MAE 8.24 against 4.22 mN/m, difference +4.02 [+0.36, +7.98]; pCMC, 14.3% flagged, 0.690 against 0.499, +0.190 [+0.062, +0.344] (DEC-040). The same record notes the consequence for intervals: "The nightly's single 90% interval under-covers flagged rows: 70% against 94% for surface tension, and 82% against 91% for pCMC."</p>
+  <h4>The split interval rule (DEC-041)</h4>
+  <p>The obvious repair is the Mondrian interval of section 11.8 with the flag as the group. <code>gpu/split_interval.py</code> wrote the rule down before running it:</p>
+  <pre><code class="lang-python">def widths(res, flag):
+    """(flagged width, unflagged width, unsplit width, list of strata that fell back to the unsplit width)."""
+    a = np.abs(res)
+    whole = _q(a, LEVEL)
+    fell = []
+    out = []
+    for name, m in (('flagged', flag), ('unflagged', ~flag)):
+        if m.sum() &lt; MIN_ROWS:
+            fell.append(name)
+            out.append(whole)
+        else:
+            out.append(_q(a[m], LEVEL))
+    return out[0], out[1], whole, fell
+
+
+def cross_conformal(res, flag, folds):
+    """Per row: the split width and the unsplit width, each fitted on the other folds."""
+    w_split, w_single, fallbacks = np.zeros(len(res)), np.zeros(len(res)), []
+    for k in np.unique(folds):
+        t, q = folds != k, folds == k
+        wf, wu, whole, fell = widths(res[t], flag[t])
+        w_split[q] = np.where(flag[q], wf, wu)
+        w_single[q] = whole
+        fallbacks += [f'fold {int(k)}: {s}' for s in fell]
+    return w_split, w_single, fallbacks</code></pre>
+  <p class="codesrc">gpu/split_interval.py, lines 84-108</p>
+  <ul>
+    <li><code>widths</code> computes the conformal quantile (the nightly's own <code>_q</code>) separately for flagged and unflagged rows, falling back to the pooled width for a group with fewer than 30 rows.</li>
+    <li><code>cross_conformal</code> repeats the nightly's fold logic: each fold's two widths come from the other four folds only.</li>
+    <li>The adoption rule (docstring, lines 14-21) requires, for the recommended model (trees for both families), coverage of at least 0.85 in each group, and the upper end of each group's 95% coverage interval (2,000 resamples of whole reference groups) at least 0.90.</li>
+  </ul>
+  <div class="tw"><table><thead><tr><th>Trees, cross-validated</th><th>Surface tension (972 rows, 152 flagged)</th><th>pCMC (1,395 rows, 200 flagged)</th></tr></thead><tbody>
+    <tr><td>Split interval, flagged coverage [95%]</td><td class="n">0.849 [0.641, 1.0]</td><td class="n">0.895 [0.798, 0.956]</td></tr>
+    <tr><td>Split interval, unflagged coverage [95%]</td><td class="n">0.900 [0.869, 0.928]</td><td class="n">0.898 [0.842, 0.941]</td></tr>
+    <tr><td>Single interval, flagged / unflagged coverage</td><td class="n">0.684 / 0.940</td><td class="n">0.815 / 0.913</td></tr>
+    <tr><td>Widths fitted on all rows: flagged / unflagged / single</td><td class="n">20.23 / 8.77 / 10.17 mN/m</td><td class="n">1.414 / 1.178 / 1.243</td></tr>
+    <tr><td>Verdict under the rule</td><td>not adopted (0.849 &lt; 0.85)</td><td>adopted</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">Source: gpu/split_interval_cleaning_tension_2026-12-10.json, gpu/split_interval_cleaning_pcmc_2026-12-10.json; DEC-041. (The single-interval flagged coverage, 0.684, differs slightly from DEC-040's 70% because DEC-040 used the nightly's own interval and this script recomputes it.)</p>
+  <p>DEC-041 applies the rule as written: "The rule decides, also on a 0.1-point miss." Surface tension fails by 0.001, and the record refuses both ways out: the network and the blend would pass (91.4% and 86.2%), "but the primary model was fixed as the trees, and choosing another model after the result would choose the outcome"; lowering the threshold to 0.84 was "rejected: the rule was fixed first".</p>
+  <p>The failure is instructive about conformal prediction itself. The 152 flagged surface-tension rows come from 42 reference groups, but the hardest fold's error "comes mostly from one paper's series that no other source covers" (gpu/outside_training.py, docstring, summarising DEC-039). That fold "got a flagged width of +/-14.1 from the other folds and covered 51%, while the other four got +/-21.6 to +/-24.6 and covered 100%" (DEC-041, post hoc). Within the flagged group, the rows of that fold were not exchangeable with the flagged rows of the other folds, so the guarantee had nothing to stand on: a Mondrian group with few independent sources inherits their heterogeneity. The pilot therefore uses, for each surfactant sample, the 90% half-width that <code>pilot_widths</code> reads from the committed results: pCMC ±1.41 for flagged samples and ±1.18 for the rest; surface tension ±10.2 for every sample, with flagged samples marked "NOT VALIDATED: the single interval held 68% of flagged rows in cross-validation" (gpu/split_interval.py, lines 45-57; pilot/README.md).</p>
+
+  <h3 id="ch-11-10">11.10 The concrete page's ±11.1 MPa: an interval measured in the browser</h3>
+  <p>The concrete page also trains a neural network in the browser (Chapters 8 and 14), and after training it measures that network's interval live. The README describes it: "The same design is trained three more times, each time leaving out a third of the training mixes and scoring on them. The interval is the size of miss that nine in ten of those 786 unseen results stayed inside: ± 11.1 MPa. On the 219 held-out results it held for 93 in 100. It is the same width everywhere, which is crude: misses are larger for young concrete."</p>
+  <pre><code class="lang-javascript">  const measure = (main, design) =&gt; {
+    const groups = [...new Set(nnData.train.g)].sort((a, b) =&gt; a - b)
+    const foldOf = new Map(groups.map((id, i) =&gt; [id, i % FOLDS]))
+    const errors = []
+    ...
+    const tick = () =&gt; {
+      fold.runEpochs(30)
+      if (!fold.done) return void (frame.current = setTimeout(tick, 0))
+      left.X.forEach((row, i) =&gt; errors.push(Math.abs(fold.predict(row) - left.y[i])))
+      ...
+      errors.sort((a, b) =&gt; a - b)
+      const halfWidth = errors[Math.min(errors.length - 1, Math.ceil(LEVEL * (errors.length + 1)) - 1)]
+      const inside = nnData.test.X.filter((row, i) =&gt; Math.abs(main.predict(row) - nnData.test.y[i]) &lt;= halfWidth).length
+      setBand({ halfWidth, coverage: inside / nnData.test.X.length, errors: errors.length })</code></pre>
+  <p class="codesrc">src/components/NeuralNet.jsx, lines 111-138 (trimmed); <code>FOLDS = 3</code> and <code>LEVEL = 0.9</code> at lines 15-16</p>
+  <ul>
+    <li><code>groups</code>, <code>foldOf</code>: the training mixes (groups) are sorted and dealt round-robin into three folds, so every result of a mix lands in the same fold.</li>
+    <li>Each fold network trains on two thirds of the mixes; its absolute errors on the left-out third are pushed into <code>errors</code>. After three folds there is one out-of-fold error for each of the 786 training results.</li>
+    <li><code>halfWidth</code>: the same conformal rank as <code>_q</code>, in JavaScript, including the clip to the largest error: with 786 errors, \(\lceil 0.9 \times 787 \rceil = 709\), the 709th smallest.</li>
+    <li><code>inside</code>: the check uses the <em>main</em> network (trained on all training mixes) on the 219 held-out results, which none of the four networks saw.</li>
+  </ul>
+  <p>This is the cross-validation residual method of section 11.7, not split conformal: the width comes from fold networks trained on two thirds of the data, and it is applied around a network trained on all of it. The main network, trained on 50% more mixes, is expected to be a little more accurate than the fold networks, so the width should tend to be generous, and the measured 93% (about 204 of 219, since \(0.93 \times 219 = 203.7\); the README rounds) is in that direction. With 62 held-out mixes the check is too small to separate 93% from 90%: the binomial standard deviation for 219 independent results is already 0.02, and results of one mix are not independent. The page states the remaining weakness itself: one width for all ages, when young concrete is harder to predict.</p>
+
+  <h3 id="ch-11-11">11.11 Testing coverage with ten samples: the pilot's binomial gate</h3>
+  <p>The lab pilot (Chapter 17) will measure batches of about ten samples whose predictions and 90% intervals were sealed beforehand. One of its gates asks whether the intervals hold. With ten samples, what can be concluded?</p>
+  <h4>The test</h4>
+  <p>If the intervals truly cover with probability \(p\) and the samples are independent, the number inside, \(X\), is binomial:</p>
+  \[ \mathbb P(X = j) = \binom{n}{j} p^{\,j} (1-p)^{\,n-j}, \qquad \mathbb P(X \le c) = \sum_{j=0}^{c} \binom{n}{j} p^{\,j} (1-p)^{\,n-j}. \]
+  <p>The pilot fails a batch when the count is so low that calibrated intervals (\(p = 0.9\)) would produce it less than 2% of the time. The cut-off \(c\) is the largest count with \(\mathbb P(X \le c \mid p = 0.9) \le 0.02\):</p>
+  <pre><code class="lang-javascript">export function binomCdf(k, n, p) {
+  let s = 0
+  for (let i = 0; i &lt;= k; i++) {
+    let c = 1
+    for (let j = 1; j &lt;= i; j++) c = (c * (n - i + j)) / j
+    s += c * p ** i * (1 - p) ** (n - i)
+  }
+  return s
+}
+
+// Fail when the number of measured values inside their 90% interval is at most this. n = 10 -&gt; 6, n = 20 -&gt; 14.
+export function coverageFailAtOrBelow(n, p = COVERAGE_NOMINAL, alpha = COVERAGE_FALSE_FAIL) {
+  let k = -1
+  while (k + 1 &lt; n &amp;&amp; binomCdf(k + 1, n, p) &lt;= alpha) k++
+  return k
+}</code></pre>
+  <p class="codesrc">pilot/pilot_lib.mjs, lines 111-126; <code>COVERAGE_NOMINAL = 0.9</code>, <code>COVERAGE_FALSE_FAIL = 0.02</code>, <code>COVERAGE_MIN_SAMPLES = 8</code>, <code>COVERAGE_POWER_AT = 0.6</code> at lines 6-9</p>
+  <ul>
+    <li>The inner loop builds \(\binom{n}{i}\) as the product \(\prod_{j=1}^{i} (n-i+j)/j\), avoiding factorials.</li>
+    <li><code>coverageFailAtOrBelow</code> raises the cut-off one count at a time while the false-fail probability stays at or below 2%. It returns \(-1\) (never fail) if even zero hits are not that unlikely.</li>
+  </ul>
+  <div class="example"><p class="exh">Worked example: the cut-off for ten samples</p>
+    <p>With \(n = 10\), \(p = 0.9\): \(\mathbb P(X = 10) = 0.9^{10} = 0.3487\), \(\mathbb P(X = 9) = 10 \times 0.9^9 \times 0.1 = 0.3874\), \(\mathbb P(X = 8) = 45 \times 0.9^8 \times 0.01 = 0.1937\), \(\mathbb P(X = 7) = 120 \times 0.9^7 \times 0.001 = 0.0574\), \(\mathbb P(X = 6) = 210 \times 0.9^6 \times 0.0001 = 0.0112\), and everything below 6 sums to 0.0016. So \(\mathbb P(X \le 6) = 0.0128 \le 0.02\) but \(\mathbb P(X \le 7) = 0.0702 \gt 0.02\): the batch fails at 6 or fewer inside, and calibrated intervals fail it 1.3% of the time.</p>
+    <p>If the intervals truly cover only 60%, \(\mathbb P(X \le 6 \mid p = 0.6) = 0.618\): the test catches them 62% of the time and misses them 38% of the time. If they truly cover 80%, it catches them only 12% of the time.</p>
+  </div>
+  <figure class="fig"><svg viewBox="0 0 640 330" role="img" aria-label="Paired bars of the binomial probabilities of 0 to 10 samples inside, for true coverage 0.9 (filled) and 0.6 (outlined). A vertical line between 6 and 7 separates the fail region on the left from the pass region on the right.">
+    <line x1="30" y1="260" x2="610" y2="260" stroke="currentColor"/>
+    <g class="soft" stroke="currentColor">
+      <rect x="354" y="254.4" width="16" height="5.6"/>
+      <rect x="406" y="231.3" width="16" height="28.7"/>
+      <rect x="458" y="163.1" width="16" height="96.9"/>
+      <rect x="510" y="66.3" width="16" height="193.7"/>
+      <rect x="562" y="85.6" width="16" height="174.4"/>
+    </g>
+    <g fill="none" stroke="currentColor">
+      <rect x="166" y="254.7" width="16" height="5.3"/>
+      <rect x="218" y="238.7" width="16" height="21.3"/>
+      <rect x="270" y="204.2" width="16" height="55.8"/>
+      <rect x="322" y="159.6" width="16" height="100.4"/>
+      <rect x="374" y="134.6" width="16" height="125.4"/>
+      <rect x="426" y="152.5" width="16" height="107.5"/>
+      <rect x="478" y="199.5" width="16" height="60.5"/>
+      <rect x="530" y="239.8" width="16" height="20.2"/>
+      <rect x="582" y="257" width="16" height="3"/>
+    </g>
+    <line x1="398" y1="40" x2="398" y2="262" class="acc" stroke-dasharray="6 4"/>
+    <g font-size="13" fill="currentColor">
+      <text x="56" y="278">0</text><text x="108" y="278">1</text><text x="160" y="278">2</text><text x="212" y="278">3</text><text x="264" y="278">4</text><text x="316" y="278">5</text>
+      <text x="368" y="278">6</text><text x="420" y="278">7</text><text x="472" y="278">8</text><text x="524" y="278">9</text><text x="572" y="278">10</text>
+      <text x="200" y="300">samples inside their 90% interval (of 10)</text>
+      <text x="150" y="56">fail: 6 or fewer</text>
+      <text x="410" y="56">pass: 7 or more</text>
+      <text x="40" y="320" class="mut">filled: true coverage 0.9 (fails 1.3%); outlined: 0.6 (fails 61.8%)</text>
+    </g>
+  </svg><figcaption>The pilot's coverage gate for a batch of 10 validated samples. Calibrated intervals (filled bars) put almost all their probability to the right of the cut; intervals that truly cover 60% (outlined bars) still pass 38% of the time. Probabilities computed for this chapter with the formula of pilot/pilot_lib.mjs.</figcaption></figure>
+  <h4>Power depends on the batch size, and not smoothly</h4>
+  <div class="tw"><table><thead><tr><th>Validated samples \(n\)</th><th>Fail at or below</th><th>False-fail chance if calibrated</th><th>Caught if true coverage 0.6</th><th>if 0.7</th><th>if 0.8</th></tr></thead><tbody>
+    <tr><td class="n">3</td><td class="n">0</td><td class="n">0.0010</td><td class="n">0.064</td><td class="n">0.027</td><td class="n">0.008</td></tr>
+    <tr><td class="n">6</td><td class="n">3</td><td class="n">0.0158</td><td class="n">0.456</td><td class="n">0.256</td><td class="n">0.099</td></tr>
+    <tr><td class="n">7</td><td class="n">3</td><td class="n">0.0027</td><td class="n">0.290</td><td class="n">0.126</td><td class="n">0.033</td></tr>
+    <tr><td class="n">8</td><td class="n">4</td><td class="n">0.0050</td><td class="n">0.406</td><td class="n">0.194</td><td class="n">0.056</td></tr>
+    <tr><td class="n">10</td><td class="n">6</td><td class="n">0.0128</td><td class="n">0.618</td><td class="n">0.350</td><td class="n">0.121</td></tr>
+    <tr><td class="n">12</td><td class="n">7</td><td class="n">0.0043</td><td class="n">0.562</td><td class="n">0.276</td><td class="n">0.073</td></tr>
+    <tr><td class="n">20</td><td class="n">14</td><td class="n">0.0113</td><td class="n">0.874</td><td class="n">0.584</td><td class="n">0.196</td></tr>
+  </tbody></table></div>
+  <p class="codesrc">Computed for this chapter with the rule of pilot/pilot_lib.mjs; the cut-offs for 8, 10 and 20 and the figures at 0.6 for 6, 7, 8, 10, 12 and 20 samples match pilot/README.md and DEC-042.</p>
+  <p>Because counts are whole numbers, the false-fail chance cannot be set to exactly 2%; it jumps between about 0.3% and 1.6% depending on \(n\), and the power jumps with it. Seven samples catch 60% intervals less often (29%) than six (46%), because with seven the cut-off cannot move from 3 to 4 without exceeding the 2% false-fail limit (\(\mathbb P(X \le 4 \mid 7, 0.9) = 0.026\)). DEC-042 set a minimum of 8 validated samples with this in view: "It is a judgment call: because counts are whole numbers, the chance of catching intervals that truly hold 60% does not rise steadily (6 samples 46%, 7 29%, 8 41%, 10 62%)." The minimum also "stops a tiny coverage test from passing (with 3 samples, 1 inside would pass)" and "keeps a batch of 10 scoreable after two drops".</p>
+  <h4>Which samples enter the test (DEC-042)</h4>
+  <p>The scoring code uses only samples whose interval was validated: <code>const gated = rows.filter((r) =&gt; r.intervalValidated)</code> (pilot/pilot_lib.mjs, line 174). A sample with <code>interval_validated = no</code> is still predicted, sealed and scored against the simple rule, but it cannot pass or fail the coverage gate, and a "no" is allowed only where a recorded decision says the interval does not hold for that kind of sample: today, flagged surface-tension samples. The reason is a number from section 11.9. If ten flagged surface-tension samples were scored with the single interval, whose flagged coverage was 0.684 in cross-validation, the batch would fail the gate \(\mathbb P(X \le 6 \mid 10, 0.684) = 0.393\) of the time from calibration alone; with the adopted pCMC split interval (flagged coverage 0.895) the figure is 0.015 (<code>gate_fail_probability</code>, gpu/split_interval.py, lines 126-128; DEC-041 rounds them to 39% and 2%). Counting the first case would "let a known, recorded calibration gap decide the gate"; leaving flagged samples out of batches entirely was rejected because "it removes the hardest and most useful cases from the error comparison" (DEC-042).</p>
+  <h4>What a pass means</h4>
+  <p>Passing means "not clearly broken", not "calibrated". A 95% Clopper-Pearson interval for the true coverage from 9 of 10 inside runs from 0.555 to 0.997; from 10 of 10, from 0.692 to 1. The test also assumes the samples are independent. Ten samples from one batch, one lab and one week share conditions (a calibration offset of an instrument, a batch of raw material), and shared conditions make misses cluster: the true false-fail chance can then be higher than 1.3%, and the power at 60% different from 62%. The pilot's README is candid about the scale: "Only a large advantage over the simple rule clears the 'better' test", and the same holds for coverage.</p>
+
+  <h3 id="ch-11-12">11.12 Calibration plots: reading many coverages at once</h3>
+  <p>A <em>calibration plot</em> puts the nominal level on the horizontal axis and the measured coverage on the vertical. Perfectly calibrated intervals lie on the diagonal; points below it cover less than promised. The nightly reports three levels per model, enough for a coarse plot.</p>
+  <figure class="fig"><svg viewBox="0 0 640 420" role="img" aria-label="Calibration plot with nominal level 0.80, 0.90 and 0.95 on the horizontal axis and measured coverage from 0.70 to 1.00 on the vertical axis. The diagonal marks perfect calibration. Five crystal properties on held-out systems sit slightly below it at every level; the band gap on held-out elements sits further below; the polymer family sits on it.">
+    <line x1="80" y1="360" x2="580" y2="360" stroke="currentColor"/>
+    <line x1="80" y1="60" x2="80" y2="360" stroke="currentColor"/>
+    <line x1="80" y1="310" x2="560" y2="60" stroke="currentColor" class="mut" stroke-dasharray="5 4"/>
+    <g font-size="13" fill="currentColor" class="mut">
+      <text x="160" y="380">0.80</text><text x="256" y="380">0.85</text><text x="352" y="380">0.90</text><text x="448" y="380">0.95</text><text x="544" y="380">1.00</text>
+      <text x="36" y="364">0.70</text><text x="36" y="264">0.80</text><text x="36" y="164">0.90</text><text x="36" y="64">1.00</text>
+    </g>
+    <g fill="none" stroke="currentColor">
+      <circle cx="176" cy="282" r="5"/><circle cx="176" cy="267" r="5"/><circle cx="176" cy="278" r="5"/><circle cx="176" cy="293" r="5"/><circle cx="176" cy="297" r="5"/>
+      <circle cx="368" cy="176" r="5"/><circle cx="368" cy="173" r="5"/><circle cx="368" cy="175" r="5"/><circle cx="368" cy="186" r="5"/><circle cx="368" cy="180" r="5"/>
+      <circle cx="464" cy="114" r="5"/><circle cx="464" cy="108" r="5"/><circle cx="464" cy="124" r="5"/><circle cx="464" cy="129" r="5"/><circle cx="464" cy="123" r="5"/>
+    </g>
+    <polyline points="176,289 368,214 464,160" fill="none" class="acc"/>
+    <g class="acc">
+      <rect x="171" y="284" width="10" height="10"/><rect x="363" y="209" width="10" height="10"/><rect x="459" y="155" width="10" height="10"/>
+    </g>
+    <g stroke="currentColor" stroke-width="2">
+      <line x1="170" y1="262" x2="182" y2="262"/><line x1="176" y1="256" x2="176" y2="268"/>
+      <line x1="362" y1="160" x2="374" y2="160"/><line x1="368" y1="154" x2="368" y2="166"/>
+      <line x1="458" y1="105" x2="470" y2="105"/><line x1="464" y1="99" x2="464" y2="111"/>
+    </g>
+    <g font-size="13" fill="currentColor">
+      <text x="300" y="400">nominal level</text>
+      <text x="14" y="40">measured coverage</text>
+      <circle cx="350" cy="286" r="5" fill="none" stroke="currentColor"/><text x="362" y="291">crystals, held-out systems (5)</text>
+      <rect x="345" y="303" width="10" height="10" class="acc"/><text x="362" y="313">band gap, held-out elements</text>
+      <line x1="344" y1="330" x2="356" y2="330" stroke="currentColor" stroke-width="2"/><line x1="350" y1="324" x2="350" y2="336" stroke="currentColor" stroke-width="2"/><text x="362" y="335">polymers, cross-conformal</text>
+      <text x="470" y="84" class="mut">perfect</text>
+    </g>
+  </svg><figcaption>Coverage against nominal level. Circles: the recommended model of each crystal property on held-out systems (bulk and shear blend, formation-energy and OptB88vdW networks, TBmBJ blend; 2026-12-02 and 2026-12-05 reports). Filled squares: the OptB88vdW gap network on held-out elements (original neighbour rule, 2026-11-26 report), where calibration and test crystals contain different elements. Crosses: the polymer blend, cross-conformal (2026-12-02 report).</figcaption></figure>
+  <p>Three readings follow from the plot. The crystal points sit a steady 1-3 points under the diagonal at every level, the pattern of section 11.6. The held-out-element band gap falls 5 points under at 90% and more at 80%, as expected when exchangeability fails. The polymer family, calibrated and checked by cross-conformal folds, sits on the diagonal (0.798, 0.900, 0.955).</p>
+  <p>A calibration plot says nothing about width. An interval of \(\pm\infty\) is perfectly calibrated at 100% and useless; a sharp interval that holds 88% may serve a user better than a calibrated one twice as wide. The project therefore reports the width beside every coverage, and section 11.8's Mondrian example is worth noting for that reason: it improved calibration within each group <em>and</em> narrowed the average interval. The right comparison between interval methods is coverage first (per group as well as overall), then width.</p>
+
+  <h3 id="ch-11-13">11.13 Open questions</h3>
+  <ul>
+    <li><strong>Why are the crystal intervals 1-3 points short?</strong> Section 11.6 lists three explanations (selection on the calibration set, clustered crystals, one shared split). A second, untouched calibration set would separate the first from the others.</li>
+    <li><strong>Group-conditional crystal intervals.</strong> Metals and semiconductors, and soft and stiff crystals, need different widths. A Mondrian rule written in advance, as DEC-041 did for surfactants, and checked on crystals not used to design it, would be the honest way to adopt one.</li>
+    <li><strong>Deploy the scaled intervals?</strong> The seed-scaled intervals reach similar overall coverage with much smaller typical widths, but are computed only for the network average and are not exported to the site.</li>
+    <li><strong>A conformal concrete bound.</strong> CQR could repair the cautious estimate's 87.7%, at the cost of calibration mixes taken out of training.</li>
+    <li><strong>Surface tension's flagged compounds</strong> still have no validated interval. DEC-041 says a new rule "needs data this one has not seen, such as a pilot batch or a later nightly with new sources".</li>
+    <li><strong>The pilot's own coverage.</strong> Ten samples can catch badly broken intervals and little else; only accumulated batches will say whether the 90% intervals hold for samples a lab actually chose to make.</li>
+  </ul>
+
+  <div class="exercises"><h3 id="ch-11-ex">Exercises</h3><ol>
+    <li>A split-conformal calibration set has \(n = 49\) rows. At the 90% level, which order statistic is the half-width, and between which two numbers does the coverage lie (no ties)? <details><summary>Answer</summary>\(k = \lceil 50 \times 0.9 \rceil = 45\): the 45th smallest of 49 scores. Coverage is \(45/50 = 0.90\) exactly in the no-ties case, which sits in \([0.9,\, 0.9 + 1/50) = [0.90, 0.92)\).</details></li>
+    <li>With \(n = 8\) calibration rows at the 90% level, what does the textbook method return, what does <code>_q</code> return, and what coverage does <code>_q</code>'s choice guarantee? <details><summary>Answer</summary>\(k = \lceil 9 \times 0.9 \rceil = 9 \gt 8\), so the textbook interval is infinite. <code>_q</code> clips the index and returns the largest of the 8 scores. The new score is then inside when its rank among 9 is at most 8, probability \(8/9 = 0.889\), below 0.9.</details></li>
+    <li>Show that the pinball loss with \(\tau = 0.9\) is minimised at the 90th percentile, and find the minimiser for the sample \(\{1, 2, \dots, 10\}\) with \(\tau = 0.1\). <details><summary>Answer</summary>The derivative of the expected loss is \(F(q) - \tau\), zero where \(F(q) = 0.9\). For the sample, between data points the average loss \(\frac1n \sum_i \rho_\tau(y_i - q)\) has slope \(\big(\#\{i: y_i \lt q\} - \tau n\big)/n\). Here \(\tau n = 1\): the slope is \(-0.1\) for \(q \lt 1\), 0 for \(1 \lt q \lt 2\) and positive for \(q \gt 2\). Every \(q\) in \([1, 2]\) minimises the loss; the sample 10th percentile is not unique, and software picks one point of that range by convention.</details></li>
+    <li>In the band-gap example, 69.2% of crystals are metals covered at 0.967. What coverage on the gapped crystals would be needed for an overall 0.90, and what would per-group intervals change? <details><summary>Answer</summary>\(0.692 \times 0.967 + 0.308\,c = 0.90\) gives \(c = (0.90 - 0.669)/0.308 = 0.75\). Even then, gapped crystals would be under-covered. Per-group (Mondrian) widths aim at 0.90 in each group separately: much narrower for metals, wider for gapped crystals.</details></li>
+    <li>A pilot batch has 10 validated samples and 7 are inside their intervals. Does it pass? What is the chance of 7 or fewer if the intervals are calibrated, and what does a 95% interval for the true coverage look like? <details><summary>Answer</summary>The cut-off is 6, so 7 passes. \(\mathbb P(X \le 7 \mid 0.9) = 0.070\). The Clopper-Pearson 95% interval from 7 of 10 is 0.348 to 0.933: the batch is consistent with good and with poor intervals.</details></li>
+    <li>Why does the seed-scaled interval keep the conformal guarantee even though \(\sigma(x)\) is a crude estimate of difficulty? What would break it? <details><summary>Answer</summary>The proof needs only that the score is a fixed function of each row, applied the same way to calibration and new rows, and that the rows are exchangeable. Dividing by \(\sigma(x) + \varepsilon\) is such a function, so the marginal guarantee holds however poor \(\sigma\) is; a poor \(\sigma\) only makes the interval less adaptive. It would break if \(\sigma\) or \(\varepsilon\) were tuned on the calibration rows' errors, or if the new rows were unlike the calibration rows.</details></li>
+    <li>The concrete page's interval uses 786 out-of-fold errors. Which error is the half-width, and why might the measured coverage on held-out results exceed 90%? <details><summary>Answer</summary>The \(\lceil 0.9 \times 787 \rceil = 709\)th smallest. The errors come from networks trained on two thirds of the mixes, but the interval is centred on a network trained on all of them, whose errors are typically smaller, so the width tends to be generous; with 219 results from 62 mixes, 93% is also within sampling noise of 90%.</details></li>
+    <li>The surface-tension split interval covered 0.849 of flagged rows, against a threshold of 0.85. Give two reasons the project did not adopt it anyway, and the conformal reason it failed. <details><summary>Answer</summary>The rule was fixed before the run and decides even on a 0.001 miss; switching to the network or blend, which passed, or lowering the threshold would choose the outcome after seeing it (DEC-041). It failed because one fold's flagged rows (mostly one paper's series) were not exchangeable with the flagged rows of the other folds: the width learned from the other folds was too narrow for that fold, which covered 51%.</details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-11-src">Sources for this chapter</h3><ul>
+    <li>Repository code: gpu/pipeline/analyze.py (<code>_q</code>, <code>conformal_split</code>, <code>conformal_cv</code>, <code>_run_preds</code>, <code>validation_comparison</code>, <code>analyze_intervals</code>), gpu/split_interval.py, gpu/outside_training.py, pilot/pilot_lib.mjs, src/components/NeuralNet.jsx, train/train.py (read as code; not run).</li>
+    <li>Repository results: gpu/split_interval_cleaning_tension_2026-12-10.json, gpu/split_interval_cleaning_pcmc_2026-12-10.json, gpu/outside_training_cleaning_tension_2026-12-10.json, gpu/outside_training_cleaning_pcmc_2026-12-10.json, public/model/metrics.json, public/pipeline/crystal_optb88vdw_bandgap.json and crystal_bulk_modulus_kv.json (subgroup coverages and the Mondrian illustration computed for this chapter).</li>
+    <li>Reports: docs/results/20261211T061729Z_nightly_REPORT.md, docs/results/20261202T065614Z_nightly_REPORT.md, docs/results/20261205T072652Z_nightly_REPORT.md, docs/results/20261122T014943Z_overnight_REPORT_20261126T2001.md.</li>
+    <li>Documents: docs/DECISIONS.md (DEC-017, DEC-028, DEC-034, DEC-040, DEC-041, DEC-042; LES-002), README.md ("How sure is it", "How the models were trained", "Known failure modes", page intervals), pilot/README.md, gpu/README.md.</li>
+    <li>V. Vovk, A. Gammerman and G. Shafer, Algorithmic Learning in a Random World, Springer (2005). <a href="https://doi.org/10.1007/b106715">doi:10.1007/b106715</a></li>
+    <li>H. Papadopoulos, K. Proedrou, V. Vovk and A. Gammerman, Inductive confidence machines for regression, ECML 2002, LNCS 2430. <a href="https://doi.org/10.1007/3-540-36755-1_29">doi:10.1007/3-540-36755-1_29</a></li>
+    <li>J. Lei, M. G'Sell, A. Rinaldo, R. J. Tibshirani and L. Wasserman, Distribution-free predictive inference for regression, J. Am. Stat. Assoc. 113, 1094-1111 (2018). <a href="https://doi.org/10.1080/01621459.2017.1307116">doi:10.1080/01621459.2017.1307116</a></li>
+    <li>V. Vovk, Cross-conformal predictors, Ann. Math. Artif. Intell. 74, 9-28 (2015). <a href="https://doi.org/10.1007/s10472-013-9368-4">doi:10.1007/s10472-013-9368-4</a></li>
+    <li>R. F. Barber, E. J. Candès, A. Ramdas and R. J. Tibshirani, Predictive inference with the jackknife+, Ann. Statist. 49, 486-507 (2021). <a href="https://doi.org/10.1214/20-AOS1965">doi:10.1214/20-AOS1965</a></li>
+    <li>Y. Romano, E. Patterson and E. J. Candès, Conformalized quantile regression, NeurIPS 2019. <a href="https://arxiv.org/abs/1905.03222">arXiv:1905.03222</a></li>
+    <li>R. J. Tibshirani, R. F. Barber, E. J. Candès and A. Ramdas, Conformal prediction under covariate shift, NeurIPS 2019. <a href="https://arxiv.org/abs/1904.06019">arXiv:1904.06019</a></li>
+    <li>A. N. Angelopoulos and S. Bates, A gentle introduction to conformal prediction and distribution-free uncertainty quantification (2021). <a href="https://arxiv.org/abs/2107.07511">arXiv:2107.07511</a></li>
+    <li>R. Koenker and G. Bassett, Regression quantiles, Econometrica 46, 33-50 (1978). <a href="https://doi.org/10.2307/1913643">doi:10.2307/1913643</a></li>
+    <li>B. Lakshminarayanan, A. Pritzel and C. Blundell, Simple and scalable predictive uncertainty estimation using deep ensembles, NeurIPS 2017. <a href="https://arxiv.org/abs/1612.01474">arXiv:1612.01474</a>; A. Kendall and Y. Gal, What uncertainties do we need in Bayesian deep learning for computer vision?, NeurIPS 2017. <a href="https://arxiv.org/abs/1703.04977">arXiv:1703.04977</a></li>
+    <li>C. J. Clopper and E. S. Pearson, The use of confidence or fiducial limits illustrated in the case of the binomial, Biometrika 26, 404-413 (1934). <a href="https://doi.org/10.1093/biomet/26.4.404">doi:10.1093/biomet/26.4.404</a></li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Aleatoric uncertainty</dt><dd>Scatter in the measured value that remains even with a perfect model, such as lab-to-lab or cylinder-to-cylinder variation.</dd>
+    <dt>Epistemic uncertainty</dt><dd>Uncertainty from the model not knowing the function at an input, usually because little similar training data exists.</dd>
+    <dt>Seed spread</dt><dd>The standard deviation of the predictions of networks that differ only in their random seed; a partial measure of epistemic uncertainty.</dd>
+    <dt>Marginal coverage</dt><dd>The share of new rows, averaged over rows like the calibration rows, whose true value falls inside the interval.</dd>
+    <dt>Conditional coverage</dt><dd>Coverage for each individual input; impossible to guarantee without distributional assumptions.</dd>
+    <dt>Pinball loss</dt><dd>The asymmetric loss whose expected value is minimised by a chosen quantile; the training loss of quantile regression.</dd>
+    <dt>Quantile regression</dt><dd>A model that predicts a percentile of the outcome, such as the 10th, instead of its mean.</dd>
+    <dt>Cautious lower estimate</dt><dd>The concrete page's 10th-percentile model, meant to be beaten by about 9 lab results in 10; measured at 87.7%.</dd>
+    <dt>Nonconformity score</dt><dd>A number measuring how badly a row fits the model, usually the absolute residual, from which a conformal interval is built.</dd>
+    <dt>Split conformal prediction</dt><dd>Setting an interval's half-width to the ceil((n+1)(1-alpha))-th smallest score on calibration rows not used for fitting.</dd>
+    <dt>Exchangeability</dt><dd>The property that the joint distribution of rows does not change when they are reordered; the only assumption behind the conformal guarantee.</dd>
+    <dt>Order statistic</dt><dd>The k-th smallest value of a sample.</dd>
+    <dt>Cross-conformal</dt><dd>Taking each fold's interval width from the out-of-fold residuals of the other folds, so no row sets its own width.</dd>
+    <dt>CV+ and jackknife+</dt><dd>Interval methods built from fold or leave-one-out models with a proven worst-case coverage of about 1 - 2 alpha.</dd>
+    <dt>Normalised score</dt><dd>A residual divided by a difficulty estimate, giving intervals that widen where the model is less sure.</dd>
+    <dt>Mondrian conformal</dt><dd>Running conformal calibration separately within groups fixed in advance, giving each group its own coverage guarantee.</dd>
+    <dt>Conformalised quantile regression</dt><dd>Adjusting quantile-model bounds by a conformal quantile of their misses, combining adaptive width with a coverage guarantee.</dd>
+    <dt>Outside-training flag</dt><dd>The DEC-040 rule marking a surfactant as outside training when fewer than two reference groups measured a compound with Tanimoto similarity of at least 0.5.</dd>
+    <dt>Split interval</dt><dd>The DEC-041 interval with separate widths for flagged and unflagged compounds; adopted for pCMC, not for surface tension.</dd>
+    <dt>Interval validated</dt><dd>The pilot's per-sample label saying whether a recorded check supports its interval; unvalidated samples are left out of the coverage test.</dd>
+    <dt>Binomial coverage gate</dt><dd>The pilot rule failing a batch when so few values fall inside that calibrated intervals would do so less than 2% of the time.</dd>
+    <dt>Power</dt><dd>The chance a test detects a real problem, here the chance of failing intervals that truly cover 60%.</dd>
+    <dt>Calibration plot</dt><dd>Measured coverage plotted against nominal level; calibrated intervals lie on the diagonal.</dd>
+  </dl>
+</section>

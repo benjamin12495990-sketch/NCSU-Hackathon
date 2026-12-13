@@ -1,0 +1,357 @@
+<section class="chapter" id="ch-06" data-part="Part III Data and evidence">
+  <header class="chhead">
+    <p class="chnum">Chapter 06</p>
+    <h2>Measuring a model: metrics, statistics, the paired bootstrap, pre-registration and the wording rule</h2>
+    <p class="chlede">A test error is one number, and one number can flatter. This chapter builds the project's measuring kit from first principles: the error metrics, the baselines a model must beat, how much a score moves between splits, and the paired bootstrap over groups that turns two scores into a verdict. It then covers the habits that keep verdicts honest: cross-fitting, pre-registration, a checklist, a table that fixes the strength of every sentence, and twenty-five recorded cases of a result that looked good without being good.</p>
+  </header>
+
+  <h3 id="ch-06-1">6.1 MAE, RMSE and R² answer different questions, and MAE is the headline because it reads in the target's own unit</h3>
+  <p>Let \( y_i \) be the measured label of test row \( i \), \( \hat y_i \) the prediction, \( e_i = \hat y_i - y_i \) the error, \( n \) the number of rows and \( \bar y \) the mean label. The three metrics the project reports are</p>
+  \[ \begin{aligned} \text{MAE} &amp;= \frac1n \sum_{i=1}^n \lvert e_i \rvert, \qquad \text{RMSE} = \sqrt{\frac1n \sum_{i=1}^n e_i^2}, \qquad R^2 = 1 - \frac{\sum_i e_i^2}{\sum_i (y_i - \bar y)^2}. \end{aligned} \]
+  <p>The project computes all three in one helper:</p>
+  <pre><code class="lang-python">def _m(p, y):
+    e = np.asarray(p) - np.asarray(y)
+    sst = float(((y - np.mean(y)) ** 2).sum())
+    return {'mae': float(np.abs(e).mean()), 'rmse': float(np.sqrt((e ** 2).mean())), 'r2': float(1 - (e ** 2).sum() / sst) if sst &gt; 0 else None}</code></pre>
+<p class="codesrc">gpu/pipeline/analyze.py, lines 36-39</p>
+  <p>Line 37 forms the errors, line 38 the total sum of squares around the mean label, and line 39 returns the mean absolute error, the root mean squared error, and \( R^2 \), which is left undefined when every label is the same.</p>
+  <h4>What each one rewards</h4>
+  <p>Suppose a model must output one constant \( c \) for a set of labels. The MAE \( \frac1n\sum\lvert y_i - c\rvert \) has slope \( \frac1n(\#\{y_i \lt c\} - \#\{y_i \gt c\}) \) in \( c \), which is zero when half the labels lie on each side. MAE is therefore minimised by the <em>median</em>. The squared error \( \frac1n\sum (y_i - c)^2 \) has derivative \( \frac2n\sum (c - y_i) \), zero at the <em>mean</em>. So RMSE rewards getting the average right and punishes large misses quadratically, while MAE weighs every unit of error the same. One row 20 MPa off adds 20 to the MAE sum but 400 to the RMSE sum, as much as sixteen rows each 5 MPa off.</p>
+  <p>\( R^2 \) compares the model with the best constant, the test mean: \( R^2 = 0 \) means no better than predicting \( \bar y \), and 1 means perfect. It depends on the spread of the test labels as much as on the model. The same errors give a high \( R^2 \) on a test set with widely spread labels and a low one on a narrow set, so it cannot be compared across families or splits.</p>
+  <div class="example"><p class="exh">Worked example: the three metrics on the concrete page</p>
+    <p><code>public/model/metrics.json</code> gives MAE 3.29 MPa, RMSE 4.37 MPa and \( R^2 = 0.912 \) on 219 test results. Since \( R^2 = 1 - \text{MSE}/s_y^2 \), with \( s_y^2 \) the variance of the test labels, the implied standard deviation of the test strengths is \( s_y = \sqrt{4.37^2/(1-0.912)} \approx 14.7 \) MPa. An \( R^2 \) of 0.91 says the model removes most of a 15 MPa spread; it does not say the error is small for a designer who needs 40 MPa. The ratio RMSE/MAE is \( 4.37/3.29 \approx 1.33 \). For normally distributed errors it would be \( \sqrt{\pi/2} \approx 1.25 \), so the page's errors have slightly heavier tails than a normal curve.</p>
+  </div>
+  <p>The project's verdicts use MAE for three reasons. It is in the target's unit (MPa, K, mN/m), so it reads as "a typical miss". It is robust: one mislabelled row, like concrete row 34 in Chapter 5, moves it far less than it moves RMSE. And its paired difference splits into per-row terms, which makes the group bootstrap of section 6.5 simple. Willmott and Matsuura (2005) make the general case for MAE over RMSE as a measure of average error. The exception proves the rule: the sealed vault was scored by RMSE, because RMSE was the metric written into its registration (<code>lab/preregistration.json</code>). A metric is chosen before the scores, never after them (section 6.7).</p>
+
+  <h3 id="ch-06-2">6.2 An error in log units is a multiplicative factor</h3>
+  <p>Conductivity, corrosion rate, dielectric constant and the elastic moduli span several orders of magnitude, so they are modelled as \( \log_{10} \) values. A log-space error \( \lvert \log_{10}\hat y - \log_{10} y\rvert = \lvert\log_{10}(\hat y/y)\rvert \) is the size of the ratio between prediction and truth, in decades. Write \( f_i = \max(\hat y_i/y_i,\; y_i/\hat y_i) \ge 1 \) for the factor by which row \( i \) is off. Then</p>
+  \[ \text{MAE}_{\log} = \frac1n\sum_i \log_{10} f_i = \log_{10}\Big(\prod_i f_i\Big)^{1/n}, \qquad 10^{\text{MAE}_{\log}} = \Big(\prod_i f_i\Big)^{1/n}. \]
+  <p>So \( 10^{\text{MAE}} \) is the <em>geometric mean</em> of the factor by which predictions are off. The corrosion README's baseline scores 0.78 log units, "a typical factor of about 6 in rate" (\( 10^{0.78} = 6.03 \)), against the mean's 1.03, a factor of 10.7 (<code>domains/corrosives/README.md</code>). Table 6.1 converts the nightly's tree errors (<code>public/pipeline/index.json</code>).</p>
+  <div class="tw"><table>
+    <thead><tr><th>Task</th><th>Trees, log10 MAE</th><th>Typical factor \( 10^{\text{MAE}} \)</th><th>Training mean</th><th>Its factor</th></tr></thead>
+    <tbody>
+      <tr><td>Electrolytes (S/cm)</td><td class="n">1.311</td><td class="n">20.5</td><td class="n">2.026</td><td class="n">106</td></tr>
+      <tr><td>Corrosion (mm/yr)</td><td class="n">0.779</td><td class="n">6.0</td><td class="n">1.027</td><td class="n">10.6</td></tr>
+      <tr><td>pCMC (mol/L)</td><td class="n">0.527</td><td class="n">3.4</td><td class="n">0.899</td><td class="n">7.9</td></tr>
+      <tr><td>Insulators (dielectric constant)</td><td class="n">0.122</td><td class="n">1.33</td><td class="n">0.207</td><td class="n">1.61</td></tr>
+      <tr><td>Bulk modulus Kv (GPa)</td><td class="n">0.092</td><td class="n">1.24</td><td class="n">0.326</td><td class="n">2.12</td></tr>
+    </tbody>
+  </table></div>
+  <p>A factor of 20 in conductivity sounds poor, and for ranking candidates it is. But the electrolyte labels span many decades, and the training mean is off by a factor of about 100. Log errors also cannot be averaged with linear ones, and a log MAE says nothing about direction. A model that is always a factor of 3 high and one that is randomly a factor of 3 off in either direction score the same.</p>
+
+  <h3 id="ch-06-3">6.3 A model is only as good as the strongest baseline it beats</h3>
+  <p>An error has no meaning alone. The project compares every model with three kinds of <em>baseline</em>.</p>
+  <ul>
+    <li><strong>The training mean.</strong> Predicting the mean of the training labels for every row is the floor. The nightly reports it for every task. The <em>skill</em> of a model over it is \( 1 - \text{MAE}_{\text{model}}/\text{MAE}_{\text{mean}} \).</li>
+    <li><strong>A physical rule.</strong> For concrete, the lab calibrated two strength-gain equations (Powers, and the fib model) on TRAIN. On MONITOR they score RMSE 9.66 and 9.08 MPa, against 8.63 for a ridge regression on log age and 15.83 for gradient-boosted trees (<code>lab/README.md</code>). Trees cannot extrapolate in age; a physical curve can.</li>
+    <li><strong>The strongest tree model, tuned.</strong> DEC-004: "A neural network is always judged against tree models trained on the same rows and the same splits, and a tie is recorded as a tie. Beating a simple linear baseline does not count as a result."</li>
+  </ul>
+  <div class="tw"><table>
+    <thead><tr><th>Task</th><th>Mean</th><th>Trees</th><th>Skill of trees</th><th>Network average</th><th>Recommended</th></tr></thead>
+    <tbody>
+      <tr><td>Surface tension (mN/m)</td><td class="n">5.547</td><td class="n">4.844</td><td class="n">12.7%</td><td class="n">5.22</td><td>trees</td></tr>
+      <tr><td>Concrete, fixed mode (MPa, exploratory)</td><td class="n">15.8</td><td class="n">12.06</td><td class="n">23.7%</td><td class="n">6.251</td><td>trees</td></tr>
+      <tr><td>Corrosion (log10)</td><td class="n">1.027</td><td class="n">0.7793</td><td class="n">24.1%</td><td class="n">0.7771</td><td>trees</td></tr>
+      <tr><td>Electrolytes (log10)</td><td class="n">2.026</td><td class="n">1.311</td><td class="n">35.3%</td><td class="n">1.44</td><td>trees</td></tr>
+      <tr><td>pCMC</td><td class="n">0.8991</td><td class="n">0.5266</td><td class="n">41.4%</td><td class="n">0.5846</td><td>trees</td></tr>
+      <tr><td>Insulators (log10)</td><td class="n">0.207</td><td class="n">0.1223</td><td class="n">40.9%</td><td class="n">0.1178</td><td>blend</td></tr>
+      <tr><td>Water solubility (log)</td><td class="n">1.884</td><td class="n">0.7736</td><td class="n">58.9%</td><td class="n">0.7452</td><td>blend</td></tr>
+      <tr><td>Alloys (HV)</td><td class="n">170.4</td><td class="n">59.93</td><td class="n">64.8%</td><td class="n">64.16</td><td>trees</td></tr>
+      <tr><td>Polymers (K)</td><td class="n">88.58</td><td class="n">20.77</td><td class="n">76.6%</td><td class="n">21.96</td><td>blend</td></tr>
+    </tbody>
+  </table></div>
+  <p class="codesrc">Table 6.2. Grouped cross-validated MAE from public/pipeline/index.json (night of 2026-12-11). Skill is computed here from the two columns.</p>
+  <p>Surface tension is the weakest family: the best model beats the mean by 13%. Polymers are the strongest at 77%. The concrete row, a network average of 6.25 against trees at 12.06 MPa, looks like a large network win. It is exploratory (DEC-010), and the next sections show why one average against one tree model is not yet a verdict.</p>
+  <h4>An untuned or under-informed baseline makes any model look good</h4>
+  <p>LES-003 records the first trap. On the family pages, a learning-curve chart compared the network with trees at their first, untuned settings. For polymers the network scored 15.33 K against 17.54 K for untuned trees but 16.37 K for tuned ones. For insulators the trees' lead was understated: 0.1211 for the network against 0.1173 untuned and 0.1116 tuned. LES-011 is the stronger form: crystal networks were first credited against a linear model and then against trees that could not see the structure. Once trees got structure features and a harder split, the networks lost on shear modulus. Since DEC-014 the tree opponent for crystals is the feature set with the lowest validation error, chosen without test rows.</p>
+  <h4>An average against one model credits the average</h4>
+  <p>LES-010: the first overnight report compared the average of 5 network seeds with one tree model. "Averaging several models lowers error for any kind of model, so the headline credited 'the network' with a gain that came from averaging." DEC-013 added fairness lines beside every verdict:</p>
+  <pre><code class="lang-python">def fairness(y, grp, net_ens, singles, trees, trees_top=None):
+    """Checks that the headline comparison (average of several networks against ONE tree model) is not an ensembling effect.
+      singles    one prediction vector per network seed/run (a single network each)
+      trees_top  predictions of an average of several tree models, if available
+    A blend is half the network average and half the trees, with no fitted weight, so it has no selection to be optimistic about."""
+    maes = [float(np.abs(s - y).mean()) for s in singles]
+    vs = [_cmp(s, trees, y, grp) for s in singles]
+    blend = 0.5 * net_ens + 0.5 * trees</code></pre>
+<p class="codesrc">gpu/pipeline/analyze.py, lines 70-77</p>
+  <p>Line 75 scores each single network, and line 76 compares each one with the trees by the paired bootstrap. Line 77 builds a <em>blend</em>: half the network average and half the trees, with no fitted weight, so there is no selection to be optimistic about. The report also compares the network average with the average of the three best tree models when available. The concrete row above shows why this matters: the 5-network average scores 6.25 MPa, but single networks average 12.91, and only 2 of the 5 are clearly better than the trees (<code>public/pipeline/index.json</code>).</p>
+
+  <h3 id="ch-06-4">6.4 The same model scores differently on different splits, and the page's split was a kind one</h3>
+  <p>The concrete page reports a tree MAE of 3.29 MPa on its one 80/20 split by mix. <code>research/nn_vs_trees.json</code> trained the same trees on eight other 80/20 splits by mix and got 4.34, 4.72, 5.25, 3.84, 3.71, 4.35, 3.90 and 3.90 MPa: mean 4.25, standard deviation 0.525. Set against those eight, the page's 3.29 sits \( (3.29 - 4.25)/0.525 \approx -1.8 \) standard deviations below the mean. Nothing was done wrong; the seed-42 draw simply held out mixes that happen to be easier. A reader who saw only 3.29 would expect about 1 MPa less error than the model typically achieves on new mixes. The wording rule (section 6.10) calls such a number "on one split; not repeated".</p>
+  <h4>Comparing two models across splits</h4>
+  <p>The same file compares a 5-network ensemble with the trees on the eight splits. The per-split differences (ensemble minus trees) are \( d_s = \) −0.489, −0.865, −0.068, +0.622, +0.027, +0.415, −0.312, +0.001 MPa. Their mean is \( \bar d = -0.084 \) and their standard deviation \( s_d = 0.477 \). The file reports a \( t \) interval with 7 degrees of freedom:</p>
+  \[ \bar d \pm t_{0.975,7}\,\frac{s_d}{\sqrt 8} = -0.084 \pm 2.365 \times 0.169 = [-0.48,\ +0.31]\ \text{MPa}. \]
+  <p>The interval includes zero: no clear difference. Wins were split 4 to 3 with 1 tie. Even this interval is too narrow. The eight training sets overlap heavily, each sharing most of its mixes with every other, so the eight differences are positively correlated and \( s_d/\sqrt 8 \) understates the uncertainty. Nadeau and Bengio (2003) proposed a corrected variance for this case, multiplying \( s_d^2 \) by \( 1/J + n_{\text{test}}/n_{\text{train}} \) instead of \( 1/J \), with \( J \) splits. With \( J = 8 \) and a 20/80 split the standard error grows from 0.169 to 0.292 and the interval to \( [-0.77,\ +0.61] \) MPa. The correction is a heuristic, not exact, but it points the right way.</p>
+  <h4>Fold assignment moves scores as much as real effects do</h4>
+  <p>The 2026-11-28 audit found the same thing in cross-validation. A family's fixed fold assignment can score better or worse than the average over shuffled assignments of the same groups: electrolytes 1.52 against \( 1.72 \pm 0.07 \), concrete TRAIN 3.07 against \( 3.31 \pm 0.15 \) MPa, surface tension 4.74 against 4.56 mN/m (<code>research/data_audit_2026-11-28.md</code>). DEC-009 had already noted the electrolyte baseline at 1.52 on its fixed folds and 1.59 to 1.71 on reshuffled ones, "too imprecise to rank candidates". DEC-043 is the sharpest case. Trained on the nightly's five reference-group folds instead of on the search's rows, the evolved surface-tension network's difference from the trees on the same 50 TEST groups moved from −0.10 to +0.30 mN/m: "the ranking of these models moves with which rows train them".</p>
+  <aside class="key"><p>A single split is one draw from a distribution of scores. Before comparing two models, ask how wide that distribution is. If the spread from the draw is as large as the difference you hope to see, one split cannot show it.</p></aside>
+
+  <h3 id="ch-06-5">6.5 The paired bootstrap over groups turns two error columns into an interval</h3>
+  <p>Every verdict in the project ("clearly better", "no clear difference") comes from one procedure. DEC-012 states it: "One method is called 'clearly better' only if the whole 95% interval of the error difference excludes zero, using a paired bootstrap that resamples whole groups 2,000 times."</p>
+  <h4>The idea</h4>
+  <p>The <em>bootstrap</em> (Efron 1979) estimates how much a statistic would vary between samples by resampling the one sample you have, with replacement, many times. Each resample stands in for a new test set drawn from the same population. The spread of the statistic across resamples estimates its sampling spread. Three choices make the project's version fit its data:</p>
+  <ul>
+    <li><strong>Resample groups, not rows.</strong> The test set is a sample of groups (mixes, papers, chemical systems), and rows within a group are correlated (Chapter 5). Resampling rows treats a 70-row paper as 70 independent pieces of evidence.</li>
+    <li><strong>Pair the two models.</strong> Both models are scored on the same resampled rows, and the statistic is the difference of their errors. Whatever makes a resample hard for one model usually makes it hard for the other, and the difference cancels that shared part.</li>
+    <li><strong>Read a percentile interval.</strong> The 95% interval is the 2.5th to 97.5th percentile of the 2,000 resampled differences. If it lies wholly below zero, A is clearly better; wholly above, B is; otherwise there is no clear difference.</li>
+  </ul>
+  <h4>The algorithm</h4>
+  <p>Let the test rows fall into groups \( g = 1, \dots, G \). For group \( g \), let \( n_g \) be its row count and \( S^A_g = \sum_{i \in g} \lvert e^A_i\rvert \), \( S^B_g \) the summed absolute errors of models A and B. A resample draws \( G \) group indices \( g_1,\dots,g_G \) uniformly with replacement, and computes</p>
+  \[ \Delta^{*} = \frac{\sum_{k=1}^{G} \big(S^A_{g_k} - S^B_{g_k}\big)}{\sum_{k=1}^{G} n_{g_k}}, \]
+  <p>the MAE of A minus the MAE of B on the rows of the drawn groups, each counted as often as drawn. Dividing by the drawn row count keeps it an error per row, so large groups weigh more, as they do in the point estimate.</p>
+  <pre><code class="lang-python">def paired_group_bootstrap(err_a, err_b, group, B=2000, seed=909):
+    # per group: row count n_g and summed absolute errors S_g for A and B
+    n, SA, SB = sums_by_group(group, err_a, err_b)
+    point = (SA.sum() - SB.sum()) / n.sum()       # MAE(A) - MAE(B) on all rows
+    rng = random_generator(seed)
+    diffs = []
+    for b in range(B):
+        k = rng.integers(0, G, size=G)            # G groups, with replacement
+        diffs.append((SA[k].sum() - SB[k].sum()) / n[k].sum())
+    lo, hi = percentile(diffs, 2.5), percentile(diffs, 97.5)
+    verdict = 'A clearly better' if hi &lt; 0 else 'B clearly better' if lo &gt; 0 else 'no clear difference'
+    return point, (lo, hi), verdict</code></pre>
+  <p class="codesrc">Pseudocode written for this book.</p>
+  <p>The project's implementation does exactly this, vectorised:</p>
+  <pre><code class="lang-python">def _paired(err_a, err_b, formulas):
+    """Bootstrap over formulas of MAE(a) - MAE(b); returns (diff, lo, hi, share of formulas where a is better)."""
+    names, inv = np.unique(formulas, return_inverse=True)
+    n = len(names)
+    cnt = np.bincount(inv, minlength=n).astype(float)
+    sa, sb = np.bincount(inv, weights=err_a, minlength=n), np.bincount(inv, weights=err_b, minlength=n)
+    rng = np.random.default_rng(909)
+    draws = rng.integers(0, n, size=(B, n))
+    diffs = (sa[draws].sum(1) - sb[draws].sum(1)) / cnt[draws].sum(1)
+    d = (sa.sum() - sb.sum()) / cnt.sum()
+    better = float(np.mean(sa / cnt &lt; sb / cnt))
+    return float(d), float(np.percentile(diffs, 2.5)), float(np.percentile(diffs, 97.5)), better</code></pre>
+<p class="codesrc">gpu/structure/compare_structure.py, lines 50-61</p>
+  <p>Line 52 maps each group name to an integer with <code>np.unique(..., return_inverse=True)</code>. Line 54 counts rows per group, and line 55 sums each model's absolute errors per group with <code>np.bincount(..., weights=...)</code>. Line 56 fixes the random stream (seed 909), so every comparison in a report uses the same resamples. Line 57 draws all \( B \times G \) group indices at once (<code>B</code> is 2,000, set at the top of the file). Line 58 is the formula for \( \Delta^* \) for all 2,000 resamples. Line 59 is the point estimate, line 60 the share of groups on which A has the lower mean error, and line 61 returns the 2.5th and 97.5th percentiles. The nightly analysis and the one-off A/B tests call this function, and DEC-043 used it too. The lab's JavaScript scorer does the same for the vault, with RMSE instead of MAE:</p>
+  <pre><code class="lang-js">// Mix-grouped bootstrap (by g), fixed resamples so every model and every paired difference uses the same ones.
+export const BOOTSTRAP = { resamples: 2000, seed: 909, unit: 'mix group g' }
+export function groupResamples(g, B = BOOTSTRAP.resamples, seed = BOOTSTRAP.seed) {
+  const groups = [...new Set(g)], rowsOf = new Map(groups.map((x) =&gt; [x, []]))
+  g.forEach((x, i) =&gt; rowsOf.get(x).push(i))
+  const rng = seeded(seed)
+  return Array.from({ length: B }, () =&gt; Array.from({ length: groups.length }, () =&gt; rowsOf.get(groups[Math.floor(rng() * groups.length)])).flat())
+}
+const rmseIdx = (p, y, idx) =&gt; Math.sqrt(idx.reduce((s, i) =&gt; s + (p[i] - y[i]) ** 2, 0) / idx.length)
+const ci = (v) =&gt; { const s = [...v].sort((a, b) =&gt; a - b); return [s[Math.floor(0.025 * s.length)], s[Math.ceil(0.975 * s.length) - 1]] }</code></pre>
+<p class="codesrc">lab/scoring2.mjs, lines 65-74</p>
+  <p><code>groupResamples</code> builds 2,000 lists of row indices, each the concatenated rows of \( G \) groups drawn with <code>seeded(909)</code>, and reuses them for every model, so every difference is paired. <code>ci</code> sorts the 2,000 values and takes positions \( \lfloor 0.025B \rfloor = 50 \) and \( \lceil 0.975B \rceil - 1 = 1949 \), a convention the file's header states because percentile definitions differ between libraries.</p>
+  <div class="example"><p class="exh">Worked example: five groups by hand</p>
+    <p>Take the five largest reference groups of the surface-tension family's out-of-fold predictions (<code>public/pipeline/tab_cleaning_tension.json</code>), with the nightly network as A and the trees as B. Group 119 is the 70-row Pałkowski series of DEC-039.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Group</th><th>Rows \( n_g \)</th><th>\( S^A_g \) network</th><th>\( S^B_g \) trees</th><th>Mean difference</th></tr></thead>
+      <tbody>
+        <tr><td>119</td><td class="n">70</td><td class="n">837.08</td><td class="n">845.81</td><td class="n">−0.125</td></tr>
+        <tr><td>7</td><td class="n">60</td><td class="n">252.05</td><td class="n">203.45</td><td class="n">+0.810</td></tr>
+        <tr><td>23</td><td class="n">46</td><td class="n">108.75</td><td class="n">91.18</td><td class="n">+0.382</td></tr>
+        <tr><td>70</td><td class="n">24</td><td class="n">139.61</td><td class="n">133.82</td><td class="n">+0.241</td></tr>
+        <tr><td>120</td><td class="n">21</td><td class="n">139.60</td><td class="n">105.51</td><td class="n">+1.623</td></tr>
+      </tbody>
+    </table></div>
+    <p>On all five groups (221 rows) the point estimate is \( (1477.09 - 1379.77)/221 = 0.440 \) mN/m: the network is worse. Now draw two resamples of five groups each:</p>
+    <ul>
+      <li>Groups 119, 119, 7, 70, 120: rows \( 70+70+60+24+21 = 245 \); \( \Delta^* = (2205.42 - 2134.40)/245 = 0.290 \).</li>
+      <li>Groups 7, 23, 23, 120, 70: rows 197; \( \Delta^* = (748.76 - 625.14)/197 = 0.628 \).</li>
+    </ul>
+    <p>The first resample draws the big group 119, where the two models are nearly level, twice, so the difference shrinks. The second misses it, so the difference grows. With only five groups there are just 126 distinct resamples, and weighting them by their probabilities gives a 95% interval of about \( [0.05,\ 0.95] \). That is wide, because five groups carry little information whatever their 221 rows suggest.</p>
+  </div>
+  <h4>The full comparison, reproduced</h4>
+  <p>Run on all 972 rows in 190 groups (sizes 1 to 70, median 3), a script written for this book that repeats the same computation reproduces the published verdict. The network minus trees is +0.3758 mN/m with interval \( [0.1529,\ 0.5957] \), against the published +0.3756 \( [0.1529,\ 0.5955] \); the last digits differ because the exported predictions are rounded to two decimals. The trees are clearly better. The blend minus trees gives +0.0919 \( [-0.0214,\ 0.2016] \): no clear difference. Figure 6.1 shows the 2,000 resampled differences for the first comparison.</p>
+  <figure class="fig"><svg viewBox="0 0 720 300" role="img" aria-label="Histogram of 2,000 bootstrap differences between network and tree errors, with the 95% interval from 0.153 to 0.596 lying wholly above zero">
+    <g class="soft" stroke="currentColor" stroke-width="0.5">
+      <rect x="123.2" y="229.2" width="29.6" height="0.8"/><rect x="154.7" y="224.2" width="29.6" height="5.8"/><rect x="186.3" y="217.2" width="29.6" height="12.8"/><rect x="217.9" y="197.0" width="29.6" height="33.0"/><rect x="249.5" y="168.2" width="29.6" height="61.8"/><rect x="281.1" y="121.6" width="29.6" height="108.4"/><rect x="312.6" y="91.1" width="29.6" height="138.9"/><rect x="344.2" y="80.0" width="29.6" height="150.0"/><rect x="375.8" y="114.6" width="29.6" height="115.4"/><rect x="407.4" y="136.5" width="29.6" height="93.5"/><rect x="438.9" y="174.0" width="29.6" height="56.0"/><rect x="470.5" y="201.6" width="29.6" height="28.4"/><rect x="502.1" y="219.7" width="29.6" height="10.3"/><rect x="533.7" y="222.2" width="29.6" height="7.8"/><rect x="565.3" y="229.6" width="29.6" height="0.4"/><rect x="596.8" y="229.6" width="29.6" height="0.4"/><rect x="628.4" y="229.6" width="29.6" height="0.4"/>
+    </g>
+    <path d="M60 230 L660 230 M123.2 230 L123.2 236 M249.5 230 L249.5 236 M375.8 230 L375.8 236 M502.1 230 L502.1 236 M628.4 230 L628.4 236" fill="none" stroke="currentColor"/>
+    <g font-size="13" text-anchor="middle">
+      <text x="123.2" y="252">0</text><text x="249.5" y="252">0.2</text><text x="375.8" y="252">0.4</text><text x="502.1" y="252">0.6</text><text x="628.4" y="252">0.8</text>
+      <text x="360" y="285">MAE(network) − MAE(trees), mN/m, 2,000 group resamples</text>
+    </g>
+    <path d="M123.2 40 L123.2 230" fill="none" stroke="currentColor" stroke-dasharray="4 4" class="mut"/>
+    <text x="130" y="52" font-size="13" class="mut">zero</text>
+    <path class="acc" d="M219.8 28 L499.4 28 M219.8 20 L219.8 36 M499.4 20 L499.4 36 M360.5 22 L360.5 34" fill="none" stroke="currentColor" stroke-width="3"/>
+    <text x="510" y="33" font-size="13">95% interval 0.153 to 0.596</text>
+    <path d="M360.5 40 L360.5 76" fill="none" stroke="currentColor" class="mut"/>
+    <text x="366" y="70" font-size="13" class="mut">point 0.376</text>
+  </svg><figcaption>Figure 6.1. The 2,000 resampled values of MAE(network) minus MAE(trees) for surface tension, resampling whole reference groups (computed for this book from public/pipeline/tab_cleaning_tension.json). The highlighted bar is the 95% percentile interval; it lies wholly above zero, so the trees are clearly better.</figcaption></figure>
+  <h4>Why groups, and why paired: the numbers</h4>
+  <p>The same script measured what the two choices change. Resampling rows instead of groups gives the interval \( [0.190,\ 0.562] \) with standard deviation 0.093, against 0.113 for groups. The variance ratio \( (0.113/0.093)^2 \approx 1.48 \) is the design effect of Chapter 5. For the blend, the row bootstrap's interval \( [-0.006,\ 0.185] \) is barely across zero, so with a less lucky draw it would have declared a difference the groups do not support. Dropping the pairing does far more damage. Resampling each model's groups independently gives \( [-1.10,\ 1.90] \) with standard deviation 0.77, about seven times wider, because the two models' absolute errors have correlation 0.81 across rows. Hard rows are hard for both. For a difference, \( \operatorname{Var}(A - B) = \operatorname{Var}A + \operatorname{Var}B - 2\operatorname{Cov}(A,B) \), and pairing keeps the covariance term that unpaired resampling throws away.</p>
+  <h4>What the interval does not cover</h4>
+  <p>The interval has its own Monte Carlo error: with 2,000 resamples the 2.5% endpoint is uncertain by roughly 0.007 here, so a verdict whose endpoint sits within that distance of zero is fragile. More important, the bootstrap treats the trained models as fixed. It measures how the comparison would vary over new test groups, not over retraining with new seeds or a new fold split. That is why the wording table asks for each single seed as well as the average (section 6.10), and why section 6.4's spread across splits remains a separate question.</p>
+
+  <h3 id="ch-06-6">6.6 Choosing the best of many settings on the same rows makes the winner look better than it is</h3>
+  <p>The nightly trains many network settings and several tree models for each family. Pick the one with the lowest cross-validated error and report that error, and the number is biased low. Section 5.8 gave the size: among \( K \) equally good candidates with noise \( \sigma \), the winner looks about \( \sigma\,\mathbb E[\max_k Z_k] \) too good, roughly \( 2.9\sigma \) for \( K = 288 \). DEC-012 puts it in a phrase, "So a sweep cannot win by being the best of many", and fixes it by <em>cross-fitting</em>:</p>
+  <pre><code class="lang-python">def crossfit(P, y, folds):
+    """P: [candidates, rows] out-of-fold predictions. For each fold, take the candidate with the lowest MAE on the OTHER folds
+    and keep its predictions on this fold. Returns (predictions [rows], chosen candidate per fold)."""
+    err = np.abs(P - y)
+    out, chosen = np.empty(len(y)), []
+    for f in range(int(folds.max()) + 1):
+        c = int(np.argmin(err[:, folds != f].mean(axis=1)))
+        out[folds == f] = P[c, folds == f]
+        chosen.append(c)
+    return out, chosen</code></pre>
+<p class="codesrc">gpu/pipeline/analyze.py, lines 42-51</p>
+  <p><code>P</code> holds every candidate's out-of-fold predictions. For each fold <code>f</code>, line 48 picks the candidate with the lowest MAE on the <em>other</em> folds, and line 49 keeps that candidate's predictions on fold <code>f</code> only. The resulting column has one prediction per row, each chosen without looking at that row's fold. Its error is an honest estimate of "run the selection procedure, then predict new groups", including the cost of sometimes choosing badly. Different folds may choose different candidates; the list <code>chosen</code> records which.</p>
+  <p>Cross-fitting removes selection bias within one dataset. It cannot help when the selection score and the target differ. DEC-038 shows this winner's curse in the open. In the surface-tension search, the random-search arm found the individual with the best search score (4.389 mN/m against the evolved winner's 4.516). On the untouched TEST groups that individual scored 5.430, the evolved one 4.697. "On this family the search CV cannot rank settings about 0.1 mN/m apart." The vault failure (LES-006) is the same pattern at a larger scale: the champion led on MONITOR and lost on the sealed later ages.</p>
+
+  <h3 id="ch-06-7">6.7 Every extra comparison is another chance to be fooled, so one primary line decides</h3>
+  <p>A 95% interval excludes zero by chance 5% of the time when there is no real difference. Run \( m \) independent comparisons and the chance that at least one does is \( 1 - 0.95^m \): 14% for 3, 23% for 5, 40% for 10 and 64% for 20. This is the <em>multiple comparisons</em> problem. Gelman and Loken (2014) describe a subtler version, the <em>garden of forking paths</em>. An analyst who runs only one test, but would have chosen a different metric, subset or model had the data looked different, has in effect made many comparisons. Simmons, Nelson and Simonsohn (2011) showed how a few such free choices can make almost any result look significant.</p>
+  <p>The project's defence is structural: one <em>primary line</em>, written in advance, decides. Every other line is reported and "decides nothing". The decision log shows the forks the project declined to take:</p>
+  <ul>
+    <li><strong>A better-looking metric found afterwards.</strong> On the first TBmBJ night, the network average and the trees tied on MAE (0.5627 against 0.5628 eV). The network's median error was far lower (0.115 against 0.208 eV), but DEC-024 rejected it: "the median is not the measure the rule named, and it was noticed after the result".</li>
+    <li><strong>A better-looking model found afterwards.</strong> In DEC-032, the pre-chosen extra-trees model got clearly worse with the Materials Project rows, +0.0074 \( [+0.0002,\ +0.0147] \), while all four histogram-boosting variants improved. Merging anyway "because histogram boosting improved" was rejected: "choosing the model after seeing the result is the forking path the rule exists to prevent".</li>
+    <li><strong>A near miss.</strong> DEC-036: the dielectric crystal network was 14% better on point estimate, \( -0.0172 \) \( [-0.0360,\ +0.0033] \), with no clear difference. Counting it as a win, or adding seeds and rescoring, were both rejected.</li>
+    <li><strong>A miss by 0.1 point.</strong> DEC-041: the split interval covered 84.9% of flagged surface-tension rows against a required 85%. "The rule decides, also on a 0.1-point miss." The network would have passed, but "choosing another model after the result would choose the outcome".</li>
+    <li><strong>A clear result on the wrong rows.</strong> DEC-028: the shear blend was clearly better than the trees on the test crystals, \( -0.0059 \) \( [-0.0083,\ -0.0033] \). Those crystals are re-scored every night, so the decision was moved to validation crystals. There, under a rule written before the numbers existed, the blend was again clearly better, \( -0.00657 \) \( [-0.00875,\ -0.00439] \) (DEC-034).</li>
+  </ul>
+
+  <h3 id="ch-06-8">6.8 Pre-registration fixes the rule, the opponents and the guesses before the run</h3>
+  <p><em>Pre-registration</em> means writing down, before any result exists, what will be compared, on which rows, with which metric, and what outcome counts as success. Then the rule is followed whatever the outcome. The protocol (section 4) asks for the success criterion and metrics, the split and its hashes, the baselines and variants, every selection rule, the code and versions, the interval method and resampling unit, and planned subgroups. It adds: "Do not add a model to the comparison after seeing sealed results." DEC-019 names the cheapest form: "A pass condition written after the numbers are seen is worth little. Fixing it in committed code before the run is the cheapest form of registration."</p>
+  <h4>The lab's registration, version 1 and version 2</h4>
+  <p>The vault had two registrations, both kept. Version 1 (<code>lab/preregistration_v1.json</code>, created 06:27:58 UTC on 2026-11-21) listed 13 models, compared the champion with 7, and used 1,000 resamples. An audit before the opening (LES-005) found the strongest baselines missing, an unfair comparison with the random-search control, code that was not pinned, and missing disclosures. Version 2 (<code>lab/preregistration.json</code>, 06:40:42) fixed all four. It compares against 10 models, including the random-search winner retrained exactly like the champion. It records the SHA-256 of 20 lab code files, the data tiers and the library versions, uses 2,000 group resamples with <code>seeded(909)</code>, and lists 7 disclosures. Its criterion: the champion succeeds if the upper end of the 95% interval of RMSE(champion) minus RMSE(best comparison model) is below zero.</p>
+  <p>The primary line failed: +2.43 MPa, interval 1.08 to 3.74 (DEC-008). The secondary lines were reported and decided nothing: against the retrained random-search winner +0.79 (−0.94 to +2.38), and against a per-mix curve model −1.52 (−2.70 to −0.27) (<code>lab/results/vault_opening_console.txt</code>). Without registration, a reader could have picked the secondary line where the champion wins and called it the result.</p>
+  <h4>Registration in the GPU kit, with guesses</h4>
+  <p>Since then, each one-off test in <code>gpu/README.md</code> has a section written and pushed before the run. The section on the dielectric network (section 4) holds DEC-036's rule. The section "Evolution on the weakest family" (rule committed in bd591e3 and pushed as 761a0cb before any TEST number existed; DEC-038) also has a list headed "Guesses written before the run (no data behind them)": evolved clearly better than trees about 10%, than the current settings about 30%, than the random winner about 10%, the blend than trees about 15%. Two lines came out clearly better and two did not. Writing guesses down shows how surprised to be, and over many tests whether the team's intuition is calibrated. The sections "Outside-training rule" (DEC-040, commit a5edd64), "Split 90% interval" (DEC-041, 986138a) and "Evolved settings on the nightly's folds" (DEC-043, b7b1b3c) follow the same pattern. The one-off A/B script writes its rule into its own docstring: adopt the new rows "unless the blend with them is clearly worse":</p>
+  <pre><code class="lang-python">    rows = {m: compare(ds_b.y, ds_b.groups, mb[m], ma[m][:n]) for m in ('blend', 'network average', 'trees')}
+    decided = rows[t['model']]
+    adopt = decided['ci95'][0] &lt;= 0</code></pre>
+<p class="codesrc">gpu/pipeline/ab.py, lines 65-67</p>
+  <p>Line 65 compares three models with and without the new rows on the original rows only. Line 66 picks the model the rule named. Line 67 is the rule: adopt unless the interval's lower end is above zero.</p>
+
+  <h3 id="ch-06-9">6.9 Nine questions to answer before opening sealed data</h3>
+  <p>Section 8 of <code>docs/ISOLATED_MODEL_TRAINING_PROTOCOL.md</code> closes with a checklist and a rule: "If any answer is 'no,' stop before opening sealed data. Fix the protocol or explicitly downgrade the result to exploratory."</p>
+  <ol>
+    <li><strong>"Have I identified the independent group and prevented group leakage?"</strong> Chapter 5: name the unit, and keep each unit on one side of every split.</li>
+    <li><strong>"Are all sealed labels inaccessible to training, tuning, and model-selection code?"</strong> A guard that makes reads throw, plus a static scan, not a promise.</li>
+    <li><strong>"Are transformations and learned preprocessing fitted on TRAIN only?"</strong> Scalers, imputers and target-derived features use only training rows of each fold. The median fill of Chapter 5 is a small, label-free exception that has not been measured.</li>
+    <li><strong>"Are baselines and the metric fixed before final scoring?"</strong> The registration lists the opponents and the metric. LES-005 is what happens otherwise.</li>
+    <li><strong>"Can I reproduce the run from its command, commit, versions, seeds, and data hashes?"</strong> The code manifest, the seeds and <code>data_sha256</code> (Chapter 5) exist to make the answer yes.</li>
+    <li><strong>"Are checkpoints and results saved without overwriting prior runs?"</strong> Write-once files (flag <code>'wx'</code>) and append-only archives, so a bad run cannot erase a good one or the record of a bad one.</li>
+    <li><strong>"Does the local job run without hosted model/API calls?"</strong> A result that depends on an outside service cannot be reproduced and may send data out.</li>
+    <li><strong>"Is GPU use measured and optional, with CPU fallback and a parity check?"</strong> The same code must give comparable answers on the laptop's card and on a CPU (Chapter 13).</li>
+    <li><strong>"Is every claim labeled as measured, predicted, simulated, or post-hoc as appropriate?"</strong> The label belongs to the number, wherever it is copied.</li>
+  </ol>
+
+  <h3 id="ch-06-10">6.10 The wording table matches the strength of each sentence to the test behind it</h3>
+  <p><code>docs/AGENTS.md</code> turns verdicts into sentences with a fixed table. Its preamble: "Match the strength of a sentence to the test behind it. The interval is the 95% paired-bootstrap interval of (error of A minus error of B), resampling whole groups, against the strongest baseline chosen without test rows. Use the report's own three labels. If two rows apply, the weaker wording wins." The first two columns below are the table verbatim; the third is an example from the repository added for this book.</p>
+  <div class="tw"><table>
+    <thead><tr><th>What the test showed</th><th>Wording</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Whole interval on one side of zero for the average and for every single seed or run</td><td>Direct statement naming the winner, the opponent, the split and the interval: "A clearly better than B on held-out systems: -0.083 [-0.091, -0.076] eV/atom"</td><td>DEC-021: the strongest trees clearly better than the shear-modulus network average on held-out systems, +0.0137 [+0.00906, +0.0187] log10 GPa, and than each of the 3 runs (exploratory: that split had been scored before)</td></tr>
+      <tr><td>Whole interval on one side of zero for the average of N runs, but not for every single run</td><td>"The average of N networks is clearly better than one tree model; one network at a time is clearly better in K of N" (give K, and the result against the average of the 3 best tree models)</td><td>Water solubility: the average of 5 networks is clearly better than one tree model, −0.0284 [−0.0398, −0.0170]; one network at a time is clearly better in 0 of 5. The index file does not carry the line against the 3 best tree models, so that sentence stays incomplete here.</td></tr>
+      <tr><td>Interval includes zero</td><td>"No clear difference", with the interval (older files say "not distinguishable" or "a tie"; never "comparable", "matches" or "as good as")</td><td>Shear modulus, network average against trees: no clear difference, +0.00094 [−0.00376, +0.00566]</td></tr>
+      <tr><td>A number with no interval behind it (one seed, one unrepeated split)</td><td>Qualified, naming the gap: "on one seed; not repeated"</td><td>The concrete page's 3.29 MPa: on one split; not repeated (eight other splits gave 3.71 to 5.25)</td></tr>
+      <tr><td>Rows that already informed a choice: every concrete score from <code>gpu/</code>, a fixed test split scored before, anything on the opened vault rows</td><td>Add "exploratory" (vault rows: "post-hoc") to whichever wording above applies</td><td>Concrete, fixed mode: exploratory; the average of 5 networks is clearly better than one tree model, −5.80 [−7.46, −4.16] MPa; one network at a time is clearly better in 2 of 5</td></tr>
+      <tr><td>A rehearsal (<code>-Rehearsal</code>) or a smoke run</td><td>No result sentence. Say only that the code ran; its numbers mean nothing</td><td>The evolution smoke run: its intervals were used only to guess widths, and the guess (±0.3 to ±0.4) proved too narrow (±0.6)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Row 1 asks for the most: the average and every single seed must agree, so the claim survives retraining as well as resampling of the test. Row 2 exists because of LES-010. An average can be clearly better while no single network is, and a reader deploying one network deserves to know. Row 3 bans the words that turn "we could not tell" into "they are equal". An interval of \( [-0.004, +0.006] \) is consistent with either model being slightly better. Row 4 covers numbers like the page's 3.29, which section 6.4 showed to be a kind draw. Row 5 attaches a provenance label to any of the above: a test that informed a choice cannot confirm it (Chapter 5). Row 6 exists because rehearsal numbers come from tiny settings (2 seeds, 3 epochs) and look like results. "If two rows apply, the weaker wording wins": the DEC-021 example meets row 1's test, but row 5 still adds "exploratory".</p>
+  <p>The table and the five questions below are adapted from the get-physics-done project (Apache 2.0), as the file records.</p>
+
+  <h3 id="ch-06-11">6.11 Five questions before saying "done"</h3>
+  <p><code>docs/AGENTS.md</code> requires five questions before any message that says a result is done, verified, ready or better, with the answers to 2, 3 and 4 in the message.</p>
+  <ol>
+    <li><strong>Asked versus meant.</strong> What was literally asked, and what does the person actually want? A request for "the network's error" from someone choosing a model means "the network against the strongest baseline".</li>
+    <li><strong>Cheap wins.</strong> "Name at least two ways this result could look good without being good." The file lists the ones caught so far: an average against one tree (LES-010); a formula split or near-copies behind a claim about unseen material (LES-001, LES-011); an untuned or under-informed baseline (LES-003, LES-011); a choice made after looking at the rows it is scored on (LES-005, LES-006); different rows or training length (LES-002, LES-013); code never run on the target machine (LES-007, LES-009). Also: a gain on one seed, and a rehearsal's numbers quoted as a result.</li>
+    <li><strong>Strongest objection.</strong> Write the first thing a careful reviewer would say, then fix it or state it next to the claim.</li>
+    <li><strong>Not checked.</strong> Name every claim not backed by a file opened or a check run, and tag numbers from memory <code>[UNVERIFIED - from memory]</code>. "Roughly" and "as expected" name nothing.</li>
+    <li><strong>Revise, or say what cannot be done.</strong> "Reporting the result as done while one of the checks above failed is not" a correct answer.</li>
+  </ol>
+  <p>The same file adds a line that governs this whole book: "A result far from what was expected is reported as it is, not explained away."</p>
+
+  <h3 id="ch-06-12">6.12 Twenty-five lessons: how results looked good without being good</h3>
+  <p>The decision log records every mistake as a lesson (LES) row, with what happened, why it matters, what changed and the evidence. Each is a case study in the gap between looking good and being good. Table 6.3 summarises all twenty-five; Chapter 18 tells several in full.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Row</th><th>What looked fine</th><th>What it really was, and what changed</th></tr></thead>
+    <tbody>
+      <tr><td>LES-001</td><td>Concrete MAE 4.46 MPa on held-out mixes</td><td>Mixes matched only after 1 kg rounding (355 mixes, not 306), so near-copies crossed the split; 5 kg rule and a leak assertion</td></tr>
+      <tr><td>LES-002</td><td>Network bound "better calibrated", 92.7%</td><td>Looser split and hand-typed app figures; with the same grouping 81% and MAE 5.29 against 3.29</td></tr>
+      <tr><td>LES-003</td><td>Network ahead of trees on family pages</td><td>Trees at first settings; tuned trees shrink or reverse the gap (polymers 17.54 to 16.37 K)</td></tr>
+      <tr><td>LES-004</td><td>Alloy candidates "supported by tested alloys of this route"</td><td>Other routes counted as support; fixed, the rule removed 147 of 371 candidates instead of 5</td></tr>
+      <tr><td>LES-005</td><td>A registration ready for the vault</td><td>Audit found missing baselines, an unfair control, unpinned code; version 2 before opening</td></tr>
+      <tr><td>LES-006</td><td>Champion ahead on MONITOR, 8.30 against 8.63</td><td>Lost on the sealed later ages, 11.50 against 9.07; reported as a failure</td></tr>
+      <tr><td>LES-007</td><td>A GPU kit tested and working</td><td>Tested on Linux CPU only; Windows paths broke the smoke test; Windows-only tests added</td></tr>
+      <tr><td>LES-008</td><td>Documents naming an RTX 5080</td><td>The card reports an RTX 5070 Laptop GPU with 8 GB; documents made hardware-neutral, and a check prints the actual GPU</td></tr>
+      <tr><td>LES-009</td><td>A copy-paste command for PowerShell</td><td>Used <code>^</code>, which only cmd.exe accepts; PowerShell needs the backtick</td></tr>
+      <tr><td>LES-010</td><td>"The network" beats trees overnight</td><td>An average of 5 seeds against one tree; fairness lines added (DEC-013)</td></tr>
+      <tr><td>LES-011</td><td>Crystal networks 43% better</td><td>Against a linear model, then structure-blind trees on a formula split; shear lost, bulk tied</td></tr>
+      <tr><td>LES-012</td><td>Launcher reported "resumed"</td><td>Every run overwrote the pointer file, so an interrupted cycle would never have resumed; caught in code review</td></tr>
+      <tr><td>LES-013</td><td>A fair finalist comparison</td><td>150 epochs against 100; caught in review before the run</td></tr>
+      <tr><td>LES-014</td><td>Unchanged task key, so nothing to retrain</td><td>The key hashed a stale cache; source stamp added</td></tr>
+      <tr><td>LES-015</td><td>Registry says the task is trained</td><td>Half-finished tasks recorded as done and never retried</td></tr>
+      <tr><td>LES-016</td><td>A cool-down that protects the card</td><td>With two jobs sharing it the card never cools, so each job waited up to 15 idle minutes</td></tr>
+      <tr><td>LES-017</td><td>Predictions independent of atom order</td><td>Ties among the 12 nearest neighbours depend on listing order; open when written</td></tr>
+      <tr><td>LES-018</td><td>The tie fix in code</td><td>A fix in code does not fix numbers already measured; they must be re-measured</td></tr>
+      <tr><td>LES-019</td><td>Shear blend clearly better, −0.0052</td><td>Under the fixed rule −0.00158 [−0.00432, +0.00113], no clear difference</td></tr>
+      <tr><td>LES-020</td><td>A known cause for a failed night</td><td>Inferred from a result code without reading any log; the second failure came with the fix in place</td></tr>
+      <tr><td>LES-021</td><td>Task Scheduler: run ended</td><td>The pipeline was still training; a live run was read as dead</td></tr>
+      <tr><td>LES-022</td><td>A finished job</td><td>Printing to a lost console raised OSError and the job was recorded as failed</td></tr>
+      <tr><td>LES-023</td><td>A wake timer that starts the night</td><td>Modern Standby ignored it; keep the laptop awake on mains power</td></tr>
+      <tr><td>LES-024</td><td>Valid inputs give finite predictions</td><td><code>log1pAuto</code> turned values below −1 into NaN silently; open when written</td></tr>
+      <tr><td>LES-025</td><td>The NaN defect</td><td>Fixed with a signed log that equals log1p on every training value, so no stored result changed</td></tr>
+    </tbody>
+  </table></div>
+  <p class="codesrc">Table 6.3. Source: docs/DECISIONS.md, rows LES-001 to LES-025.</p>
+  <p>The rows fall into four families. <strong>Wrong question</strong>: LES-001, -002, -004 and -011 measured something easier than the claim. <strong>Weak opponent or unfair contest</strong>: LES-003, -010, -011 and -013. <strong>Selection after looking</strong>: LES-005, -006 and -019, where the defence is registration and re-measurement. <strong>Infrastructure that reports success without achieving it</strong>: LES-007 to -009, -012, -014 to -016 and -020 to -025. The last family matters as much as the statistics. A pipeline that silently skips, mislabels or misreports a run produces numbers that are wrong before any statistics begin.</p>
+
+  <h3 id="ch-06-13">6.13 Open questions</h3>
+  <ul>
+    <li>The paired bootstrap ignores retraining variance. Should the primary interval resample seeds as well as groups, as the single-seed lines do informally?</li>
+    <li>The audit's fix 7, reporting the mean over several shuffled fold partitions beside the fixed one, has no decision row yet. Would it change any recommendation?</li>
+    <li>How calibrated are the written guesses? With the four guesses of DEC-038 and the two of DEC-040 there are too few to tell.</li>
+  </ul>
+
+  <div class="exercises"><h3 id="ch-06-ex">Exercises</h3><ol>
+    <li>Show that the constant minimising MAE on the labels 10, 20, 30, 40 and 100 is 30, and the one minimising RMSE is 40. What does this say about which metric one outlier moves?
+      <details><summary>Answer</summary>MAE is minimised by the median, 30 (total absolute error 100). RMSE is minimised by the mean, 40. The 100 pulls the mean up by 10 but leaves the median where it is, so squared-error fits and RMSE are moved by outliers, MAE much less.</details></li>
+    <li>An electrolyte model has log10 MAE 1.311. What is its typical multiplicative error? If a better model reached 1.0, by what factor would the typical error shrink?
+      <details><summary>Answer</summary>\( 10^{1.311} \approx 20.5 \). At 1.0 the factor is 10, so typical error shrinks by \( 10^{0.311} \approx 2.05 \).</details></li>
+    <li>In the five-group example, compute \( \Delta^* \) for the resample 120, 120, 120, 7, 7.
+      <details><summary>Answer</summary>Rows \( 3 \times 21 + 2 \times 60 = 183 \). Network \( 3 \times 139.60 + 2 \times 252.05 = 922.90 \); trees \( 3 \times 105.51 + 2 \times 203.45 = 723.43 \). \( \Delta^* = 199.47/183 \approx 1.09 \) mN/m.</details></li>
+    <li>The unpaired bootstrap gave an interval about seven times wider than the paired one. Using \( \operatorname{Var}(A-B) \), explain why, given a correlation of 0.81 between the models' absolute errors.
+      <details><summary>Answer</summary>\( \operatorname{Var}(A-B) = \operatorname{Var}A + \operatorname{Var}B - 2\rho\sqrt{\operatorname{Var}A\operatorname{Var}B} \). With similar variances \( v \) this is \( 2v(1-\rho) \) when paired, against \( 2v \) unpaired, so the standard deviation ratio is \( 1/\sqrt{1-\rho} \). The row correlation 0.81 alone would give about 2.3. The observed ratio, \( 0.77/0.113 \approx 6.8 \), implies that the two models' resampled MAEs correlate at about 0.98. Which groups are drawn is the main source of variation, and pairing shares it between the models; unpaired resampling draws it twice.</details></li>
+    <li>A colleague runs 12 network settings, reports the one with the lowest cross-validated MAE, and says it beats the trees. Name two problems and the project's fix for each.
+      <details><summary>Answer</summary>Selection bias: the best of 12 looks good partly by luck; fix by cross-fitting (DEC-012). Unfair contest if an average of seeds is compared with one tree, or the trees are untuned; fix by fairness lines and a tuned, validation-chosen opponent (DEC-013, LES-003). A verdict also needs a paired group interval.</details></li>
+    <li>DEC-041's interval covered 84.9% of flagged rows against a required 85%, and another model would have passed. Why did the project not adopt it?
+      <details><summary>Answer</summary>The rule named the trees as the primary model before the run. Switching after the result, or treating a 0.1-point miss as a pass, would choose the outcome, which is the forking path pre-registration exists to block.</details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-06-src">Sources for this chapter</h3><ul>
+    <li>Repository documents: <code>docs/AGENTS.md</code> (five questions, wording table); <code>docs/ISOLATED_MODEL_TRAINING_PROTOCOL.md</code> (sections 4, 5, 8); <code>docs/DECISIONS.md</code> (DEC-004, -008, -009, -010, -012, -013, -014, -019, -021, -024, -028, -032, -034, -036, -038, -041, -043; LES-001 to LES-025); <code>gpu/README.md</code> (section 4; "Evolution on the weakest family"; "Outside-training rule"; "Split 90% interval"; "Evolved settings on the nightly's folds"); <code>lab/README.md</code>; <code>research/data_audit_2026-11-28.md</code>; <code>domains/corrosives/README.md</code>.</li>
+    <li>Repository code: <code>gpu/pipeline/analyze.py</code>; <code>gpu/structure/compare_structure.py</code>; <code>gpu/pipeline/ab.py</code>; <code>lab/scoring2.mjs</code>.</li>
+    <li>Repository results: <code>public/model/metrics.json</code>; <code>research/nn_vs_trees.json</code>; <code>public/pipeline/index.json</code>; <code>public/pipeline/tab_cleaning_tension.json</code> (the worked bootstrap and Figure 6.1, recomputed for this book); <code>lab/preregistration.json</code>; <code>lab/preregistration_v1.json</code>; <code>lab/results/vault_opening_console.txt</code>.</li>
+    <li>B. Efron (1979), Bootstrap methods: another look at the jackknife, <em>Annals of Statistics</em> 7(1), 1-26. <a href="https://doi.org/10.1214/aos/1176344552">doi:10.1214/aos/1176344552</a>.</li>
+    <li>C. Nadeau, Y. Bengio (2003), Inference for the generalization error, <em>Machine Learning</em> 52(3), 239-281. <a href="https://doi.org/10.1023/A:1024068626366">doi:10.1023/A:1024068626366</a>.</li>
+    <li>C. J. Willmott, K. Matsuura (2005), Advantages of the mean absolute error (MAE) over the root mean square error (RMSE) in assessing average model performance, <em>Climate Research</em> 30, 79-82. <a href="https://doi.org/10.3354/cr030079">doi:10.3354/cr030079</a>.</li>
+    <li>J. P. Simmons, L. D. Nelson, U. Simonsohn (2011), False-positive psychology, <em>Psychological Science</em> 22(11), 1359-1366. <a href="https://doi.org/10.1177/0956797611417632">doi:10.1177/0956797611417632</a>.</li>
+    <li>A. Gelman, E. Loken (2014), The statistical crisis in science, <em>American Scientist</em> 102(6), 460. <a href="https://doi.org/10.1511/2014.111.460">doi:10.1511/2014.111.460</a>.</li>
+    <li>C. Dwork et al. (2015), The reusable holdout: preserving validity in adaptive data analysis, <em>Science</em> 349, 636-638. <a href="https://doi.org/10.1126/science.aaa9375">doi:10.1126/science.aaa9375</a>.</li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>MAE</dt><dd>Mean absolute error: the average size of the prediction errors, in the target's unit; minimised by the median.</dd>
+    <dt>RMSE</dt><dd>Root mean squared error: the square root of the average squared error; minimised by the mean and sensitive to large misses.</dd>
+    <dt>R²</dt><dd>One minus the ratio of squared error to the label variance; it depends on the spread of the test labels.</dd>
+    <dt>Log-space MAE</dt><dd>MAE of log10 values; 10 to its power is the geometric-mean factor by which predictions are off.</dd>
+    <dt>Baseline</dt><dd>A reference model, such as the training mean, a physical rule or tuned trees, that a new model must beat.</dd>
+    <dt>Skill</dt><dd>One minus the ratio of a model's error to the training mean's error.</dd>
+    <dt>Blend</dt><dd>Half the network average plus half the trees' prediction, with no fitted weight.</dd>
+    <dt>Bootstrap</dt><dd>Estimating a statistic's sampling spread by recomputing it on many resamples drawn with replacement from the data.</dd>
+    <dt>Paired bootstrap</dt><dd>A bootstrap in which two models are scored on the same resamples and the statistic is their difference.</dd>
+    <dt>Group bootstrap</dt><dd>A bootstrap that resamples whole groups, such as papers or mixes, rather than rows.</dd>
+    <dt>Percentile interval</dt><dd>The interval between the 2.5th and 97.5th percentiles of the resampled statistic.</dd>
+    <dt>Clearly better</dt><dd>The project's verdict when the whole 95% paired group interval of the error difference lies on one side of zero.</dd>
+    <dt>Cross-fitting</dt><dd>Choosing a setting for each fold using only the other folds, so the selection is scored on unseen rows.</dd>
+    <dt>Winner's curse</dt><dd>The tendency of the best-scoring of many candidates to do worse on new data than its score suggests.</dd>
+    <dt>Multiple comparisons</dt><dd>The growth of false positives as more tests are run at a fixed error rate.</dd>
+    <dt>Garden of forking paths</dt><dd>Hidden multiple comparisons from analysis choices that would have been made differently had the data differed.</dd>
+    <dt>Pre-registration</dt><dd>Writing the comparison, metric, opponents and success rule before any result exists, and following it.</dd>
+    <dt>Primary line</dt><dd>The one registered comparison that decides; all other lines are reported and decide nothing.</dd>
+    <dt>Nadeau-Bengio correction</dt><dd>An inflated variance for comparisons over overlapping train-test splits.</dd>
+    <dt>Rehearsal</dt><dd>A run with tiny settings that only checks the code works; its numbers mean nothing.</dd>
+  </dl>
+</section>

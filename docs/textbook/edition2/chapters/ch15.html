@@ -1,0 +1,820 @@
+<section class="chapter" id="ch-15" data-part="Part V Software">
+  <header class="chhead">
+    <p class="chnum">Chapter 15</p>
+    <h2>Generating and ranking candidates</h2>
+    <p class="chlede">The designer does not solve an equation for the best mix. It makes thousands of variations of mixes a lab has already tested, throws away the ones that are not new, keeps those a cautious model says will be strong enough, ranks them by embodied CO<sub>2</sub>, and checks each against its nearest tested neighbours. This chapter goes through <code>src/lib/design.js</code> line by line, works one candidate through every step with numbers, and then shows how the alloy, polymer, insulator, electrolyte and corrosion pages adapt the same recipe.</p>
+  </header>
+
+  <h3 id="ch-15-1">15.1 Inverse design here means generate, filter, rank and check</h3>
+  <p>A <em>forward model</em> answers "given this recipe, how strong is it?". The designer is asked the inverse question: "given a strength, which recipe?". There are three broad ways to answer an inverse question with a forward model.</p>
+  <ol>
+    <li><strong>Optimise directly</strong>: start somewhere and follow the gradient of an objective. The concrete model is a sum of 300 regression trees (Chapter 7); its output is piecewise constant in every input, so its gradient is zero almost everywhere and undefined at the split thresholds. Gradient methods do not apply.</li>
+    <li><strong>Search globally</strong> with a derivative-free optimiser (Bayesian optimisation, genetic algorithms, Chapter 12). These are powerful, but an optimiser left free will find the regions where the model is most wrong in the favourable direction, which, far from the data, can be anywhere.</li>
+    <li><strong>Generate near the data and filter</strong>: propose candidates as perturbations of known-good recipes, evaluate them all, and keep the best that pass explicit rules. The search space is deliberately small and stays close to evidence.</li>
+  </ol>
+  <p>The project chose the third. <code>docs/AGENTS.md</code> states the method in one line, which is worth memorising because every generator in the repository follows it: "Train a cautious surrogate on lab data → generate candidates by perturbing known-good ones → keep what the cautious model clears → rank by a cost objective → flag 'neighbours passed'". The rest of this chapter is that sentence made precise.</p>
+  <p>For concrete the objects are seven-vectors of masses in kg per cubic metre,</p>
+  \[ m = (c,\ s,\ f,\ w,\ p,\ a_c,\ a_f), \]
+  <p>with \(c\) cement, \(s\) blast-furnace slag, \(f\) fly ash, \(w\) water, \(p\) superplasticizer, \(a_c\) coarse aggregate and \(a_f\) fine aggregate. The <em>binder</em> is \(b = c + s + f\), the water/binder ratio is \(r = w/b\), and the <em>supplementary cementitious materials</em> (SCMs) are slag and fly ash, by-products that replace part of the cement (Chapter 2).</p>
+
+  <h3 id="ch-15-2">15.2 A seeded random generator makes every list repeatable</h3>
+  <p>The search uses random numbers, but a demonstration, a shared link and a lab plan must give the same list every time. JavaScript's <code>Math.random()</code> cannot be seeded, so <code>design.js</code> carries its own generator:</p>
+  <pre><code class="lang-js">// Small seeded random generator, so the same request always gives the same
+// candidates (a demo must not change between clicks).
+function seeded(seed) {
+  let a = seed &gt;&gt;&gt; 0
+  return () =&gt; {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a &gt;&gt;&gt; 15), 1 | a)
+    t = (t + Math.imul(t ^ (t &gt;&gt;&gt; 7), 61 | t)) ^ t
+    return ((t ^ (t &gt;&gt;&gt; 14)) &gt;&gt;&gt; 0) / 4294967296
+  }
+}
+const clamp = (v, lo, hi) =&gt; Math.min(hi, Math.max(lo, v))</code></pre>
+<p class="codesrc">src/lib/design.js, lines 7-18</p>
+  <p>This is the <em>mulberry32</em> generator, a widely used 32-bit design. Its state is one 32-bit integer \(a\). Each call adds the odd constant <code>0x6D2B79F5</code> modulo \(2^{32}\) (the <code>| 0</code> forces 32-bit integer arithmetic), which visits every one of the \(2^{32}\) states before repeating, so the period is \(2^{32} \approx 4.3 \times 10^{9}\). The state is then scrambled by xor-shifts (<code>a ^ (a &gt;&gt;&gt; 15)</code>) and 32-bit multiplications (<code>Math.imul</code>), and the final unsigned 32-bit integer is divided by \(2^{32}\) to give a number in \([0, 1)\). A whole design run uses about \(5 \times 14{,}640 \approx 7 \times 10^{4}\) draws, far below the period. Mulberry32 is not cryptographically secure and has known statistical weaknesses over very long streams, none of which matter for picking perturbations.</p>
+  <p>The browser always uses seed 20261120 (the default in <code>design()</code>). The server picks a random seed per request and returns it, so a server list can be repeated by sending the seed back (Chapter 14).</p>
+  <aside class="key"><p>Determinism is a feature here, not a convenience. Because the same inputs and the same model files always give the same list, a link with <code>r=1</code> recreates a design exactly, and a disagreement between two people looking at "the same" result means something really differs.</p></aside>
+
+  <h3 id="ch-15-3">15.3 A variant changes four things about the binder and keeps the parent's volume</h3>
+  <p>Every candidate is made by <code>variant</code> from a parent mix, a random source and a <em>step</em> \(\sigma\) that scales how far it moves:</p>
+  <pre><code class="lang-js">// Makes one new mix from a parent mix: change the binder amount, the share of
+// slag and fly ash, the water/binder ratio and the superplasticizer dose, then
+// rescale both aggregates so the mix keeps the parent's volume (the "absolute
+// volume method"). Returns null if any amount leaves the range labs tested.
+function variant(parent, rand, step, opts, data) {
+  const { space, factors, spec } = data
+  const L = space.limits
+  const [c0, s0, f0, w0, sp0, ca0, fa0] = parent
+  const b0 = c0 + s0 + f0
+  const binder = clamp(b0 * (1 + step * (rand() * 0.3 - 0.2)), L.binder[0], L.binder[1])
+  let slagFrac = opts.allowSlag ? clamp(s0 / b0 + step * (rand() - 0.5) * 0.5, 0, L.slag_fraction_max) : 0
+  let flyFrac = opts.allowFlyAsh ? clamp(f0 / b0 + step * (rand() - 0.5) * 0.5, 0, L.flyash_fraction_max) : 0
+  if (slagFrac &lt; 0.05) slagFrac = 0 // nobody batches a few kg of slag
+  if (flyFrac &lt; 0.05) flyFrac = 0
+  const scm = slagFrac + flyFrac
+  if (scm &gt; L.scm_fraction_max) {
+    slagFrac *= L.scm_fraction_max / scm
+    flyFrac *= L.scm_fraction_max / scm
+  }
+  // An exposure limit from the environment sliders caps the water/binder ratio.
+  const wbMax = Math.min(L.water_binder_ratio[1], opts.maxWaterBinder ?? Infinity)
+  const wb = clamp((w0 / b0) * (1 + step * (rand() - 0.5) * 0.2), L.water_binder_ratio[0], wbMax)
+  const spPerBinder = clamp(sp0 / b0 + step * (rand() - 0.5) * 0.01, 0, L.superplasticizer_per_binder_max)
+
+  const slag = Math.round(binder * slagFrac)
+  const fly = Math.round(binder * flyFrac)
+  const cement = Math.round(binder) - slag - fly
+  const water = Math.round(wb * binder)
+  const sp = Math.round(spPerBinder * binder * 10) / 10
+  const paste = [cement, slag, fly, water, sp, 0, 0]
+  const aggregateVolume = absoluteVolume(parent, factors, spec.ingredients) - absoluteVolume(paste, factors, spec.ingredients)
+  const k = aggregateVolume / absoluteVolume([0, 0, 0, 0, 0, ca0, fa0], factors, spec.ingredients)
+  const mix = [cement, slag, fly, water, sp, Math.round(ca0 * k), Math.round(fa0 * k)]
+  for (let i = 0; i &lt; mix.length; i++) {
+    const [lo, hi] = space.ranges[spec.ingredients[i]]
+    if (!(mix[i] &gt;= lo &amp;&amp; mix[i] &lt;= hi)) return null
+  }
+  return mix
+}</code></pre>
+<p class="codesrc">src/lib/design.js, lines 24-62</p>
+  <h4>The four moves</h4>
+  <p>Write \(u_1, \dots, u_5\) for five independent draws uniform on \([0,1)\), and \(\operatorname{clip}(x, \ell, h) = \min(h, \max(\ell, x))\). With parent \(m^{0}\) and parent binder \(b_0 = c_0 + s_0 + f_0\), the child's binder, slag share \(\phi_s\), fly-ash share \(\phi_f\), water/binder ratio \(r\) and superplasticizer per binder \(q\) are</p>
+  \[
+  \begin{aligned}
+  b &amp;= \operatorname{clip}\!\big(b_0\,[1 + \sigma(0.3u_1 - 0.2)],\ b_{\min},\ b_{\max}\big)\\
+  \phi_s &amp;= \operatorname{clip}\!\big(s_0/b_0 + 0.5\,\sigma(u_2 - 0.5),\ 0,\ \phi_s^{\max}\big)\\
+  \phi_f &amp;= \operatorname{clip}\!\big(f_0/b_0 + 0.5\,\sigma(u_3 - 0.5),\ 0,\ \phi_f^{\max}\big)\\
+  r &amp;= \operatorname{clip}\!\big((w_0/b_0)\,[1 + 0.2\,\sigma(u_4 - 0.5)],\ r_{\min},\ \min(r_{\max}, r_{\text{env}})\big)\\
+  q &amp;= \operatorname{clip}\!\big(p_0/b_0 + 0.01\,\sigma(u_5 - 0.5),\ 0,\ q_{\max}\big)
+  \end{aligned}
+  \]
+  <p>where \(r_{\text{env}}\) is the environment's cap (infinite when none applies, Chapter 14). The limits come from <code>public/model/space.json</code>, written by the training script from the tested mixes (<code>train/train.py</code> takes the 1st and 99th percentiles):</p>
+  <div class="tw"><table>
+    <thead><tr><th>Limit</th><th>Symbol</th><th class="n">Value</th></tr></thead>
+    <tbody>
+      <tr><td>Binder, kg/m³</td><td>\(b_{\min}, b_{\max}\)</td><td class="n">200 to 640</td></tr>
+      <tr><td>Water/binder ratio</td><td>\(r_{\min}, r_{\max}\)</td><td class="n">0.267 to 0.780</td></tr>
+      <tr><td>Slag share of binder, max</td><td>\(\phi_s^{\max}\)</td><td class="n">0.612</td></tr>
+      <tr><td>Fly-ash share of binder, max</td><td>\(\phi_f^{\max}\)</td><td class="n">0.551</td></tr>
+      <tr><td>Slag plus fly ash share, max</td><td>\(\phi^{\max}\)</td><td class="n">0.700</td></tr>
+      <tr><td>Superplasticizer per binder, max</td><td>\(q_{\max}\)</td><td class="n">0.0529</td></tr>
+    </tbody>
+  </table></div>
+  <p>Read the formulas as engineering moves. The binder multiplier \(1 + \sigma(0.3u_1 - 0.2)\) ranges over \([1 - 0.2\sigma,\ 1 + 0.1\sigma)\) and has mean</p>
+  \[ \mathbb{E}[1 + \sigma(0.3u_1 - 0.2)] = 1 + \sigma(0.3 \cdot 0.5 - 0.2) = 1 - 0.05\,\sigma , \]
+  <p>so at \(\sigma = 1\) a child has on average 5% less binder than its parent, between 20% less and 10% more. This asymmetry is deliberate: the goal is lower CO<sub>2</sub>, and cement is most of it, so the search leans towards leaner mixes. The SCM shares move additively by up to \(\pm 0.25\sigma\) (25 percentage points of the binder at \(\sigma = 1\)), symmetrically. The water/binder ratio moves multiplicatively by up to \(\pm 10\sigma\)%, and the superplasticizer dose by up to \(\pm 0.005\sigma\) kg per kg of binder.</p>
+  <p>Three practical rules follow. A share below 5% is set to zero: "nobody batches a few kg of slag". If slag and fly ash together exceed the maximum combined share, both are scaled down in proportion, \(\phi_s \leftarrow \phi_s \phi^{\max}/(\phi_s + \phi_f)\) and the same for \(\phi_f\), which keeps their ratio. And if the visitor switched slag or fly ash off, its share is forced to zero.</p>
+  <h4>From shares to kilograms, with rounding</h4>
+  <p>The masses are \(s = \operatorname{round}(b\phi_s)\), \(f = \operatorname{round}(b\phi_f)\), \(c = \operatorname{round}(b) - s - f\) (cement takes the rounding remainder, so the binder total is exact), \(w = \operatorname{round}(rb)\), and superplasticizer to 0.1 kg. Because \(\phi_s + \phi_f \le 0.70\), cement is always at least 30% of the binder.</p>
+  <h4>The absolute volume method</h4>
+  <p>Changing the paste (cement, SCMs, water, admixture) changes the volume the mix occupies. A real mix design must still fill one cubic metre, so the aggregates are rescaled. The <em>absolute volume</em> of a mix is the sum of each ingredient's mass divided by its particle density \(\rho_i\) (<code>src/lib/co2.js</code>):</p>
+  \[ V(m) = \sum_{i=1}^{7} \frac{m_i}{\rho_i}. \]
+  <p>Let \(V^{0} = V(m^{0})\) be the parent's volume, \(V_{\text{paste}}\) the volume of the child's paste, and \(V^{0}_{\text{agg}} = a_c^{0}/\rho_{c} + a_f^{0}/\rho_{f}\) the parent's aggregate volume (here \(\rho_c, \rho_f\) are the coarse and fine aggregate densities). Requiring the child to occupy the parent's volume, with both aggregates scaled by one factor \(k\) so the coarse-to-fine ratio is kept,</p>
+  \[ V_{\text{paste}} + k\,V^{0}_{\text{agg}} = V^{0} \quad\Longrightarrow\quad k = \frac{V^{0} - V_{\text{paste}}}{V^{0}_{\text{agg}}}. \]
+  <p>That is lines 54-56. Air is not in the sum, so \(V^{0}\) is usually a little under 1 m³; keeping the parent's own volume, whatever it is, keeps the child as comparable to the parent as possible. The densities are in <code>public/model/factors.json</code>:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Ingredient</th><th class="n">Density \(\rho_i\), kg/m³</th><th class="n">Factor \(\epsilon_i\), kg CO<sub>2</sub>e/kg</th></tr></thead>
+    <tbody>
+      <tr><td>Cement</td><td class="n">3150</td><td class="n">0.82</td></tr>
+      <tr><td>Slag</td><td class="n">2880</td><td class="n">0.143</td></tr>
+      <tr><td>Fly ash</td><td class="n">2200</td><td class="n">0.027</td></tr>
+      <tr><td>Water</td><td class="n">1000</td><td class="n">0</td></tr>
+      <tr><td>Superplasticizer</td><td class="n">1080</td><td class="n">2.98</td></tr>
+      <tr><td>Coarse aggregate</td><td class="n">2680</td><td class="n">0.0459</td></tr>
+      <tr><td>Fine aggregate</td><td class="n">2650</td><td class="n">0.0139</td></tr>
+    </tbody>
+  </table></div>
+  <p>Finally every amount must lie inside the range of the tested mixes for that ingredient (<code>space.ranges</code>, for example cement 102 to 540 kg/m³); otherwise <code>variant</code> returns <code>null</code> and the attempt is discarded silently. The check is one ingredient at a time, so a combination of in-range amounts can still be unlike any tested mix; the neighbour check of section 15.10 is what tests the combination.</p>
+
+  <div class="example"><p class="exh">Worked example: one variant by hand</p>
+    <p>The parent below is <strong>illustrative</strong>, a plausible slag mix chosen for this book, not a row of the dataset (the dataset file is sealed for this book). Parent: \(m^{0} = (300, 100, 0, 180, 5, 950, 800)\), so \(b_0 = 400\), \(r_0 = 0.45\), \(s_0/b_0 = 0.25\), \(p_0/b_0 = 0.0125\). Take \(\sigma = 1\) and the draws \(u = (0.2, 0.9, 0.3, 0.4, 0.5)\).</p>
+    <ol>
+      <li>Binder: \(400 \times [1 + (0.06 - 0.2)] = 400 \times 0.86 = 344\) kg, inside 200 to 640.</li>
+      <li>Slag share: \(0.25 + 0.5(0.9 - 0.5) = 0.45\), below 0.612. Fly-ash share: \(0 + 0.5(0.3 - 0.5) = -0.10\), clipped to 0. Combined 0.45, below 0.70.</li>
+      <li>Water/binder: \(0.45 \times [1 + 0.2(0.4 - 0.5)] = 0.45 \times 0.98 = 0.441\).</li>
+      <li>Superplasticizer per binder: \(0.0125 + 0.01 \times 0 = 0.0125\).</li>
+      <li>Masses: slag \(\operatorname{round}(344 \times 0.45) = \operatorname{round}(154.8) = 155\); fly ash 0; cement \(344 - 155 = 189\); water \(\operatorname{round}(0.441 \times 344) = \operatorname{round}(151.7) = 152\); superplasticizer \(0.0125 \times 344 = 4.3\).</li>
+      <li>Volumes: parent \(V^{0} = 300/3150 + 100/2880 + 180/1000 + 5/1080 + 950/2680 + 800/2650 = 0.09524 + 0.03472 + 0.18 + 0.00463 + 0.35448 + 0.30189 = 0.97095\) m³. Parent aggregates \(V^{0}_{\text{agg}} = 0.65636\) m³. Child paste \(189/3150 + 155/2880 + 152/1000 + 4.3/1080 = 0.06 + 0.05382 + 0.152 + 0.00398 = 0.26980\) m³.</li>
+      <li>\(k = (0.97095 - 0.26980)/0.65636 = 1.06824\); coarse \(\operatorname{round}(950k) = 1015\), fine \(\operatorname{round}(800k) = 855\).</li>
+      <li>Child: \((189, 155, 0, 152, 4.3, 1015, 855)\), volume 0.97117 m³ (the 0.0002 m³ difference is rounding). Every amount is inside its tested range, so the variant is returned.</li>
+    </ol>
+    <p>The child is leaner (344 kg binder against 400) and slag-richer (45% against 25%), with a slightly lower water/binder ratio. Its largest single-ingredient change is cement, 111 kg. I computed these numbers with a small script that applies the formulas above to <code>space.json</code> and <code>factors.json</code>; it does not load the model.</p>
+  </div>
+
+  <h3 id="ch-15-4">15.4 Two passes: explore around every tested mix, then refine around the best</h3>
+  <pre><code class="lang-js">  const usable = (mix) =&gt; (opts.allowSlag || mix[1] === 0) &amp;&amp; (opts.allowFlyAsh || mix[2] === 0)
+  for (const e of known.entries) for (let i = 0; i &lt; 40; i++) consider(variant(e.mix, rand, 1, opts, data))
+  // Second pass: fine-tune around the best mixes found so far.
+  feasible.sort((a, b) =&gt; a.co2 - b.co2)
+  for (const c of feasible.slice(0, 40)) for (let i = 0; i &lt; 60; i++) consider(variant(c.mix, rand, 0.4, opts, data))
+  feasible.sort((a, b) =&gt; a.co2 - b.co2)</code></pre>
+<p class="codesrc">src/lib/design.js, lines 117-122</p>
+  <p><strong>Pass 1 (explore).</strong> Every tested mix (there are 306, <code>known_mixes</code> in <code>public/model/metrics.json</code>) is the parent of 40 variants at \(\sigma = 1\): at most \(306 \times 40 = 12{,}240\) attempts. Because parents span the whole dataset, so do the candidates; no region is favoured except through the lean bias of the binder move.</p>
+  <p><strong>Pass 2 (refine).</strong> The feasible candidates found so far are sorted by CO<sub>2</sub>, and the 40 lowest each get 60 variants at \(\sigma = 0.4\): at most \(2{,}400\) more attempts. A smaller step means the binder multiplier lies in \([0.92, 1.04)\), the SCM shares move by at most \(\pm 0.1\), water/binder by \(\pm 4\)%. This is a simple form of the exploit step in evolutionary search (Chapter 12): spend the second half of the budget near the best of the first.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Pass</th><th class="n">Parents</th><th class="n">Variants each</th><th class="n">Step \(\sigma\)</th><th>Binder multiplier</th><th>SCM share change</th><th>w/b multiplier</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td class="n">306</td><td class="n">40</td><td class="n">1</td><td>0.80 to 1.10</td><td>±0.25</td><td>0.90 to 1.10</td></tr>
+      <tr><td>2</td><td class="n">40</td><td class="n">60</td><td class="n">0.4</td><td>0.92 to 1.04</td><td>±0.10</td><td>0.96 to 1.04</td></tr>
+    </tbody>
+  </table></div>
+  <p>The total is at most 14,640 calls to <code>variant</code>. The number reported as "generated" is smaller: <code>null</code> variants (an amount out of range) and duplicates are not counted (section 15.13). <code>docs/DEMO.md</code> records 12,436 generated for 25 MPa at 28 days with no environment, and the README says "about 12,000".</p>
+
+  <h3 id="ch-15-5">15.5 A candidate must differ from every tested mix by more than 5 kg on some ingredient</h3>
+  <p>A candidate that is a tested mix re-weighed by a kilogram or two is not a discovery; its "prediction" is really a memory of the training data. <code>design.js</code> measures how far a candidate is from the closest tested mix with the largest single-ingredient difference:</p>
+  \[ g(m) = \min_{e \in \mathcal{K}}\ \max_{i}\ |m_i - e_i|, \]
+  <p>where \(\mathcal{K}\) is the set of tested mixes. The inner quantity is the <em>Chebyshev</em> (or \(L_\infty\)) distance; \(g\) is the distance to the nearest tested mix in that metric. A candidate with \(g \le 5\) kg is "the same mix" and is removed:</p>
+  <pre><code class="lang-js">  // How far a mix is from the closest tested mix: the largest difference on
+  // any single ingredient, in kg. Small means it is the same mix re-weighed.
+  const gapToTested = (mix) =&gt; {
+    let best = Infinity
+    for (const e of known.entries) {
+      let worst = 0
+      for (let i = 0; i &lt; mix.length &amp;&amp; worst &lt; best; i++) worst = Math.max(worst, Math.abs(mix[i] - e.mix[i]))
+      if (worst &lt; best) best = worst
+    }
+    return best
+  }
+
+  const consider = (mix) =&gt; {
+    if (!mix) return
+    const key = mixKey(mix)
+    if (seen.has(key)) return
+    seen.add(key)
+    stats.generated++
+    const gap = gapToTested(mix)
+    if (gap &lt;= SAME_MIX_KG) return void stats.removedKnown++</code></pre>
+<p class="codesrc">src/lib/design.js, lines 85-104</p>
+  <p>Two details. First, the loop exits early: <code>worst &lt; best</code> in the inner condition stops comparing ingredients as soon as this tested mix is already farther than the best found, a cheap branch-and-bound that matters when \(306 \times 12{,}000\) comparisons are made. Second, the threshold is not arbitrary. It is exactly the rule <code>train/train.py</code> uses to group recipes before splitting the data into training and test sets (DEC-003): recipes within 5 kg of each other on every ingredient are one mix, and a whole mix goes to one side. LES-001 records why: the first split treated recipes as the same only after rounding to 1 kg, which gave 355 "mixes" instead of 306 and let near-copies of test mixes sit in training. Using the same definition of "same mix" for the test split and for novelty means the designer's notion of "new" is the one the model's test score was measured on.</p>
+  <p>Before the distance test, a cheaper duplicate test removes candidates already generated in this run: <code>mixKey</code> rounds every amount to the kilogram and joins them into a string, and a <code>Set</code> of keys catches repeats (lines 99-101). Duplicates are common in pass 2, where 60 small moves around one parent can land on the same rounded recipe.</p>
+
+  <h3 id="ch-15-6">15.6 The model sees nine numbers and walks 300 trees</h3>
+  <p>A surviving candidate is turned into the model's input vector:</p>
+  <pre><code class="lang-js">// Builds the model's inputs for one mix at one age, in the order listed in
+// features.json. The only derived feature is water divided by total binder
+// (cement + slag + fly ash); this must match featurize() in train/train.py.
+export function featurize(mix, age, spec) {
+  const v = { age }
+  spec.ingredients.forEach((name, i) =&gt; (v[name] = mix[i]))
+  v.water_binder_ratio = v.water / (v.cement + v.slag + v.flyash)
+  return spec.features.map((name) =&gt; v[name])
+}</code></pre>
+<p class="codesrc">src/lib/featurize.js, lines 1-9</p>
+  <p>The feature order comes from <code>features.json</code>, written by <code>train/train.py</code> as the seven ingredients, then <code>age</code>, then <code>water_binder_ratio</code>. The ratio is the only engineered feature; it encodes Abrams' law, the century-old observation that strength falls roughly exponentially with the water/cement ratio (Chapter 2). Trees can approximate a ratio from its two parts, but only with many splits; giving it directly saves the model that work. The comment's warning, "this must match featurize() in train/train.py", is the central risk of any model shipped to another language: if the two feature functions disagree, every prediction is silently wrong. Chapter 7 describes the parity check that guards it.</p>
+  <pre><code class="lang-js">// Predicts compressive strength in MPa. The model is gradient-boosted trees:
+// start from a base value, then add learning_rate x the leaf reached in each
+// tree. scikit-learn compares features as 32-bit floats, so we do the same.
+export function predict(model, x) {
+  const xf = Float32Array.from(x)
+  let sum = model.init
+  for (const t of model.trees) {
+    let n = 0
+    while (t.f[n] !== -2) n = xf[t.f[n]] &lt;= t.t[n] ? t.l[n] : t.r[n]
+    sum += model.learning_rate * t.v[n]
+  }
+  return sum
+}</code></pre>
+<p class="codesrc">src/lib/predict.js, lines 1-13</p>
+  <p>Each tree is stored as parallel arrays: <code>f[n]</code> the feature index tested at node \(n\) (<code>-2</code> marks a leaf), <code>t[n]</code> the threshold, <code>l[n]</code> and <code>r[n]</code> the children, <code>v[n]</code> the leaf value. The prediction is</p>
+  \[ \hat{y}(x) = y_0 + \eta \sum_{k=1}^{300} v_k\big(\text{leaf}_k(x)\big), \]
+  <p>with \(y_0\) the initial value (<code>init</code>), \(\eta = 0.05\) the learning rate, and \(v_k(\cdot)\) the value of the leaf that \(x\) reaches in tree \(k\). The input is converted with <code>Float32Array.from</code> because scikit-learn stores features and thresholds as 32-bit floats; comparing a 64-bit input with a 32-bit threshold can send a value that sits exactly on a threshold down the other branch. At depth 4, each prediction costs at most 4 comparisons per tree, 1,200 in all, so 12,000 candidates times two models is about 30 million comparisons, well under a second in a modern browser.</p>
+
+  <h3 id="ch-15-7">15.7 The cautious rule: the lower of two predictions must reach the target</h3>
+  <pre><code class="lang-js">    if (!withinWater(mix)) return void stats.overWaterLimit++
+    const x = featurize(mix, ageDays, spec)
+    const strength = predict(model, x)
+    if (strength &lt; targetMPa) return
+    // The two models are trained separately, so on a few mixes the cautious
+    // one comes out above the expected one. Never let it be the higher of the two.
+    const low = Math.min(predict(modelLow, x), strength)
+    if (opts.cautious &amp;&amp; low &lt; targetMPa) return
+    stats.meetTarget++
+    feasible.push({ mix, strength, low, gap, co2: co2PerM3(mix, factors, spec.ingredients) })
+  }</code></pre>
+<p class="codesrc">src/lib/design.js, lines 105-115</p>
+  <p>Two models are evaluated (both described in <code>public/model/metrics.json</code>). The <em>expected</em> model is gradient boosting with squared-error loss: it estimates the conditional mean strength. The <em>cautious</em> model has the same settings with quantile loss at \(\alpha = 0.1\): it estimates the 10th percentile, a value the true strength should exceed nine times in ten (Chapter 11). Write \(\hat{y}(x)\) and \(\hat{y}_{0.1}(x)\). The cautious estimate used is</p>
+  \[ \ell(x) = \min\big(\hat{y}_{0.1}(x),\ \hat{y}(x)\big), \]
+  <p>and a candidate is kept when</p>
+  \[ \hat{y}(x) \ge T \quad\text{and, if caution is on,}\quad \ell(x) \ge T, \]
+  <p>where \(T\) is the design strength (the visitor's target, raised by the environment if needed). The <code>min</code> deserves a sentence. Two separately trained models do not respect each other's order, and on a few inputs the 10th-percentile model predicts more than the mean model, which is nonsense: a lower bound above the central estimate. The code never lets the cautious number be the higher of the two (the README: "Where the two models cross, the app uses the lower of the two"). Since \(\ell \le \hat{y}\), with caution on, the first test is implied by the second; it is checked first only because it is cheaper to skip the second prediction for the many candidates that already fail.</p>
+  <h4>How cautious is cautious?</h4>
+  <p>On the 219 held-out results (62 mixes), the measured strength was at or above the cautious estimate 87.7% of the time (<code>lower_estimate_coverage: 0.877</code>), short of the 90% aimed for, and on average 5.46 MPa above it (<code>lower_estimate_mean_gap_MPa</code>). The README lists the shortfall under known failure modes.</p>
+  <aside class="warn"><p><strong>The search rewards model error.</strong> The 87.7% is an average over held-out mixes of every kind. The designer does not pick candidates at random: it picks the lowest-CO<sub>2</sub> candidates that clear the bar, out of thousands. Among many candidates with similar true strength, the ones whose predictions happen to be too high are the ones that clear the bar with the least cement, so the selection concentrates exactly the over-predictions. This is the <em>optimiser's curse</em> (also called the winner's curse). The README records it happening: "Our first version proposed a mix predicted at 43 MPa whose nearest tested mix, with more cement at the same water/binder ratio, measured 29 MPa. The cautious model and the neighbour check were added because of that. They reduce the problem; they do not remove it." The experiment plan carries the same warning: the coverage "is not the chance that one candidate here passes".</p></aside>
+
+  <h3 id="ch-15-8">15.8 The environment caps water/binder and raises the target</h3>
+  <p>Chapter 14 showed how the environment sliders become <code>{ maxWaterBinder, minStrengthMPa }</code>. The cap enters the search twice. Inside <code>variant</code> it lowers the upper clip of \(r\), so most children respect it by construction. But a candidate can still exceed it after rounding, and a child of a parent with no cap applied could too; so <code>consider</code> checks it again with <code>withinWater</code> (with a tolerance of \(10^{-9}\) for floating-point noise) and counts violations in <code>overWaterLimit</code>. The cap also applies to the baselines: a tested mix above the cap cannot be "the best tested mix" for this environment. The raised target enters as \(T\) itself: <code>App.jsx</code> calls <code>design</code> with <code>targetMPa: needed</code>, where <code>needed = max(asked, minStrengthMPa)</code>.</p>
+  <p>In the worked example, a marine brief with a 0.40 cap would clip the child's water/binder from 0.441 to 0.40, giving 138 kg of water instead of 152 and, through the volume rule, slightly more aggregate (1,035 and 872 kg). Its CO<sub>2</sub> barely changes (249.6 against 248.4 kg/m³), but a lower ratio means higher strength, which is exactly why exposure classes cap it.</p>
+
+  <h3 id="ch-15-9">15.9 Embodied CO<sub>2</sub> per cubic metre is a dot product</h3>
+  <pre><code class="lang-js">// Embodied CO2 of one cubic metre of a mix: each ingredient's mass (kg) times
+// its emission factor (kg CO2e per kg) from factors.json, added up.
+export function co2PerM3(mix, factors, ingredients) {
+  let total = 0
+  ingredients.forEach((name, i) =&gt; (total += mix[i] * factors[name].kgCO2e_per_kg))
+  return total
+}
+
+// Solid volume of a mix in cubic metres: mass divided by density, added up.
+// The designer uses it to keep each new mix the same size as its parent.
+export function absoluteVolume(mix, factors, ingredients) {
+  let v = 0
+  ingredients.forEach((name, i) =&gt; (v += mix[i] / factors[name].density_kg_m3))
+  return v
+}</code></pre>
+<p class="codesrc">src/lib/co2.js, lines 1-15</p>
+  <p>The embodied CO<sub>2</sub> of a mix is linear in its masses:</p>
+  \[ E(m) = \sum_{i=1}^{7} m_i\,\epsilon_i \quad [\text{kg CO}_2\text{e per m}^3], \]
+  <p>with the factors \(\epsilon_i\) of the table in section 15.3. <code>factors.json</code> records their sources and limits: cement 0.82 kg CO<sub>2</sub>e/kg from Flower and Sanjayan (2007) for Australian concrete including transport; slag and fly ash attributed to the same paper but seen only in a secondary table; superplasticizer 2.98 from Schiefer and Plank (2023), the highest of three polymer types and possibly an overstatement; water counted as zero by assumption. The file's own note: "treat the CO2 totals as a consistent way to compare mixes, not as exact footprints".</p>
+  <div class="example"><p class="exh">Worked example: CO<sub>2</sub> of the parent and the child</p>
+    <p>Parent \((300, 100, 0, 180, 5, 950, 800)\): cement \(300 \times 0.82 = 246.0\), slag \(100 \times 0.143 = 14.3\), superplasticizer \(5 \times 2.98 = 14.9\), coarse \(950 \times 0.0459 = 43.6\), fine \(800 \times 0.0139 = 11.1\); total \(E = 329.9\) kg CO<sub>2</sub>e/m³. Cement is 74.6% of the CO<sub>2</sub> while occupying \(0.09524/0.97095 = 9.8\)% of the volume.</p>
+    <p>Child \((189, 155, 0, 152, 4.3, 1015, 855)\): \(155.0 + 22.2 + 12.8 + 46.6 + 11.9 = 248.4\) kg CO<sub>2</sub>e/m³, a change of \(248.4/329.9 - 1 = -24.7\)%. Note that the aggregate CO<sub>2</sub> went up (more aggregate fills the volume freed by less paste), but by 3.7 kg against cement's fall of 91 kg.</p>
+    <p>For comparison, <code>docs/DEMO.md</code> says of the real top candidate at 25 MPa that cement is "half of this mix's CO2 with only 4 percent of its volume".</p>
+  </div>
+  <p>Linearity has a useful consequence: the gradient of \(E\) with respect to the recipe is the constant vector \(\epsilon\), so the cheapest way to cut CO<sub>2</sub> per kilogram moved is always cement to fly ash (0.793 kg CO<sub>2</sub>e saved per kg), then cement to slag (0.677). The difficulty is entirely on the strength side, which is non-linear and learned.</p>
+
+  <h3 id="ch-15-10">15.10 Ranking, near-copies and the neighbour check</h3>
+  <p>After both passes, the feasible list is sorted by \(E\) ascending, and the final list is built by walking down it:</p>
+  <pre><code class="lang-js">  // Tested mixes that have a lab result at this age or younger. Concrete keeps
+  // gaining strength, so a result at a younger age is a safe comparison.
+  const tested = []
+  for (const entry of known.entries) {
+    const result = resultUpTo(entry, ageDays)
+    if (result) tested.push({ entry, result })
+  }</code></pre>
+<p class="codesrc">src/lib/design.js, lines 124-130</p>
+  <pre><code class="lang-js">  // Walk down the ranking, skipping near-copies of mixes already listed.
+  const top = []
+  for (const c of feasible) {
+    if (top.length &gt;= limit) break
+    if (top.some((t) =&gt; scaledDistance(t.mix, c.mix, known.scale) &lt; 0.1)) continue
+    const neighbours = nearestTested(known, tested, c.mix, 3)
+    const backing = neighbours.filter((n) =&gt; n.distance &lt;= metrics.low_confidence_distance &amp;&amp; n.strength &gt;= targetMPa)
+    const supported = backing.length &gt;= 2
+    if (!supported &amp;&amp; opts.onlySupported) { stats.hiddenUnsupported++; continue }
+    top.push({
+      ...c,
+      waterBinder: c.mix[3] / (c.mix[0] + c.mix[1] + c.mix[2]),
+      vsBaseline: baseline ? c.co2 / baseline.co2 - 1 : null,
+      neighbours,
+      supported,
+    })
+  }
+  const withName = (item) =&gt; item &amp;&amp; { ...item, name: mixName(item.mix) }
+  return { targetMPa, ageDays, seed: opts.seed, top: nameAll(top), baseline: withName(baseline), cementOnly: withName(cementOnly), stats }</code></pre>
+<p class="codesrc">src/lib/design.js, lines 143-161</p>
+  <h4>The distance used for neighbours</h4>
+  <p>Kilograms of cement and kilograms of superplasticizer are not comparable: a 10 kg change is small for cement (range 438 kg) and enormous for superplasticizer (range 32.2 kg). <code>src/lib/nearest.js</code> divides each difference by that ingredient's range in the tested data:</p>
+  <pre><code class="lang-js">// "Known" mixes are the distinct lab-tested mixes in known.json. Distances compare
+// the seven ingredient amounts, each divided by its range in the dataset, so
+// no single ingredient dominates.
+export function prepareKnown(knownRaw, space, ingredients) {
+  const scale = ingredients.map((n) =&gt; space.ranges[n][1] - space.ranges[n][0])
+  const entries = knownRaw.map((k) =&gt; ({ mix: k.m, results: k.s, scaled: k.m.map((v, i) =&gt; v / scale[i]) }))
+  const keys = new Set(entries.map((e) =&gt; mixKey(e.mix)))
+  return { entries, scale, keys }
+}
+
+// Two mixes count as the same when every amount matches to the nearest kg.
+export const mixKey = (mix) =&gt; mix.map((v) =&gt; Math.round(v)).join('|')
+
+export function scaledDistance(a, b, scale) {
+  let d2 = 0
+  for (let i = 0; i &lt; a.length; i++) d2 += ((a[i] - b[i]) / scale[i]) ** 2
+  return Math.sqrt(d2)
+}</code></pre>
+<p class="codesrc">src/lib/nearest.js, lines 1-18</p>
+  \[ d(m, e) = \sqrt{\sum_{i=1}^{7} \left(\frac{m_i - e_i}{R_i}\right)^{2}}, \qquad R_i = \max_{e \in \mathcal{K}} e_i - \min_{e \in \mathcal{K}} e_i . \]
+  <p>From <code>space.json</code>, \(R = (438,\ 359.4,\ 200.05,\ 125.2,\ 32.2,\ 344,\ 398.6)\) kg for cement, slag, fly ash, water, superplasticizer, coarse and fine. This is a Euclidean distance after <em>min-max scaling</em>; each scaled coordinate lies in \([0, 1]\) and the largest possible distance is \(\sqrt{7} \approx 2.65\). Age is not in the distance: neighbours are compared at the requested age by choosing their result (below).</p>
+  <h4>"Close" has a measured meaning</h4>
+  <p>The threshold <code>low_confidence_distance</code> in <code>metrics.json</code> is \(\tau = 0.26555\). <code>train/train.py</code> computes it as the 90th percentile, over the held-out test mixes, of each test mix's scaled distance to its nearest training mix. In words: nine test mixes in ten had a training mix closer than \(\tau\), and those are the conditions under which the model's test error (3.29 MPa) was measured. A candidate whose neighbours are within \(\tau\) sits where the model's accuracy was tested. To feel the size of \(\tau\):</p>
+  <div class="tw"><table>
+    <thead><tr><th>If only this ingredient differs</th><th class="n">Difference equal to \(\tau\), kg</th></tr></thead>
+    <tbody>
+      <tr><td>Cement</td><td class="n">116</td></tr>
+      <tr><td>Slag</td><td class="n">95</td></tr>
+      <tr><td>Fly ash</td><td class="n">53</td></tr>
+      <tr><td>Water</td><td class="n">33</td></tr>
+      <tr><td>Superplasticizer</td><td class="n">8.6</td></tr>
+      <tr><td>Coarse aggregate</td><td class="n">91</td></tr>
+      <tr><td>Fine aggregate</td><td class="n">106</td></tr>
+    </tbody>
+  </table></div>
+  <p>If all seven differ by the same scaled amount \(\delta\), then \(\sqrt{7}\,\delta = \tau\) gives \(\delta = 0.100\): about 10% of every range at once.</p>
+  <div class="example"><p class="exh">Worked example: how far did the variant move?</p>
+    <p>For the illustrative parent and child of section 15.3, the scaled differences are cement \(-111/438 = -0.2534\), slag \(55/359.4 = 0.1530\), fly ash 0, water \(-28/125.2 = -0.2236\), superplasticizer \(-0.7/32.2 = -0.0217\), coarse \(65/344 = 0.1890\), fine \(55/398.6 = 0.1380\). Then</p>
+    \[ d = \sqrt{0.2534^2 + 0.1530^2 + 0.2236^2 + 0.0217^2 + 0.1890^2 + 0.1380^2} = \sqrt{0.1929} = 0.439 . \]
+    <p>One pass-1 step moved this child \(0.439/0.266 = 1.65\) times the closeness threshold from its own parent. Big steps in pass 1 are what let the search reach new territory; they are also why the neighbour check is needed. A pass-2 step (\(\sigma = 0.4\)) moves roughly 40% as far.</p>
+  </div>
+  <h4>Which tested results count</h4>
+  <pre><code class="lang-js">// The latest lab result of a mix at or before the given age, or null.
+export function resultUpTo(entry, age) {
+  let best = null
+  for (const r of entry.results) if (r[0] &lt;= age &amp;&amp; (!best || r[0] &gt; best[0])) best = r
+  return best
+}
+
+// The k closest tested mixes among `pool` (entries paired with one lab
+// result each), nearest first, with their distance to the candidate.
+export function nearestTested(known, pool, mix, k = 3) {
+  const s = mix.map((v, i) =&gt; v / known.scale[i])
+  const out = []
+  for (const item of pool) {
+    let d2 = 0
+    for (let i = 0; i &lt; s.length; i++) d2 += (s[i] - item.entry.scaled[i]) ** 2
+    if (out.length &lt; k || d2 &lt; out[out.length - 1].d2) {
+      out.push({ d2, item })
+      out.sort((x, y) =&gt; x.d2 - y.d2)
+      if (out.length &gt; k) out.pop()
+    }
+  }
+  return out.map(({ d2, item }) =&gt; ({ mix: item.entry.mix, age: item.result[0], strength: item.result[1], distance: Math.sqrt(d2) }))
+}</code></pre>
+<p class="codesrc">src/lib/nearest.js, lines 20-42</p>
+  <p>The pool of neighbours, <code>tested</code>, holds every tested mix that has a result at or before the requested age, paired with its latest such result (<code>resultUpTo</code>). The reasoning in the code comment: "Concrete keeps gaining strength, so a result at a younger age is a safe comparison." A mix that reached 26 MPa at 7 days will have at least that at 28 days; a mix measured only at 56 days says nothing safe about 28 days and is left out. The rule is conservative in one direction only: a neighbour measured at 3 days with 20 MPa counts as "did not reach 25 MPa" even though by 28 days it probably would have. <code>nearestTested</code> keeps the \(k = 3\) smallest squared distances with a small insertion sort, avoiding a full sort of 306 entries per candidate.</p>
+  <h4>The support rule</h4>
+  <p>Let \(N_3(m)\) be the three nearest tested results to candidate \(m\), each with distance \(d_n\) and measured strength \(y_n\). The candidate is <em>supported</em> ("neighbours passed") when</p>
+  \[ \big|\{\, n \in N_3(m) : d_n \le \tau \ \text{and}\ y_n \ge T \,\}\big| \ \ge\ 2 . \]
+  <p>Two of three, not three of three, tolerates one odd neighbour (a mix with an unusual aggregate, a bad batch) while still requiring that the local evidence agrees with the prediction. With <code>onlySupported</code> on (the default), unsupported candidates are skipped and counted in <code>hiddenUnsupported</code>.</p>
+  <h4>Near-copies in the list</h4>
+  <p>Pass 2 produces many near-identical variants of the best few parents, and a top ten of ten nearly identical mixes would be useless to a lab. Before checking support, a candidate within scaled distance 0.1 of any mix already listed is skipped (line 147). At 0.1 that is, for example, 44 kg of cement alone or 12.5 kg of water alone. Skipped near-copies are not counted anywhere.</p>
+  <div class="example"><p class="exh">Worked example: the support check (hypothetical numbers)</p>
+    <p>Suppose a candidate at \(T = 25\) MPa, 28 days, has three nearest tested results at distances 0.12, 0.21 and 0.31 with measured strengths 29, 39 and 26 MPa at 28 days or younger. The first two are close (\(\le 0.2655\)) and reached 25; the third reached 25 but is not close. Backing count 2, so it is supported. If the second had measured 24 MPa instead, the count would be 1 and the candidate would be hidden. (The strengths 29, 39 and 26 MPa are the ones <code>docs/DEMO.md</code> reports for the real top candidate's neighbours; the distances here are invented for the example.)</p>
+  </div>
+
+  <h3 id="ch-15-11">15.11 Two baselines say whether a candidate is worth casting at all</h3>
+  <pre><code class="lang-js">  const bestTested = (allowed) =&gt; {
+    let best = null
+    for (const { entry, result } of tested) {
+      if (!allowed(entry.mix) || !withinWater(entry.mix) || result[1] &lt; targetMPa) continue
+      const co2 = co2PerM3(entry.mix, factors, spec.ingredients)
+      if (!best || co2 &lt; best.co2) best = { mix: entry.mix, co2, age: result[0], strength: result[1] }
+    }
+    return best
+  }
+  const baseline = bestTested(usable)
+  const cementOnly = bestTested((mix) =&gt; mix[1] === 0 &amp;&amp; mix[2] === 0)</code></pre>
+<p class="codesrc">src/lib/design.js, lines 131-141</p>
+  <p>A candidate's CO<sub>2</sub> means little alone. The question a lab asks is: is it better than what we already know works? <code>bestTested</code> scans the tested results and returns the lowest-CO<sub>2</sub> tested mix that (1) respects the visitor's slag and fly-ash switches, (2) respects the water/binder cap, and (3) actually measured at least \(T\) at the requested age or younger. Two are computed: the <em>baseline</em> (any allowed binder) and the <em>cement-only</em> mix (no slag, no fly ash). Every listed candidate gets</p>
+  \[ \Delta_{\text{base}} = \frac{E(\text{candidate})}{E(\text{baseline})} - 1 . \]
+  <p>The baseline is a measured fact, the candidate a prediction, and the project reports the comparison in both directions. From <code>docs/DEMO.md</code> and the README:</p>
+  <div class="tw"><table>
+    <thead><tr><th>Brief (28 days)</th><th class="n">Top candidate</th><th class="n">Best tested</th><th class="n">Best cement-only</th><th class="n">vs tested</th><th class="n">vs cement-only</th></tr></thead>
+    <tbody>
+      <tr><td>25 MPa, general</td><td class="n">182</td><td class="n">192</td><td class="n">283</td><td class="n">−5%</td><td class="n">−36%</td></tr>
+      <tr><td>Marine (designed at 35 MPa, w/b ≤ 0.4)</td><td class="n">241</td><td class="n">228</td><td class="n">446</td><td class="n">+6%</td><td class="n">−46%</td></tr>
+      <tr><td>Structural, 35 MPa</td><td class="n">249</td><td class="n">208</td><td class="n">not given</td><td class="n">+20%</td><td class="n">not given</td></tr>
+    </tbody>
+  </table></div>
+  <p>(kg CO<sub>2</sub>e/m³.) Check the arithmetic: \(182/192 - 1 = -0.052\) and \(241/228 - 1 = +0.057\). At 35 MPa the cautious candidates are worse than the best tested mix, and "none is found at 55 MPa or above" (README). The project states this plainly: "That is an honest result, not a bug: the tested mix has a real measurement, and a candidate must clear a stricter bar." A tested mix only has to have measured \(T\) once; a candidate has to have a cautious prediction of \(T\) and local support. Against cement-only concrete, the comparison most people have in mind, the candidates are far lower in every case shown, mostly because the best tested mixes already use slag and fly ash.</p>
+
+  <h3 id="ch-15-12">15.12 Names are computed from the recipe</h3>
+  <pre><code class="lang-js">// Gives a mix a name built only from its own recipe, so the same mix always
+// gets the same name. C, S and F are the shares of cement, slag and fly ash in
+// the binder by mass (percent); W is water divided by binder, times 100.
+// Example: "Ternary blend C30-S35-F35-W40". These are labels for this page,
+// not standard designations.
+export function mixName(mix) {
+  const [cement, slag, fly, water] = mix
+  const binder = cement + slag + fly
+  const s = Math.round((slag / binder) * 100)
+  const f = Math.round((fly / binder) * 100)
+  const kind = s &gt; 0 &amp;&amp; f &gt; 0 ? 'Ternary blend' : s &gt; 0 ? 'Slag blend' : f &gt; 0 ? 'Fly ash blend' : 'Cement-only mix'
+  const shares = [`C${100 - s - f}`, s &gt; 0 &amp;&amp; `S${s}`, f &gt; 0 &amp;&amp; `F${f}`].filter(Boolean).join('-')
+  return `${kind} ${shares}-W${Math.round((water / binder) * 100)}`
+}
+
+// Names a ranked list. If two mixes in the list would share a name (same
+// shares, different aggregate amounts), the later ones get "(b)", "(c)", ...
+export function nameAll(items) {
+  const used = new Map()
+  return items.map((item) =&gt; {
+    const base = mixName(item.mix)
+    const n = (used.get(base) ?? 0) + 1
+    used.set(base, n)
+    return { ...item, name: n === 1 ? base : `${base} (${String.fromCharCode(96 + n)})` }
+  })
+}</code></pre>
+<p class="codesrc">src/lib/name.js, lines 1-26</p>
+  <p>A name built only from the recipe is stable (the same mix always gets the same name) and informative (it carries the binder split and the water/binder ratio, the two things a concrete technologist looks at first). For the worked child, \(b = 344\): slag share \(\operatorname{round}(100 \times 155/344) = 45\), fly ash 0, cement \(100 - 45 = 55\), water/binder \(\operatorname{round}(100 \times 152/344) = 44\). Name: <strong>Slag blend C55-S45-W44</strong>. Two different mixes with the same shares and ratio but different aggregate amounts would share a name, so <code>nameAll</code> appends "(b)", "(c)" to the later ones (<code>String.fromCharCode(96 + n)</code> maps 2 to "b"). The README is explicit that these "are labels for this page, not standard designations".</p>
+
+  <h3 id="ch-15-13">15.13 Reading the statistics line correctly</h3>
+  <p>Under the ranked table the page prints a sentence assembled in <code>App.jsx</code> (lines 517-525) from <code>result.stats</code>:</p>
+  <p class="note">"{generated} mixes were generated in your browser by varying the {306} tested mixes in the dataset. {removedKnown} already exist (within 5 kg of a tested mix on every ingredient) and were removed. [{overWaterLimit} broke the water / binder limit from your environment.] {meetTarget} of the rest have a {cautious strength estimate} of at least {T} MPa. [{hiddenUnsupported} lower-CO₂ mixes are hidden because nearby lab results do not back them.]"</p>
+  <p>Each counter is incremented at one place in <code>consider</code> or in the final walk, so the counts obey an identity. Every generated candidate ends in exactly one of five outcomes: removed as known, over the water limit, below the bar (expected or cautious), or meeting the target. Hence</p>
+  \[ \text{generated} = \text{removedKnown} + \text{overWaterLimit} + \text{belowBar} + \text{meetTarget}, \]
+  <p>where "belowBar" is not printed but can be inferred. <code>docs/DEMO.md</code> gives one run, 25 MPa at 28 days with no environment: 12,436 generated, 39 already in the dataset, 8,557 clearing a cautious 25 MPa, and 821 hidden. With no environment, overWaterLimit is 0, so \(12{,}436 - 39 - 8{,}557 = 3{,}840\) candidates fell below the bar.</p>
+  <aside class="warn"><p><strong>hiddenUnsupported is not "how many feasible candidates are unsupported".</strong> It counts only the unsupported candidates met while walking down the CO<sub>2</sub> ranking <em>before the list filled up</em> with ten supported ones. The 821 in the demo means: the 821 lowest-CO<sub>2</sub> feasible candidates that were not near-copies of listed ones failed the neighbour check before ten supported candidates were found. Candidates further down the ranking were never checked. That number is itself informative: the cheapest predictions are the least supported, which is the optimiser's curse of section 15.7 seen from another angle.</p></aside>
+  <p>For this book a later run was also quoted as "11,550 mixes were generated ... 6,101 have a cautious strength of at least ..." with its target not stated. I could not reproduce it: running <code>design()</code> needs the tested-mix file, which is sealed for the authors of this book. Treat those two figures as <span class="unv">[unverified]</span>. A different count from DEMO.md's is expected for a different target or age, since the feasibility test and pass 2's parents depend on \(T\), and pass 1's attempts are the same 12,240 for every brief.</p>
+
+  <h3 id="ch-15-14">15.14 The whole design() in pseudocode</h3>
+  <p>The following is a condensed restatement of <code>design.js</code>, not a code excerpt:</p>
+  <pre><code class="lang-text">design(T, age, options, data, L = 10):
+  rand ← mulberry32(seed)
+  F ← [] ; seen ← {}
+  consider(m):
+      if m is null or key(m) in seen: return
+      seen.add(key(m)); generated += 1
+      if min over tested e of max_i |m_i − e_i| ≤ 5:  removedKnown += 1; return
+      if water/binder(m) &gt; cap:                      overWaterLimit += 1; return
+      x ← featurize(m, age)
+      ŷ ← predict(model, x);          if ŷ &lt; T: return
+      ℓ ← min(predict(modelLow, x), ŷ); if cautious and ℓ &lt; T: return
+      meetTarget += 1; F.append(m, ŷ, ℓ, CO2(m))
+  for each tested mix e (306):  repeat 40: consider(variant(e, rand, σ = 1))
+  sort F by CO2
+  for each c in first 40 of F:   repeat 60: consider(variant(c, rand, σ = 0.4))
+  sort F by CO2
+  P ← tested mixes with a result at age or younger (latest such result)
+  baseline   ← lowest-CO2 mix in P with allowed SCMs, within cap, measured ≥ T
+  cementOnly ← lowest-CO2 mix in P with no slag or fly ash, within cap, measured ≥ T
+  top ← []
+  for c in F while |top| &lt; L:
+      if some t in top has d(t, c) &lt; 0.1: continue
+      N ← 3 nearest of P to c (scaled distance)
+      supported ← |{n in N : d_n ≤ τ and y_n ≥ T}| ≥ 2
+      if not supported and onlySupported: hiddenUnsupported += 1; continue
+      top.append(c with supported, N, CO2(c)/CO2(baseline) − 1)
+  return named(top), baseline, cementOnly, counts</code></pre>
+  <p>The cost is dominated by the novelty test (up to 306 tested mixes per candidate, with early exit) and the two tree walks; the neighbour search runs only for the few hundred candidates examined in the final walk.</p>
+
+  <h3 id="ch-15-15">15.15 The reference-material shortlist is a filter and a sort, not a generator</h3>
+  <p>Below the candidates, the page ranks 32 existing reference materials (concrete and masonry, metals, alloys, ceramics, polymers, composites and timber; README) against the same requirements. This is not design; it is screening a fixed table, <code>public/model/materials.json</code>, and it reacts at once to its own filters (<code>src/components/ReferenceFilters.jsx</code>), which are kept separate from the mix constraints so they never make a design list stale (Chapter 14).</p>
+  <pre><code class="lang-js">// A long service life asks for one more step of humidity and wear resistance.
+// This is our rule of thumb, not a value from a standard.
+const longLife = (req) =&gt; (req.life.on &amp;&amp; req.life.years &gt;= 50 ? 1 : 0)
+export const humidityNeed = (req) =&gt; Math.min(5, [3, 4, 5][req.humidity.level - 1] + longLife(req))
+export const wearNeed = (req) =&gt; Math.min(5, [2, 3, 4][req.wear.level - 1] + longLife(req))
+
+export function rankMaterials(materials, req, strengthMPa, objective) {
+  const rows = []
+  const excluded = { strength: 0, temperature: 0, humidity: 0, wear: 0 }
+  for (const m of materials) {
+    const fails = []
+    if (m.strength_MPa &lt; strengthMPa) fails.push('strength')
+    if (req.serviceTemp.on &amp;&amp; !(m.max_service_temp_C &gt;= req.serviceTemp.value)) fails.push('temperature')
+    if (req.humidity.on &amp;&amp; m.humidity_resistance_1to5 &lt; humidityNeed(req)) fails.push('humidity')
+    if (req.wear.on &amp;&amp; m.wear_resistance_1to5 &lt; wearNeed(req)) fails.push('wear')
+    if (fails.length) {
+      excluded[fails[0]]++
+      continue
+    }
+    let index = null
+    if (objective === 'co2') index = m.embodied_CO2_kg_per_kg == null ? null : (m.density_kg_m3 * m.embodied_CO2_kg_per_kg) / m.strength_MPa
+    else if (objective === 'mass') index = m.density_kg_m3 / m.strength_MPa
+    else index = m.strength_MPa
+    rows.push({ m, index })
+  }
+  const dir = OBJECTIVES[objective].lowerIsBetter ? 1 : -1
+  rows.sort((a, b) =&gt; (a.index == null) - (b.index == null) || dir * (a.index - b.index))
+  return { rows, excluded, considered: materials.length }
+}</code></pre>
+<p class="codesrc">src/lib/rank.js, lines 10-38</p>
+  <p>A material is excluded if its strength is below the target, or, for each switched-on requirement, if its maximum service temperature is below the requested one, or its 1-to-5 humidity or wear rating is below the need. The needs are levels 1 to 3 of the slider mapped to ratings 3 to 5 (humidity) or 2 to 4 (wear), plus one step for a service life of 50 years or more, capped at 5: the code comment says "This is our rule of thumb, not a value from a standard". Only the first failing requirement is counted, so the exclusion counts add up to the number excluded. The remaining materials are ranked by a <em>material index</em>, in the spirit of Ashby's materials selection:</p>
+  \[ I_{\text{CO}_2} = \frac{\rho\,\epsilon}{\sigma_{\text{s}}}\ \ [\text{kg CO}_2\text{e m}^{-3}\,\text{MPa}^{-1}], \qquad I_{\text{mass}} = \frac{\rho}{\sigma_{\text{s}}}, \]
+  <p>with \(\rho\) density, \(\epsilon\) embodied CO<sub>2</sub> per kg and \(\sigma_{\text{s}}\) the listed strength: CO<sub>2</sub> (or mass) per cubic metre per MPa of strength. Lower is better; a material without a CO<sub>2</sub> value sorts last. Because "strength" means different things across materials (compressive for concrete, yield or ultimate tensile for metals, flexural for timber), <code>groupByStrengthKind</code> ranks each kind separately: dividing by a compressive strength and by a tensile strength does not produce comparable numbers. <code>src/components/Shortlist.jsx</code> shows the first five of each kind with a "show all" option, a table of the exposure limits that apply, and a few "frontier" material cards sorted by how many of their tags match the requirements. The README is candid about the table's quality: 56 of its 232 numbers were seen in a search tool's summary of a cited paper; the other 176 "are typical handbook-level values recalled by the AI and not individually checked".</p>
+
+  <h3 id="ch-15-16">15.16 Alloys: random compositions on a 0.001 grid inside tested ranges</h3>
+  <p>The alloy page (Chapter 4 for the science) designs high-entropy-style alloys for a target Vickers hardness. Its generator, <code>src/lib/alloyGen.js</code>, uses a neural network trained in the browser instead of trees, and compositions instead of masses, but the same five steps. The header lists every rule; the core is the draw:</p>
+  <pre><code class="lang-js">    for (let d = 0; d &lt; perSet; d++) {
+      draws++
+      const order = Array.from({ length: n }, (_, i) =&gt; i)
+      for (let i = n - 1; i &gt; 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] }
+      const u = new Array(n)
+      let rem = UNITS
+      for (let p = 0; p &lt; n - 1; p++) {
+        const i = order[p]
+        let restLo = 0, restHi = 0
+        for (let r = p + 1; r &lt; n; r++) { restLo += lo[order[r]]; restHi += hi[order[r]] }
+        const a = Math.max(lo[i], rem - restHi), b = Math.min(hi[i], rem - restLo)
+        u[i] = a + Math.floor(rand() * (b - a + 1))
+        rem -= u[i]
+      }
+      u[order[n - 1]] = rem</code></pre>
+<p class="codesrc">src/lib/alloyGen.js, lines 255-269</p>
+  <h4>Drawing a composition that sums to one</h4>
+  <p>Within one tested <em>element set</em> (for example Al-Co-Cr-Fe-Ni), each element \(j\) may take a fraction between the lowest and highest seen in tested alloys of that set, capped by the visitor's maximum, in whole thousandths: integers \(u_j \in [\ell_j, h_j]\) with \(\sum_j u_j = 1000\). A naive draw (each independently, then normalise) would leave the box. The code fills the elements in a random order. When element \(i\) is drawn with \(R\) units still to place, the elements after it can absorb at least \(L_{\text{rest}} = \sum \ell\) and at most \(H_{\text{rest}} = \sum h\) of them, so \(u_i\) must satisfy</p>
+  \[ \max(\ell_i,\ R - H_{\text{rest}}) \ \le\ u_i \ \le\ \min(h_i,\ R - L_{\text{rest}}), \]
+  <p>and is drawn uniformly from the integers in that interval. By induction the last element's remainder is always within its own bounds, so every draw is valid and no draw is wasted. Shuffling the order matters: the first element drawn has the widest interval, so a fixed order would systematically give one element more spread. The result is not exactly uniform over the polytope of valid compositions, but it covers it.</p>
+  <h4>The filters, in order</h4>
+  <pre><code class="lang-js">      const key = u.join(',')
+      if (seen.has(key)) { excluded.duplicate++; continue }
+      seen.add(key)
+      const frac = Object.fromEntries(s.els.map((el, i) =&gt; [el, u[i] / UNITS]))
+      const near = nearestTested(frac, data)
+      if (near.distance &lt; NOT_NEW) { excluded.notNew++; continue }
+      if (near.distance &gt; TOO_FAR) { excluded.tooFar++; continue }
+      if (supers.some((sup) =&gt; l1(frac, sup) &lt; NOT_NEW)) { excluded.subsetCopy++; continue }
+      const predicted = predict(featurize(frac, proc, data))
+      if (predicted &lt;= clampLo + 1e-9 || predicted &gt;= clampHi - 1e-9) { excluded.clamped++; continue }
+      const cautious = predicted - q
+      bestCautious = Math.max(bestCautious, cautious)
+      if (targetHV != null &amp;&amp; cautious &lt; targetHV) { excluded.belowTarget++; continue }
+      const neighbours = nearestK(frac, data)
+      // With the route rule on, only measurements made by the chosen route count as support, and the
+      // gap is taken against the nearest composition's measurements by that route when it has any.
+      const evidence = (nb) =&gt; (routeMustBeTested ? nb.byRoute[proc] : nb.hv)
+      const reached = targetHV == null ? null : neighbours.filter((nb) =&gt; evidence(nb) != null &amp;&amp; evidence(nb) &gt;= targetHV).length
+      if (onlySupported &amp;&amp; targetHV != null &amp;&amp; reached &lt; SUPPORT_NEEDED) { excluded.unsupported++; continue }
+      const r = data.rows[near.index], nb0 = neighbours[0]
+      const sameRoute = routeMustBeTested &amp;&amp; nb0.byRoute[proc] != null
+      const ref = { formula: nb0.formula, proc: sameRoute ? proc : nb0.routes.join('/'), hv: sameRoute ? nb0.byRoute[proc] : nb0.hv,
+        n: sameRoute ? data.rows.filter((t) =&gt; t.g === nb0.g &amp;&amp; t.proc === proc).length : nb0.n, split: r.split, index: nb0.index }
+      kept.push({
+        composition: compositionString(frac), frac, units: u, set: s.key, proc,
+        // Routes under which this element set was tested; false means the network has never seen
+        // this set made by the chosen route, which the page should say next to the row.
+        setRoutes: [...s.routes].sort(), routeTestedInSet: s.routes.includes(proc),
+        predicted, cautious, distance: near.distance,
+        tier: tierOf(near.distance),
+        nearest: ref,
+        // Predicted minus the nearest tested alloy's measured HV: a large positive gap means the
+        // network rates this composition far above the closest thing anyone measured.
+        gapHV: predicted - ref.hv,
+        farAbove: gapLimit != null &amp;&amp; predicted - ref.hv &gt; gapLimit,
+        neighbours, neighboursReached: reached,
+      })
+    }
+  }
+  kept.sort((a, b) =&gt; a.farAbove - b.farAbove || b.cautious - a.cautious || a.distance - b.distance || (a.composition &lt; b.composition ? -1 : 1))</code></pre>
+<p class="codesrc">src/lib/alloyGen.js, lines 270-309</p>
+  <p>Distances here are the \(L_1\) distance between composition vectors, \(D(x, y) = \sum_j |x_j - y_j|\); half of it is the share of atoms that would have to change element. The rules: a duplicate draw is dropped; \(D \lt 0.10\) to the nearest tested alloy is "not new"; \(D \gt 0.40\) is "too far" (about the 90th percentile of spacing between tested alloys, per the header); a tested alloy with extra elements, projected onto this set and renormalised, within 0.10 is a "subset copy"; a prediction pinned at the network's output clamp (107 or 1,072 HV per the README) means the network is outside its data and is dropped; then the cautious estimate</p>
+  \[ \ell = \hat{y} - q , \]
+  <p>with \(q\) the half-width of the network's 90% interval (measured live, or read from the family file: 179.2 HV in the README's check), must reach the target. With the support rule on, at least 2 of the 3 nearest distinct tested compositions must have measured at least the target, counting only measurements made by the chosen processing route. LES-004 records why the route matters: neighbours made by another route (annealed, powder) were first counted as support for a cast candidate, and the gap was taken against a single repeat; "after the fix the rule removed 147 of 371 candidates at 400 HV instead of 5". Kept candidates are sorted: those rated more than <code>gapLimit</code> (78 HV, one familiar-system error from <code>family.json</code>) above their nearest tested alloy go last, flagged; within each group by cautious estimate descending, then distance, then name. The tiers by distance (0.10 to 0.20 interpolation, 0.20 to 0.30 near, 0.30 to 0.40 far) are shown, not used to filter.</p>
+  <div class="example"><p class="exh">Worked example: the alloy funnel at 400 HV (README, <code>npm run alloy-check</code>)</p>
+    <p>With the page's defaults (cast, route rule on, neighbour rule on, gap limit 78 HV, seed 1, 300 draws per set): 38 element sets used; 11,400 compositions drawn (\(38 \times 300\)); 8,502 not new; 11 too far; 170 subset copies; 0 at the clamp; 1,497 below the target; 147 removed by the neighbour rule; 224 kept, of which 45 ranked last for a gap above 78 HV. Check: \(8{,}502 + 11 + 170 + 0 + 1{,}497 + 147 + 224 = 10{,}551\); the remaining 849 of the 11,400 draws are duplicates. The top candidate, Al8.6 Co17.6 Cr17.2 Fe14.4 Ni23.0 Ti19.2, is predicted at 752 HV; its nearest tested alloy was cast and measured 857 HV, a gap of \(-105\) HV, so the network rates it below its neighbour. At 600 and 800 HV nothing is kept: "the best lower edge any candidate reaches is 594 HV". The check takes about 180 ms.</p>
+  </div>
+  <p>Unlike the concrete search, almost three quarters of the alloy draws are "not new": the tested alloys of a set are densely spaced on the 0.10 scale, so random points inside their range often land near one. The generator yields to the browser every 40 ms (<code>generateAsync</code>) so the page stays responsive.</p>
+
+  <h3 id="ch-15-17">15.17 Polymers: every pair and ratio on a 5% grid, judged by an interval</h3>
+  <p>The polymer page designs random copolymers for a glass-transition temperature \(T_g\). Its search space is small enough to enumerate, so <code>src/lib/polymerDesign.js</code> uses no random numbers at all: "Deterministic: no random numbers; the same data, network and settings give the same list." For every pair of monomers in scope and every mole fraction \(x \in \{0.05, 0.10, \dots, 0.95\}\) of the first, it rebuilds the network's 56 inputs exactly as the training preparation does (17 descriptors averaged and differenced, \(x\) and \(4x(1-x)\), a Fox-equation block, and 16 fingerprint bits), drops ratios that are not new (within 0.05 of a measured ratio of that pair), drops any whose input or prediction leaves the training range, and judges the rest against the target with the network's interval of half-width \(q\):</p>
+  <pre><code class="lang-js">// Edges and pass/score for one prediction under a target. Higher score is better; the score is in whole kelvin, as the page shows
+// it, so differences too small to show do not decide the order.
+export function judge(pred, q, target, direction) {
+  const lower = pred - q, upper = pred + q
+  if (direction === 'atLeast') return { lower, upper, passes: lower &gt;= target, score: Math.round(lower) }
+  if (direction === 'atMost') return { lower, upper, passes: upper &lt;= target, score: -Math.round(upper) }
+  if (direction === 'near') return { lower, upper, passes: lower &lt;= target &amp;&amp; target &lt;= upper, score: -Math.round(Math.abs(pred - target)) }
+  throw new Error('direction must be atLeast, atMost or near')
+}</code></pre>
+<p class="codesrc">src/lib/polymerDesign.js, lines 266-274</p>
+  <p>The three directions are different questions. "At least \(T\)" needs the lower edge \(\hat{y} - q \ge T\) (a heat-resistant plastic); "at most \(T\)" needs the upper edge \(\hat{y} + q \le T\) (a soft, flexible one); "near \(T\)" needs \(T\) inside \([\hat{y} - q, \hat{y} + q]\). The score is rounded to whole kelvin "so differences too small to show do not decide the order". Each pair is shown once, at its best ratio. Ranking puts unflagged before flagged (a monomer never seen in training, a pair far from training copolymers, a prediction outside the two homopolymers' span by more than the held-out error), then tiers 1 and 2 before 3 (tier 1 a new ratio of a measured pair, tier 2 a new pair of monomers both seen in copolymers, tier 3 a monomer seen only as a homopolymer), then the score.</p>
+  <p>The result card compares the network with a classical physics estimate, the <em>Fox equation</em> for a random copolymer:</p>
+  \[ \frac{1}{T_g} = \frac{w_a}{T_{g,a}} + \frac{w_b}{T_{g,b}}, \qquad w_a = \frac{x M_a}{x M_a + (1-x) M_b}, \]
+  <p>with \(w_a\) the weight fraction of monomer \(a\) computed from its mole fraction \(x\) and the repeat-unit molar masses \(M_a, M_b\), and \(T_{g,a}, T_{g,b}\) the homopolymer glass transitions in kelvin:</p>
+  <pre><code class="lang-js">// The Fox equation for a pair at mole fraction x of a, from two homopolymer Tg values (K) and the molar masses of the repeat units:
+// 1/Tg = wa/Tga + wb/Tgb with weight fractions from the mole fraction. For the chart only (the network's input is foxBlock above).
+export function foxCurve(ctx, a, b, x, tga, tgb) {
+  const ma = ctx.monomers[a].desc[0], mb = ctx.monomers[b].desc[0]
+  const wa = (x * ma) / (x * ma + (1 - x) * mb)
+  return 1 / (wa / tga + (1 - wa) / tgb)
+}</code></pre>
+<p class="codesrc">src/lib/polymerDesign.js, lines 436-442</p>
+  <p>The flag "outside" exists because random copolymers usually fall between their homopolymers, as the Fox equation implies; a network prediction far outside that span is suspicious.</p>
+
+  <h3 id="ch-15-18">15.18 Insulators: one same-group swap of a known compound</h3>
+  <p>For dielectric insulators the candidates are compounds, and there is no continuous recipe to perturb. <code>src/lib/insulatorDesign.js</code> instead makes every compound one chemically sensible substitution away from a known one:</p>
+  <pre><code class="lang-js">// Every candidate one same-group swap away from a known compound. Rules, in order (each excluded count is reported):
+//  - the parent has no hydrogen, and its charges balance with common oxidation states (OX), which leaves out metals and intermetallics;
+//  - the new element commonly takes the oxidation state the old one has in the parent (Sr2+ for Ba2+; not B3+ for Tl+, not C for Sn2+,
+//    not Bi for N3-), so the new compound balances too;
+//  - the new element is not already in the compound, and it sits strictly on the same side of every other element's electronegativity
+//    as the element it replaces, so the element that was the anion is still the anion (P for N in a nitride only if P stays the most
+//    electronegative element; C for Sn in SnSe is out, because C and Se tie);
+//  - allowed(el) is true for every element of the new compound (the page's toxic-element switch);
+//  - the reduced formula is not one of the known compounds (not new);
+//  - one entry per reduced formula, number of sites and crystal system: when several parents lead to it, the parent whose volume needs
+//    the smallest change is kept, and the others are counted.
+// Each candidate carries its features, and the Materials Project records with the same reduced formula, sites and system (mp), if any.
+export function generate(data, { allowed = () =&gt; true } = {}) {
+  const known = new Set(data.rows.map((r) =&gt; r.key))
+  const stats = { parents: 0, swapsTried: 0, excluded: { hydrogen: 0, unbalanced: 0, alreadyThere: 0, chargeChanged: 0, roleChanged: 0, notAllowed: 0, notNew: 0, duplicate: 0 } }
+  const byKey = new Map()
+  for (const p of data.rows) {
+    if (p.counts.H) { stats.excluded.hydrogen++; continue }
+    const states = balancedStates(p.counts)
+    if (!states.length) { stats.excluded.unbalanced++; continue }
+    stats.parents++
+    for (const el of Object.keys(p.counts)) {
+      const others = Object.keys(p.counts).filter((e) =&gt; e !== el)
+      for (const sub of substitutes(el)) {
+        stats.swapsTried++
+        if (p.counts[sub]) { stats.excluded.alreadyThere++; continue }
+        if (!states.some((a) =&gt; OX[sub].includes(a[el]))) { stats.excluded.chargeChanged++; continue }
+        const counts = Object.fromEntries(Object.entries(p.counts).map(([e, n]) =&gt; [e === el ? sub : e, n]))
+        // Strictly the same side of every other element's electronegativity as the element it replaces (a tie is not the same side).
+        if (others.some((e) =&gt; Math.sign(EL[sub][3] - EL[e][3]) !== Math.sign(EL[el][3] - EL[e][3]))) { stats.excluded.roleChanged++; continue }
+        if (!Object.keys(counts).every(allowed)) { stats.excluded.notAllowed++; continue }
+        const key = reducedKey(counts)
+        if (known.has(key)) { stats.excluded.notNew++; continue }
+        const scale = volumeScale(p.counts, counts)
+        const id = `${key}|${p.nsites}|${p.system}`
+        const prev = byKey.get(id)
+        if (prev) {
+          stats.excluded.duplicate++
+          prev.otherParents++
+          if (Math.abs(Math.log(scale)) &gt;= Math.abs(Math.log(prev.scale))) continue
+        }
+        const volume = p.volume * scale
+        byKey.set(id, {
+          id, key, counts, formula: formulaOf(counts), parent: p, from: el, to: sub, scale, volume, nsites: p.nsites, system: p.system,
+          x: featurise(counts, p.nsites, volume, p.system), otherParents: prev ? prev.otherParents : 0, mp: data.mp.get(id) ?? null,
+        })
+      }
+    }
+  }
+  const all = [...byKey.values()]
+  return { candidates: all.filter((c) =&gt; !c.mp), checks: all.filter((c) =&gt; c.mp), stats: { ...stats, distinct: all.length } }
+}</code></pre>
+<p class="codesrc">src/lib/insulatorDesign.js, lines 189-240</p>
+  <p>The rules, in order, each counted: the parent must have no hydrogen and must balance with common oxidation states (which excludes metals and intermetallics); the substitute must be in the same group of the periodic table and commonly take the oxidation state the replaced element has in the parent, so the new compound balances too; it must not already be in the compound; it must sit strictly on the same side of every other element's electronegativity as the replaced one, so the anion stays the anion; it must pass the toxic-element switch; and its reduced formula must not be a known compound. These are the screens of the SMACT approach (Davies et al. 2016). When several parents lead to the same formula, number of sites and crystal system, the parent needing the smallest volume change is kept.</p>
+  <p>The network needs a cell volume, which an unmade compound does not have. The guess scales the parent's volume by the cube of the ratio of summed covalent radii:</p>
+  <pre><code class="lang-js">// Cell-volume guess for a swap: the cube of the ratio of summed covalent radii (new / parent), per formula unit. On the Materials
+// Project records that candidates match, this cubed-linear rule beat scaling by summed radius cubes and beat keeping the volume
+// (see volumeCheck and the test).
+export const volumeScale = (parent, next) =&gt; {
+  const sum = (c) =&gt; Object.entries(c).reduce((s, [e, n]) =&gt; s + n * EL[e][5], 0)
+  return (sum(next) / sum(parent)) ** 3
+}</code></pre>
+<p class="codesrc">src/lib/insulatorDesign.js, lines 176-182</p>
+  \[ V_{\text{new}} = V_{\text{parent}} \left(\frac{\sum_j n_j r_j^{\text{new}}}{\sum_j n_j r_j^{\text{parent}}}\right)^{3}, \]
+  <p>with \(n_j\) atoms of element \(j\) per formula unit and \(r_j\) its covalent radius (Cordero et al. 2008). For BaO to SrO (radii 215, 195 and 66 pm): \((195 + 66)/(215 + 66) = 0.9288\), cubed 0.801, a 20% smaller cell. The rock-salt lattice constants of SrO and BaO, about 5.16 and 5.52 Å <span class="unv">[unverified]</span>, give a volume ratio of 0.82, close. The README reports the rule's median error as 4% on the compounds Materials Project has calculated.</p>
+  <p>The estimate does not trust the network's absolute output. In log10 units it adds the network's predicted change to the parent's calculated value:</p>
+  <pre><code class="lang-js">// The designer's estimate for a candidate, log10: the parent's calculated value plus the change the network predicts between the parent
+// and the candidate. Against the Materials Project records (backtest) this beat the network's own value for the candidate, which
+// inherits the network's known under-prediction of large values; it is about as good as copying the parent's value.
+export const estimate = (c, predict) =&gt; c.parent.y + predict(c.x) - predict(c.parent.x)</code></pre>
+<p class="codesrc">src/lib/insulatorDesign.js, lines 254-257</p>
+  \[ \hat{y}_{\text{cand}} = y_{\text{parent}} + \big[\hat{f}(x_{\text{cand}}) - \hat{f}(x_{\text{parent}})\big], \]
+  <p>so any constant bias of the network cancels. A <code>backtest</code> on the roughly 250 candidates that Materials Project had already calculated (never used in training) shows this is "about as good as copying the parent's value (median factor about 1.19 for both)" (README); the page says so. The 90% range comes from those back-test errors with the split-conformal rank rule:</p>
+  <pre><code class="lang-js">// Rank ceil((n+1)*level) of n absolute errors, the rule the page's own interval uses (capped at the largest).
+export const conformalQ = (errors, level = 0.9) =&gt; {
+  const s = [...errors].sort((a, b) =&gt; a - b)
+  return s[Math.min(s.length - 1, Math.ceil(level * (s.length + 1)) - 1)]
+}</code></pre>
+<p class="codesrc">src/lib/insulatorDesign.js, lines 170-174</p>
+  <p>For \(n\) errors sorted ascending, the conformal quantile at level 0.9 is the \(\lceil 0.9(n+1) \rceil\)-th smallest (Chapter 11); the generator uses the larger of this and the family's own interval (<code>InsulatorGenerator.jsx</code>: <code>Math.max(bt.q, fam.interval.q)</code>), about ×/÷ 2.2 per the README. Candidates are sorted by the estimate, high or low according to the goal. DEC-037 records a road not taken: a crystal graph network (Chapter 10) was tried as the scorer and, under a rule fixed before training, was not distinguishable from the page's estimate, so it does not score candidates. And "new" is defined carefully: 1,011 of 2,486 candidate formulas are listed in Materials Project in some structure, 696 of those match an experimental ICSD entry, so "new" means "new to our data and to Materials Project's dielectric calculations, not new to chemistry" (README).</p>
+
+  <h3 id="ch-15-19">15.19 Solid electrolytes: small nudges of the best measured compositions</h3>
+  <p>The electrolyte page looks for lithium solid electrolytes with high room-temperature ionic conductivity, in \(\log_{10}\) S/cm. Its generator lives in the component <code>src/components/sim/ElectrolyteDesigner.jsx</code>, not in <code>src/lib/electrolyteCell.js</code> (which only draws the 3D cell, Chapter 16). It starts from the best measured compositions (10, 25 or 50 "seeds", highest median measured conductivity first) and applies every <em>nudge</em> in a fixed order:</p>
+  <pre><code class="lang-js">// Every nudge of each starting composition, in a fixed order: each move of 2% to 5% of the atoms (steps of 0.5%, never more than
+// half of the donor) from one of its elements to another of the same kind, and each swap of a minor element for one of its
+// substitutes. A move between the two kinds (iodine to phosphorus, say) is left out: it changes the ratio of anions to cations,
+// which a substitution does not. What is left is still not charge-balanced (NUDGE_CAVEAT).
+function nudges(s, subs) {
+  const out = []
+  for (const from of s.order) {
+    for (const to of s.order) {
+      if (to === from || kindOf(to) !== kindOf(from)) continue
+      for (let k = MOVE_MIN; k &lt;= MOVE_MAX &amp;&amp; s.f[from] &gt;= 2 * k * STEP; k++) out.push({ kind: 'move', from, to, share: k * STEP })
+    }
+  }
+  for (const [from, list] of subs) for (const to of list) out.push({ kind: 'swap', from, to })
+  return out
+}</code></pre>
+<p class="codesrc">src/components/sim/ElectrolyteDesigner.jsx, lines 217-231</p>
+  <p>A <em>move</em> shifts 2% to 5% of all atoms (in 0.5% steps, never more than half of the donor) from one element to another of the same kind, anion to anion or cation to cation; a <em>swap</em> replaces a minor element (not lithium, below 15% of atoms) by one of up to eight substitutes, the most frequent first. Moves between kinds are excluded because they change the anion-to-cation ratio, but the code states the remaining limit honestly (<code>NUDGE_CAVEAT</code>): the result is "still not charge-balanced". Fractions are renormalised; any composition that equals a measured one, or is within \(L_1 \lt 0.01\) of one, is dropped; the rest are predicted with the nightly's exported trees and sorted:</p>
+  <pre><code class="lang-js">  // The same order as the cautious lower estimate (pred - half-width). The trees give many compositions the same value; a tie goes
+  // to the composition closer to a measured one.
+  cands.sort((a, b) =&gt; b.pred - a.pred || a.near[0].d - b.near[0].d || byKey(a.key, b.key))
+  return { ask, seeds, cands, byKey: new Map(cands.map((c) =&gt; [c.key, c])), perSeed, stats }</code></pre>
+<p class="codesrc">src/components/sim/ElectrolyteDesigner.jsx, lines 291-294</p>
+  <p>Sorting by the prediction is the same as sorting by the cautious lower estimate \(\hat{y} - h\), because the half-width \(h\) is one constant. The table then shows at most 30 rows, at most two per seed, so one prolific seed does not fill the list:</p>
+  <pre><code class="lang-js">function rank(gen, t, hw, twoPerSeed, onlyReach) {
+  let nExpected = 0
+  let nCautious = 0
+  for (const c of gen.cands) {
+    if (c.pred &gt;= t) nExpected++
+    if (c.pred - hw &gt;= t) nCautious++
+  }
+  const rows = []
+  const per = new Map()
+  for (const c of gen.cands) {
+    if (rows.length &gt;= SHOWN || (onlyReach &amp;&amp; c.pred &lt; t)) break
+    const n = per.get(c.seed.key) ?? 0
+    if (twoPerSeed &amp;&amp; n &gt;= PER_SEED_SHOWN) continue
+    per.set(c.seed.key, n + 1)
+    rows.push(c)
+  }
+  return { rows, nExpected, nCautious }
+}</code></pre>
+<p class="codesrc">src/components/sim/ElectrolyteDesigner.jsx, lines 299-316</p>
+  <p>Support mirrors the concrete rule, with \(L_1\) distance: at least two of the three nearest measured compositions within \(L_1 \le 0.2\) (at most 10% of atoms differ) and at or above the target. A further function, <code>honesty</code>, counts how the model's out-of-fold predictions did at the chosen target: of the measured compositions predicted to reach it, how many actually did. That precision is shown beside the list, a direct answer to "if I trust this list, how often will I be right?", measured on data the trees never trained on. DEC-033 affects these numbers: 29 training rows recorded as exactly \(10^{-15}\) S/cm, really "below \(10^{-10}\)", are trained at \(-10\), the bound.</p>
+
+  <h3 id="ch-15-20">15.20 Corrosion: ranking existing materials by a cautious upper rate</h3>
+  <p>The corrosion page does not generate new materials. <code>src/components/sim/CorrosionDesigner.jsx</code> predicts every material in <code>corrosion_model.json</code> in the exposure the visitor describes and ranks them by "the cautious upper estimate (the prediction plus the 90% half-width, in mm per year)". The model works in \(\log_{10}\) of the rate, so the cautious rate is</p>
+  \[ \hat{v}_{\text{hi}} = 10^{\,\hat{z} + h}\ \ \text{mm/yr}, \]
+  <p>with \(\hat{z}\) the predicted log rate and \(h\) the half-width. Here caution points upward, because a higher corrosion rate is the bad outcome. A half-width of 0.5 log units is a factor \(10^{0.5} = 3.16\): an interval in log space is a multiplicative interval on the rate, which suits a quantity that spans orders of magnitude. The limit chips (0.1, 0.5 and 1.25 mm/yr) are "round numbers, not limits from a standard". Chapter 16 shows the 3D plate that turns the rate into lost thickness.</p>
+
+  <h3 id="ch-15-21">15.21 What the generators share and where they differ</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Family</th><th>Candidates from</th><th>Randomness</th><th>"Not new" means</th><th>Cautious value</th><th>Ranked by</th><th>Support rule</th></tr></thead>
+    <tbody>
+      <tr><td>Concrete</td><td>Perturbed tested mixes, 2 passes</td><td>Seeded (fixed in browser)</td><td>Within 5 kg on every ingredient</td><td>\(\min(\hat{y}_{0.1}, \hat{y})\)</td><td>Embodied CO<sub>2</sub> ascending</td><td>2 of 3 nearest within \(\tau\) and measured \(\ge T\)</td></tr>
+      <tr><td>Alloys</td><td>Random grid points in tested sets' ranges</td><td>Seeded (seed 1)</td><td>\(L_1 \lt 0.10\), or a subset copy</td><td>\(\hat{y} - q\)</td><td>Cautious HV descending, far-above last</td><td>2 of 3 nearest distinct, same route, \(\ge T\)</td></tr>
+      <tr><td>Polymers</td><td>Every pair, ratios 0.05 to 0.95</td><td>None</td><td>Within 0.05 of a measured ratio</td><td>\(\hat{y} \mp q\) by direction</td><td>Flags, tier, edge in K</td><td>Tiers and flags, not a count</td></tr>
+      <tr><td>Insulators</td><td>One same-group swap of a known compound</td><td>None</td><td>Reduced formula known</td><td>Parent + network change, conformal range</td><td>Estimate, by goal</td><td>Back-test on calculated candidates</td></tr>
+      <tr><td>Electrolytes</td><td>Moves and swaps of best measured</td><td>None (fixed order)</td><td>\(L_1 \lt 0.01\) to measured</td><td>\(\hat{y} - h\)</td><td>Prediction (same order), 2 per seed</td><td>2 of 3 within \(L_1 \le 0.2\), \(\ge T\)</td></tr>
+      <tr><td>Corrosion</td><td>Existing materials only</td><td>None</td><td>Not applicable</td><td>\(10^{\hat{z} + h}\)</td><td>Cautious upper rate ascending</td><td>Measured records shown beside</td></tr>
+    </tbody>
+  </table></div>
+  <p>The constant across all of them is the shape of the argument: stay near data, make the novelty rule explicit and count what it removes, rank by a cautious value rather than the best guess, and show the measured neighbours. The main open questions are the same too. None of these rules turns a prediction into a measurement (DEC-002), and the cautious margins are calibrated on average over held-out data, not on the extreme candidates a ranking selects. Chapter 17 describes the lab pilot designed to measure exactly that.</p>
+
+  <div class="exercises"><h3 id="ch-15-ex">Exercises</h3><ol>
+    <li>At \(\sigma = 0.4\), what are the smallest and largest possible binder multipliers, and what is the mean? Why does the code bias the binder downwards at all?
+      <details><summary>Answer</summary><p>\(1 + 0.4(0.3u - 0.2)\) for \(u \in [0, 1)\): from \(1 - 0.08 = 0.92\) up to (not including) \(1 + 0.04 = 1.04\), mean \(1 - 0.05 \times 0.4 = 0.98\). The objective is lower CO<sub>2</sub>, and the binder (mostly cement) carries most of it; leaning towards leaner mixes spends more of the search budget where low-CO<sub>2</sub> candidates are, while still allowing richer ones.</p></details></li>
+    <li>Repeat the worked variant of section 15.3 with draws \(u = (0.9, 0.5, 0.5, 0.5, 0.5)\). Give the child recipe and its CO<sub>2</sub>.
+      <details><summary>Answer</summary><p>Binder \(400 \times (1 + 0.27 - 0.2) = 428\); slag share stays 0.25, so slag \(\operatorname{round}(107) = 107\), fly ash 0, cement \(428 - 107 = 321\); water/binder stays 0.45, water \(\operatorname{round}(192.6) = 193\); superplasticizer \(0.0125 \times 428 \times 10 = 53.5\) in exact arithmetic, but the floating-point product is 53.500000000000014, which rounds to 54, so 5.4 kg. Paste volume \(321/3150 + 107/2880 + 0.193 + 5.4/1080 = 0.10190 + 0.03715 + 0.193 + 0.005 = 0.33706\) m³; \(k = (0.97095 - 0.33706)/0.65636 = 0.96577\); coarse \(\operatorname{round}(917.48) = 917\), fine \(\operatorname{round}(772.62) = 773\). Child \((321, 107, 0, 193, 5.4, 917, 773)\). CO<sub>2</sub> \(263.2 + 15.3 + 16.1 + 42.1 + 10.7 = 347.4\) kg/m³, higher than the parent's 329.9: this child has more binder, so it would rank low.</p></details></li>
+    <li>Why is the novelty test a Chebyshev (max) distance in kilograms while the neighbour test is a range-scaled Euclidean distance? Could one distance serve both?
+      <details><summary>Answer</summary><p>Novelty must match the training script's definition of "one mix" (DEC-003): within 5 kg on every ingredient, which is a Chebyshev ball in kg. That makes "new" consistent with how the test score was measured. The neighbour test asks "is this candidate where the model was tested?", which needs a metric in which ingredients with different ranges count comparably, and a threshold \(\tau\) calibrated on test-to-train distances in that same metric. One distance could serve both only if the training split were redefined in it.</p></details></li>
+    <li>A candidate's three nearest tested results are at distances 0.10, 0.20, 0.30 with strengths 24, 31, 40 MPa, target 30 MPa. Is it supported? What if the target were 24 MPa?
+      <details><summary>Answer</summary><p>At 30 MPa: close neighbours are the first two (\(\le 0.2655\)); of those only the second (31) reached 30. Count 1: not supported. The third reached 30 but is not close. At 24 MPa: both close neighbours reached 24 (24 and 31), count 2: supported.</p></details></li>
+    <li>Explain in your own words why the selection of the lowest-CO<sub>2</sub> feasible candidates makes the 87.7% coverage optimistic for those candidates. Suggest a measurement that would quantify the effect.
+      <details><summary>Answer</summary><p>Among candidates of similar true strength, the cautious model's errors vary; those with positive errors (prediction too high) clear the bar with less cement and therefore rank higher by CO<sub>2</sub>. The top of the list is enriched in over-predictions, so the share of top candidates whose true strength is at or above the cautious estimate is lower than the average share over all held-out mixes. To measure it, cast and test the top-ranked candidates (the lab pilot of Chapter 17) and compare their coverage with 87.7%; on existing data one can simulate it by running the selection on held-out mixes only and measuring coverage on the selected ones.</p></details></li>
+    <li>In the alloy funnel, 849 of 11,400 draws were duplicates. Why does the alloy generator produce far more duplicates than the concrete one, relative to its size?
+      <details><summary>Answer</summary><p>The alloy draws are integers on a 0.001 grid inside narrow ranges (the tested spread of each element in a set), so many sets have few distinct valid compositions near their tested alloys, and 300 draws per set revisit points. The concrete variants move in continuous amounts over wide ranges before rounding to 1 kg, so exact repeats are rarer, mostly in pass 2 around one parent.</p></details></li>
+    <li>For the insulator estimate \(y_{\text{parent}} + [\hat{f}(x_{\text{cand}}) - \hat{f}(x_{\text{parent}})]\), show that a network with a constant bias \(\beta\) (so \(\hat{f} = f + \beta\)) gives the same estimate as an unbiased one. What kind of network error does the method not cancel?
+      <details><summary>Answer</summary><p>\(\hat{f}(x_c) - \hat{f}(x_p) = (f(x_c) + \beta) - (f(x_p) + \beta) = f(x_c) - f(x_p)\), so \(\beta\) cancels. Errors that differ between parent and candidate do not cancel: for example the network's known under-prediction of large dielectric constants, which grows with the value, or any error in the guessed volume of the candidate.</p></details></li>
+    <li>Using the factors in section 15.3, how many kilograms of CO<sub>2</sub>e per cubic metre are saved by replacing 50 kg of cement with 50 kg of fly ash, all else equal? Why is the real saving in a designed mix usually smaller?
+      <details><summary>Answer</summary><p>\(50 \times (0.82 - 0.027) = 39.65\) kg CO<sub>2</sub>e/m³. In a design the replacement is constrained by strength: fly ash gains strength slowly, so at 28 days the cautious model may require more total binder or a lower water/binder ratio to compensate, which adds back some cement or binder; the volume rule also changes the aggregate slightly.</p></details></li>
+  </ol></div>
+
+  <div class="sources"><h3 id="ch-15-src">Sources for this chapter</h3><ul>
+    <li>Repository files read: <code>src/lib/design.js</code>, <code>src/lib/featurize.js</code>, <code>src/lib/predict.js</code>, <code>src/lib/nearest.js</code>, <code>src/lib/co2.js</code>, <code>src/lib/name.js</code>, <code>src/lib/rank.js</code>, <code>src/lib/exposure.js</code>, <code>src/lib/requirements.js</code>, <code>src/lib/alloyGen.js</code>, <code>src/lib/polymerDesign.js</code>, <code>src/lib/insulatorDesign.js</code>, <code>src/components/sim/ElectrolyteDesigner.jsx</code>, <code>src/components/sim/CorrosionDesigner.jsx</code>, <code>src/components/AlloyGenerator.jsx</code>, <code>src/components/PolymerGenerator.jsx</code>, <code>src/components/InsulatorGenerator.jsx</code>, <code>src/components/Shortlist.jsx</code>, <code>src/components/ReferenceFilters.jsx</code>, <code>src/App.jsx</code>, <code>api/design.js</code>, <code>train/train.py</code> (read as code only), <code>public/model/metrics.json</code>, <code>public/model/space.json</code>, <code>public/model/factors.json</code>, <code>README.md</code>, <code>docs/DEMO.md</code>, <code>docs/AGENTS.md</code>, <code>docs/DECISIONS.md</code> (DEC-002, DEC-003, DEC-033, DEC-037, LES-001, LES-004).</li>
+    <li>The worked example's numbers were computed by a scratch script applying the formulas of section 15.3 to <code>space.json</code> and <code>factors.json</code>; no model file or data file was loaded.</li>
+    <li>I.-C. Yeh, Modeling of strength of high-performance concrete using artificial neural networks, Cement and Concrete Research 28(12), 1797-1808 (1998), <a href="https://doi.org/10.1016/S0008-8846(98)00165-3">doi:10.1016/S0008-8846(98)00165-3</a>.</li>
+    <li>L. K. A. Flower and J. G. Sanjayan, Green house gas emissions due to concrete manufacture, Int. J. Life Cycle Assessment 12, 282-288 (2007), <a href="https://doi.org/10.1007/s11367-007-0327-3">doi:10.1007/s11367-007-0327-3</a>.</li>
+    <li>C. Schiefer and J. Plank, superplasticizer CO<sub>2</sub> footprint, J. Cleaner Production (2023), <a href="https://doi.org/10.1016/j.jclepro.2023.138785">doi:10.1016/j.jclepro.2023.138785</a>.</li>
+    <li>J. E. Smith and R. L. Winkler, The optimizer's curse: skepticism and postdecision surprise in decision analysis, Management Science 52(3), 311-322 (2006), <a href="https://doi.org/10.1287/mnsc.1050.0451">doi:10.1287/mnsc.1050.0451</a>.</li>
+    <li>S. Guo, C. Ng, J. Lu and C. T. Liu, Effect of valence electron concentration on stability of fcc or bcc phase in high entropy alloys, J. Appl. Phys. 109, 103505 (2011), <a href="https://doi.org/10.1063/1.3587228">doi:10.1063/1.3587228</a>.</li>
+    <li>T. G. Fox, Influence of diluent and of copolymer composition on the glass temperature of a polymer system, Bull. Am. Phys. Soc. 1, 123 (1956).</li>
+    <li>D. W. Davies et al., Computational screening of all stoichiometric inorganic materials, Chem 1(4), 617-627 (2016), <a href="https://doi.org/10.1016/j.chempr.2016.09.010">doi:10.1016/j.chempr.2016.09.010</a> (the SMACT screens).</li>
+    <li>B. Cordero et al., Covalent radii revisited, Dalton Trans. 2832-2838 (2008), <a href="https://doi.org/10.1039/b801115j">doi:10.1039/b801115j</a>.</li>
+    <li>I. Petousis et al., dielectric constant dataset, <a href="https://doi.org/10.18126/racd-go9m">doi:10.18126/racd-go9m</a> (as cited in the README).</li>
+    <li>M. F. Ashby, Materials Selection in Mechanical Design, 5th ed., Butterworth-Heinemann (2016) (material indices).</li>
+  </ul></div>
+
+  <dl class="gloss-src" hidden>
+    <dt>Inverse design</dt><dd>Finding inputs (a recipe, a composition) that a forward model predicts will have a desired property.</dd>
+    <dt>Variant</dt><dd>A candidate mix made from a parent mix by random moves of binder, SCM shares, water/binder ratio and admixture dose.</dd>
+    <dt>Step size</dt><dd>The factor \(\sigma\) that scales how far a variant moves from its parent: 1 in the explore pass, 0.4 in the refine pass.</dd>
+    <dt>Mulberry32</dt><dd>A small seeded 32-bit pseudo-random number generator with period \(2^{32}\), used so the same request gives the same list.</dd>
+    <dt>Absolute volume method</dt><dd>Mix design rule that sums mass divided by density for each ingredient; used to rescale aggregates so a child keeps its parent's volume.</dd>
+    <dt>Chebyshev distance</dt><dd>The largest absolute difference over coordinates; here the largest single-ingredient difference in kg.</dd>
+    <dt>Novelty threshold</dt><dd>The 5 kg rule: a candidate within 5 kg of a tested mix on every ingredient is the same mix and is removed.</dd>
+    <dt>Cautious estimate</dt><dd>The lower of the 10th-percentile model's and the mean model's predictions; a candidate is kept only if it reaches the target.</dd>
+    <dt>Optimiser's curse</dt><dd>The tendency of the best-looking option among many noisy estimates to be over-estimated, because selection favours positive errors.</dd>
+    <dt>Range-scaled distance</dt><dd>Euclidean distance after dividing each ingredient's difference by its range in the tested data.</dd>
+    <dt>low_confidence_distance</dt><dd>The 90th percentile of held-out mixes' scaled distance to their nearest training mix, 0.2655; neighbours within it are "close".</dd>
+    <dt>Neighbours passed</dt><dd>At least two of a candidate's three nearest tested results are close and measured at least the target at that age or younger.</dd>
+    <dt>Baseline mix</dt><dd>The lowest-CO<sub>2</sub> tested mix that meets the brief's constraints and measured at least the target.</dd>
+    <dt>Embodied CO<sub>2</sub></dt><dd>The greenhouse-gas emissions of producing a material, here the sum of mass times a fixed factor per ingredient, per cubic metre.</dd>
+    <dt>Material index</dt><dd>A combination such as density times CO<sub>2</sub> per kg divided by strength, used to rank materials for one function.</dd>
+    <dt>L1 distance</dt><dd>The sum of absolute differences between composition fractions; half of it is the share of atoms that differ.</dd>
+    <dt>Element set</dt><dd>The set of elements in an alloy; the alloy generator only draws compositions within sets that were tested.</dd>
+    <dt>Fox equation</dt><dd>\(1/T_g = w_a/T_{g,a} + w_b/T_{g,b}\), a classical estimate of a random copolymer's glass transition from its homopolymers.</dd>
+    <dt>Same-group substitution</dt><dd>Replacing one element of a known compound by another from the same periodic-table group that takes the same charge.</dd>
+    <dt>Conformal quantile</dt><dd>The \(\lceil 0.9(n+1) \rceil\)-th smallest of \(n\) calibration errors, giving a 90% interval half-width with a finite-sample guarantee.</dd>
+    <dt>Nudge</dt><dd>In the electrolyte generator, a move of a few percent of atoms between same-kind elements or a swap of a minor element.</dd>
+  </dl>
+</section>
