@@ -14,6 +14,7 @@ import CandidateCards from './components/CandidateCards.jsx'
 import RunSummary from './components/RunSummary.jsx'
 import { runAnnouncement } from './lib/runSummaryText.js'
 import { AGES, changedInputs, checkTarget, formToParams, inputsOf, paramsToForm, runLabel } from './lib/concreteForm.js'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import DomainMenu from './components/DomainMenu.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import ModeToggle from './components/ModeToggle.jsx'
@@ -300,9 +301,11 @@ export default function App() {
       )}
       {domainId !== 'concrete' ? (
         FamilyView ? (
-          <Suspense fallback={<section className="card"><p className="note">Loading…</p></section>}>
-            <FamilyView key={domainId} family={domainId} domain={domain} domains={DOMAINS} onOpen={navigate} onBack={() => navigate('concrete')} />
-          </Suspense>
+          <ErrorBoundary resetKey={domainId}>
+            <Suspense fallback={<section className="card"><p className="note">Loading…</p></section>}>
+              <FamilyView key={domainId} family={domainId} domain={domain} domains={DOMAINS} onOpen={navigate} onBack={() => navigate('concrete')} />
+            </Suspense>
+          </ErrorBoundary>
         ) : <Planned key={domainId} domain={domain} onBack={() => navigate('concrete')} />
       ) : (
       <>
@@ -423,15 +426,17 @@ export default function App() {
                   <Formula mix={stage.item.mix} oxides={data.oxides} />
                   <span className="flag hot">Cement pulses: it is {Math.round(cementShare * 100)}% of this mix's CO<sub>2</sub></span>
                 </div>
-                <Suspense fallback={<div className="stage"><div className="canvas" /></div>}>
-                  <MixStage
-                    key={stage.item.mix.join('|')}
-                    mix={stage.item.mix}
-                    factors={data.factors}
-                    ingredients={data.spec.ingredients}
-                    highlight="cement"
-                  />
-                </Suspense>
+                <ErrorBoundary what="The 3D view" resetKey={stage.item.mix.join('|')}>
+                  <Suspense fallback={<div className="stage"><div className="canvas" /></div>}>
+                    <MixStage
+                      key={stage.item.mix.join('|')}
+                      mix={stage.item.mix}
+                      factors={data.factors}
+                      ingredients={data.spec.ingredients}
+                      highlight="cement"
+                    />
+                  </Suspense>
+                </ErrorBoundary>
               </div>
             )}
             <div className="readout">

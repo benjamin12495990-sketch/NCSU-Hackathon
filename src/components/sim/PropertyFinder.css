@@ -29,7 +29,7 @@
 .pf-tile .label { line-height: 1.3; }
 
 /* The picture of the test on the left; the three headline rows and the selected row on the right. Stacked on a phone. */
-.pf-split { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 22px; align-items: start; margin-top: 18px; scroll-margin-top: 68px; }
+.pf-split { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 22px; align-items: start; margin-top: 18px; }
 .pf-figure { margin: 0; min-width: 0; flex: none; }
 .pf-figure figcaption { margin-top: 6px; line-height: 1.45; }
 .pf-plot { display: block; width: 100%; max-width: none; height: auto; cursor: pointer; touch-action: manipulation; }

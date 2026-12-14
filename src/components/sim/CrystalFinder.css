@@ -21,7 +21,7 @@
 @media (max-width: 720px) { .cf-row2 { grid-template-columns: minmax(0, 1fr); } }
 
 /* The result: a headline across the top, then the 3D cell beside the selected crystal's numbers (stacked on a phone). */
-.cf-result { border: 1px solid var(--line); border-radius: 4px; background: var(--card); overflow: hidden; scroll-margin-top: 68px; min-width: 0; }
+.cf-result { border: 1px solid var(--line); border-radius: 4px; background: var(--card); overflow: hidden; min-width: 0; }
 .cf-headline { padding: 18px 22px 14px; border-bottom: 1px solid var(--line); }
 .cf-headline h2 { margin: 0 0 6px; font-size: 1.15rem; overflow-wrap: anywhere; }
 .cf-headline .note { margin: 6px 0 0; overflow-wrap: anywhere; }

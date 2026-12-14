@@ -35,7 +35,6 @@
 .cd .note.small { margin-bottom: 0; }
 
 /* The detail panel sits where the concrete page has its 3D stage. Selecting a material scrolls to it, clear of the top bar. */
-.cd-result .stagewrap { scroll-margin-top: 68px; }
 .cd-result .stagewrap, .cd-result .readout { min-width: 0; }
 .cd-result .readout h2 { overflow-wrap: anywhere; }
 .cd-result .readout .warn { overflow-wrap: anywhere; }

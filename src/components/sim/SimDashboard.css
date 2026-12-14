@@ -93,7 +93,6 @@
 .dash-date { font-variant-numeric: normal; }
 
 /* Details of the selected task. */
-.dash-detail { scroll-margin-top: 68px; }
 .dash-detailhead { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
 .dash-detailhead > div:first-child { flex: 1 1 380px; min-width: 0; }
 .dash-detailhead h2 { margin: 0 0 4px; }

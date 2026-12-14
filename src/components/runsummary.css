@@ -1,4 +1,4 @@
-.runsummary { margin-top: 18px; padding: 16px 18px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px; background: var(--card); scroll-margin-top: 68px; }
+.runsummary { margin-top: 18px; padding: 16px 18px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px; background: var(--card); }
 .runsummary:focus { outline: none; }
 .runsummary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .runsummary h2 { margin: 0 0 10px; font-size: 1.25rem; }
@@ -9,7 +9,6 @@
 .runstats dd small { font-size: 0.85rem; font-weight: 400; color: var(--muted); }
 .runsummary .note { margin: 6px 0 0; }
 .runsummary .label { font-size: 0.82rem; }
-#candidates { scroll-margin-top: 68px; }
 @media (max-width: 600px) { .runstats dd { font-size: 1.35rem; } .runsummary { padding: 14px; } }
 .runtag { margin: 8px 0 0; color: var(--muted); font-size: 0.88rem; }
 .runtag.stale { padding: 6px 8px; border-radius: 3px; background: var(--warn-bg); color: var(--warn-ink); }
