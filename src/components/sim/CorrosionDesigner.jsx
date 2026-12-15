@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { loadPipeline, fmt } from '../../lib/pipeline.js'
+import { fmt } from '../../lib/pipeline.js'
+import { usePipeline } from '../../lib/usePipeline.js'
+import LoadFailed from '../LoadFailed.jsx'
 import { validModel, prepare, predictAll, rank, judge, orderRecords, MEASURED_SLACK } from './corrosionInputs.js'
 import { MISSING, corrosionEvidence, provenance } from '../../lib/evidence/corrosion.js'
 import EvidenceNotes from './EvidenceNotes.jsx'
@@ -420,7 +422,7 @@ function outText(o, envName) {
 }
 
 export default function CorrosionDesigner({ tasks = [], index }) {
-  const [model, setModel] = useState(undefined)
+  const { data: model, failed, busy, retry } = usePipeline('corrosion_model.json') // undefined: loading; null: not exported; failed: no connection
   const [envName, setEnvName] = useState(null) // null: the environment with the most records
   const [concIn, setConcIn] = useState('')
   const [tempIn, setTempIn] = useState('')
@@ -435,12 +437,6 @@ export default function CorrosionDesigner({ tasks = [], index }) {
   const [openRecords, setOpenRecords] = useState('')
   const [kept, setKept] = useState(null) // the last request the form held with every field usable: the one the result is for
   const detailRef = useRef(null)
-
-  useEffect(() => {
-    const ctl = new AbortController()
-    loadPipeline('corrosion_model.json', ctl.signal).then(setModel, () => {})
-    return () => ctl.abort()
-  }, [])
 
   const prep = useMemo(() => {
     if (!model) return null
@@ -567,6 +563,7 @@ export default function CorrosionDesigner({ tasks = [], index }) {
     })
   }, [prep, env, ask])
 
+  if (failed) return <LoadFailed what="The corrosion model" onRetry={retry} busy={busy} className="card fam-section cd" />
   if (model === undefined) return <section className="card fam-section"><p className="note">Loading the corrosion model…</p></section>
   if (!ready) {
     return (

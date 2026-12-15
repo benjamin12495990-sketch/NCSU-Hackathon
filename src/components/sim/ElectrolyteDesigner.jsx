@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { loadPipeline, predictTrees, fmt } from '../../lib/pipeline.js'
+import { predictTrees, fmt } from '../../lib/pipeline.js'
+import { usePipeline } from '../../lib/usePipeline.js'
+import LoadFailed from '../LoadFailed.jsx'
 import { MISSING, newEvidence, measuredEvidence, provenance } from '../../lib/evidence/electrolytes.js'
 import EvidenceNotes from './EvidenceNotes.jsx'
 import ElectrolyteStructure from './ElectrolyteStructure.jsx'
@@ -675,7 +677,7 @@ function parseAvoid(text, prep) {
 }
 
 export default function ElectrolyteDesigner({ tasks = [] }) {
-  const [model, setModel] = useState(undefined)
+  const { data: model, failed, busy, retry } = usePipeline('electrolyte_model.json') // undefined: loading; null: not exported; failed: no connection
   const [targetText, setTargetText] = useState('1e-3')
   const [chem, setChem] = useState('any')
   const [avoidText, setAvoidText] = useState('')
@@ -688,16 +690,6 @@ export default function ElectrolyteDesigner({ tasks = [] }) {
   const [allSeeds, setAllSeeds] = useState(false)
   const [error, setError] = useState('')
   const resultRef = useRef(null)
-
-  // No AbortController: loadPipeline keeps one shared request per file, and under StrictMode (npm run dev) React runs this effect
-  // twice, so aborting in the first cleanup would leave the second run waiting on a cancelled request for good. If another caller
-  // cancelled the shared request, ask once more; a second failure ends in the plain "not exported" note.
-  useEffect(() => {
-    let live = true
-    const set = (m) => { if (live) setModel(m ?? null) }
-    loadPipeline('electrolyte_model.json').then(set, () => loadPipeline('electrolyte_model.json').then(set, () => set(null)))
-    return () => { live = false }
-  }, [])
 
   const prep = useMemo(() => {
     if (!model) return null
@@ -721,6 +713,7 @@ export default function ElectrolyteDesigner({ tasks = [] }) {
     return gen.seeds[0] ? measured(gen.seeds[0]) : null
   }, [gen, view, sel, prep])
 
+  if (failed) return <LoadFailed what="The electrolyte model" onRetry={retry} busy={busy} />
   if (model === undefined) return <section className="card fam-section"><p className="note">Loading the electrolyte model…</p></section>
   if (!ready) {
     return (

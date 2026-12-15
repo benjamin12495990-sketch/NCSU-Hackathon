@@ -83,6 +83,8 @@ export default function App() {
   })
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState('')
+  const [loadTry, setLoadTry] = useState(0) // Try again bumps it, which loads the model files again
+  const [loadBusy, setLoadBusy] = useState(false)
   const [target, setTarget] = useState(start.target)
   const [age, setAge] = useState(start.age)
   const [allowSlag, setAllowSlag] = useState(start.allowSlag)
@@ -110,8 +112,13 @@ export default function App() {
   const summaryRef = useRef(null)
 
   useEffect(() => {
-    loadModel().then(setData, (e) => setLoadError(e.message))
-  }, [])
+    let live = true
+    loadModel().then(
+      (d) => { if (live) { setData(d); setLoadError(''); setLoadBusy(false) } },
+      (e) => { if (live) { setLoadError(e.message); setLoadBusy(false) } },
+    )
+    return () => { live = false }
+  }, [loadTry])
 
   // ---- Routing: one address per tool ----
   const navigate = (id) => {
@@ -409,7 +416,12 @@ export default function App() {
         </p>
       </form>
 
-      {loadError && <p className="error" role="alert">The model files did not load: {loadError}</p>}
+      {loadError && (
+        <p className="error" role="alert">
+          The model files did not load: {loadError}{' '}
+          <button type="button" className="chip" aria-disabled={loadBusy} onClick={loadBusy ? undefined : () => { setLoadBusy(true); setLoadTry((n) => n + 1) }}>{loadBusy ? 'Trying again…' : 'Try again'}</button>
+        </p>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
 
       <RunSummary result={result} summaryRef={summaryRef} announce={announce} label={tag} changes={changes} />

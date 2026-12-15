@@ -1,5 +1,7 @@
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { loadPipeline, fmt, signed, factor, MODELS } from '../../lib/pipeline.js'
+import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { fmt, signed, factor, MODELS } from '../../lib/pipeline.js'
+import { usePipeline, usePipelineFiles } from '../../lib/usePipeline.js'
+import LoadFailed from '../LoadFailed.jsx'
 import { MODEL_KEYS, prepare, parseBound, readQuery, screen, show, toShown } from './crystalScreen.js'
 import CrystalViewer from './CrystalViewer.jsx'
 import EvidenceNotes from './EvidenceNotes.jsx'
@@ -283,9 +285,7 @@ function RankTable({ rows, shownN, selected, found, reqs, props, onPick }) {
   )
 }
 
-export default function CrystalFinder({ index, tasks = [] }) {
-  const [loaded, setLoaded] = useState(undefined) // undefined: loading; then { tasks, files: { [task name]: rows file or null } }
-  const [structures, setStructures] = useState(undefined) // undefined: loading; null: missing; object: structures.json
+export default function CrystalFinder({ index, indexFailed = false, tasks = [] }) {
   const [texts, setTexts] = useState(null) // null until the visitor types or picks an example: the first example is shown
   const [queryText, setQueryText] = useState('')
   const [model, setModel] = useState('rec')
@@ -298,18 +298,22 @@ export default function CrystalFinder({ index, tasks = [] }) {
   const okTasks = useMemo(() => tasks.filter((t) => t.kind === 'crystal' && t.status === 'ok' && t.rows_file), [tasks])
   const fileKey = okTasks.map((t) => `${t.name}=${t.rows_file}`).join('|')
   const structuresFile = index?.structures_file ?? 'structures.json'
-  useEffect(() => {
-    if (!fileKey) return undefined
-    let live = true
-    // No abort signal: PipelineResults further down the page shares these cached fetches.
-    Promise.all(okTasks.map((t) => loadPipeline(t.rows_file).catch(() => null))).then((all) => {
-      if (live) setLoaded({ tasks: okTasks, files: Object.fromEntries(okTasks.map((t, i) => [t.name, all[i]])) })
-    })
-    loadPipeline(structuresFile).then((d) => { if (live) setStructures(d && d.cells ? d : null) }, () => { if (live) setStructures(null) })
-    return () => { live = false }
-    // okTasks is a new array on every render of the page; fileKey says when the files to fetch really change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fileKey, structuresFile])
+  // The rows files (a missing one is null) and the unit cells. PipelineResults further down the page asks for the same files, and the
+  // state of each file is kept once for the page (src/lib/usePipeline.js), so a Try again here updates both.
+  const rowsLoad = usePipelineFiles(okTasks.map((t) => t.rows_file))
+  const cellsLoad = usePipeline(fileKey ? structuresFile : null)
+  // undefined: loading; then { tasks, files: { [task name]: rows file or null } }
+  // okTasks is a new array on every render of the page; fileKey says when the files really change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const loaded = useMemo(() => (rowsLoad.data ? { tasks: okTasks, files: Object.fromEntries(okTasks.map((t, i) => [t.name, rowsLoad.data[i]])) } : undefined), [rowsLoad.data, fileKey])
+  // undefined: loading (or failed: see cellsLoad.failed); null: missing; object: structures.json
+  const structures = cellsLoad.data === undefined ? undefined : cellsLoad.data && cellsLoad.data.cells ? cellsLoad.data : null
+  const cellsFailed = (
+    <>
+      The unit cells did not load; the connection may have dropped. The numbers beside this do not depend on them.{' '}
+      <button type="button" className="chip" aria-disabled={cellsLoad.busy} onClick={cellsLoad.busy ? undefined : cellsLoad.retry}>{cellsLoad.busy ? 'Trying again…' : 'Try again'}</button>
+    </>
+  )
 
   const prep = useMemo(() => {
     if (!loaded) return null
@@ -359,7 +363,7 @@ export default function CrystalFinder({ index, tasks = [] }) {
   }, [])
   const withCell = useMemo(() => (prep && structures?.cells ? prep.crystals.filter((c) => structures.cells[c.jid]).length : 0), [prep, structures])
 
-  if (index === undefined) return <section className="card fam-section"><p className="note">Loading the crystal results…</p></section>
+  if (index === undefined) return indexFailed ? null : <section className="card fam-section"><p className="note">Loading the crystal results…</p></section>
   const notOk = tasks.filter((t) => t.kind === 'crystal' && !(t.status === 'ok' && t.rows_file))
   if (!fileKey || (loaded && !ready)) {
     return (
@@ -381,6 +385,7 @@ export default function CrystalFinder({ index, tasks = [] }) {
       </section>
     )
   }
+  if (rowsLoad.failed) return <LoadFailed what="The held-out crystals" onRetry={rowsLoad.retry} busy={rowsLoad.busy} />
   if (!loaded) return <section className="card fam-section"><p className="note">Loading the held-out crystals…</p></section>
 
   const rehearsal = !!index?.rehearsal || Object.values(loaded.files).some((d) => d?.rehearsal === true)
@@ -590,7 +595,7 @@ export default function CrystalFinder({ index, tasks = [] }) {
                 ) : (
                   <div className="cf-nocell">
                     <p className="note">
-                      {structures === undefined ? 'Loading the unit cells…'
+                      {structures === undefined ? (cellsLoad.failed ? cellsFailed : 'Loading the unit cells…')
                         : structures === null ? 'The unit cells are not in this export, so there is no 3D view. The numbers beside this box do not depend on it.'
                           : `This crystal has no unit cell in the export, so there is no 3D view of it.${Number.isFinite(structures.max_atoms) ? ` Cells with more than ${structures.max_atoms} atoms are left out${Number.isFinite(structures.skipped_larger_cells) ? ` (${count(structures.skipped_larger_cells)} in this export)` : ''}.` : ''}`}
                     </p>
@@ -790,7 +795,7 @@ export default function CrystalFinder({ index, tasks = [] }) {
           </li>
           {runsText && <li>&ldquo;Network average&rdquo; is {runsText}; how one network at a time does against the trees is in the pipeline&apos;s test below.</li>}
           <li>
-            {structures === undefined ? 'The unit cells are still loading.'
+            {structures === undefined ? (cellsLoad.failed ? cellsFailed : 'The unit cells are still loading.')
               : structures === null ? 'The unit cells are not in this export, so no crystal has a 3D view.'
                 : `Unit cells: ${count(withCell)} of the ${count(prep.crystals.length)} crystals have one in the export${Number.isFinite(structures.max_atoms) ? ` (cells with more than ${structures.max_atoms} atoms are left out)` : ''}. Source: ${structures.source ?? 'not stated'}.`}
           </li>

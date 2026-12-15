@@ -8,18 +8,23 @@
 //   structures.json            unit cells of those crystals, for the 3D view
 //   corrosion_model.json, electrolyte_model.json, surfactants.json   small models / tables for the designers
 
+import { loadJson } from './loadJson.js'
+
 const cache = new Map()
 
-// Fetches public/pipeline/<name> once per page load. Resolves to null when the file is absent (no export yet).
+// Fetches public/pipeline/<name> once per page load. Resolves to null when the file is absent (no export yet: a 404, or an answer that
+// is not JSON). REJECTS when the request itself failed (no connection, no answer, a server error): the file may be there, and a page
+// should say the connection failed and offer another try (src/lib/usePipeline.js and LoadFailed.jsx do both) rather than claim the
+// export is missing. A failed request is dropped from the cache, so asking again fetches again; an absent file stays cached as null.
 // The request is shared by every caller, so it never takes a caller's AbortSignal: aborting it for one component (React
 // StrictMode unmounts and remounts every component once under `npm run dev`) would fail it for all the others. Callers
 // that unmount ignore the result instead. The second argument is accepted and ignored, for older callers.
 // eslint-disable-next-line no-unused-vars
 export function loadPipeline(name, _signal) {
   if (!cache.has(name)) {
-    cache.set(name, fetch(`${import.meta.env.BASE_URL}pipeline/${name}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => { cache.delete(name); return null }))
+    const request = loadJson(`${import.meta.env.BASE_URL}pipeline/${name}`)
+    cache.set(name, request)
+    request.catch(() => { if (cache.get(name) === request) cache.delete(name) })
   }
   return cache.get(name)
 }

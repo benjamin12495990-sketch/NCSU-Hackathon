@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFamilyTrainer, familyMetrics } from '../lib/nnFamily.js'
+import { loadJson } from '../lib/loadJson.js'
+import LoadFailed from './LoadFailed.jsx'
 import AlloyGenerator from './AlloyGenerator.jsx'
 import InsulatorGenerator from './InsulatorGenerator.jsx'
 import PolymerGenerator from './PolymerGenerator.jsx'
@@ -269,6 +271,8 @@ export default function FamilyPage({ family, onBack }) {
   const [nnData, setNnData] = useState(null)
   const [heldout, setHeldout] = useState(null)
   const [loadError, setLoadError] = useState('')
+  const [attempt, setAttempt] = useState(0) // Try again bumps it, which runs the loading effect again
+  const [retrying, setRetrying] = useState(false)
   const [history, setHistory] = useState([])
   const [status, setStatus] = useState('idle') // idle, training, measuring, done
   const [foldsDone, setFoldsDone] = useState(0)
@@ -281,21 +285,30 @@ export default function FamilyPage({ family, onBack }) {
   const afterTrain = useRef(null) // called once with (network, live band or null) when a train run finishes
 
   useEffect(() => {
-    const ctl = new AbortController()
-    const get = (f) => fetch(`${import.meta.env.BASE_URL}model/${family}/${f}`, { signal: ctl.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${f}: HTTP ${r.status}`))))
+    let live = true
+    // loadJson tries a failed request once more and gives up on a server that never answers; a missing file (null) is an error here,
+    // because these files ship with the site.
+    const get = (f) => loadJson(`${import.meta.env.BASE_URL}model/${family}/${f}`)
+      .then((d) => d ?? Promise.reject(new Error(`${f} is not on the server`)))
     Promise.all([get('family.json'), get('nn_data.json')])
       .then(([f, d]) => {
-        setFam(f); setNnData(d)
-        if (family === 'insulators') return get('heldout.json').then((h) => setHeldout(h.rows))
+        if (!live) return null
+        setFam(f); setNnData(d); setLoadError(''); setRetrying(false)
+        if (family === 'insulators') return get('heldout.json').then((h) => { if (live) setHeldout(h.rows) })
         return null
       })
-      .catch((e) => { if (e.name !== 'AbortError') setLoadError(e.message) })
+      .catch((e) => { if (live) { setLoadError(e.message); setRetrying(false) } })
     const pending = timer // the ref object itself; its .current is the running timeout
-    return () => { ctl.abort(); clearTimeout(pending.current) }
-  }, [family])
+    return () => { live = false; clearTimeout(pending.current) }
+  }, [family, attempt])
 
-  if (loadError) return <section className="card"><p className="error">The family files did not load: {loadError}</p></section>
+  if (loadError) {
+    return (
+      <LoadFailed what={`The ${family} data`} className="card" busy={retrying} onRetry={() => { setRetrying(true); setAttempt((a) => a + 1) }}>
+        <p className="note small">{loadError}</p>
+      </LoadFailed>
+    )
+  }
   if (!fam || !nnData) return <section className="card"><p className="note">Loading the {family} data…</p></section>
 
   const show = displayFor(fam)
