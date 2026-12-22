@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { loadPipeline } from '../../lib/pipeline.js'
+import { usePipeline } from '../../lib/usePipeline.js'
+import LoadFailed from '../LoadFailed.jsx'
 import PipelineResults from './PipelineResults.jsx'
 import CorrosionDesigner from './CorrosionDesigner.jsx'
 import ElectrolyteDesigner from './ElectrolyteDesigner.jsx'
@@ -24,12 +24,7 @@ const INTRO = {
 }
 
 export default function SimPage({ family, domain, onBack }) {
-  const [index, setIndex] = useState(undefined)
-  useEffect(() => {
-    const ctl = new AbortController()
-    loadPipeline('index.json', ctl.signal).then(setIndex, () => {})
-    return () => ctl.abort()
-  }, [])
+  const { data: index, failed, busy, retry } = usePipeline('index.json') // undefined: loading; null: not exported; failed: no connection
   const Designer = DESIGNERS[family]
   const tasks = (index?.tasks ?? []).filter((t) => t.site === family)
   return (
@@ -39,7 +34,8 @@ export default function SimPage({ family, domain, onBack }) {
         <p className="lede">{INTRO[family]}</p>
         {index?.rehearsal && <p className="flag low">Rehearsal export: these numbers come from a tiny test run and mean nothing.</p>}
       </section>
-      {Designer && <Designer family={family} index={index} tasks={tasks} />}
+      {failed && <LoadFailed what="The pipeline's results" onRetry={retry} busy={busy} />}
+      {Designer && <Designer family={family} index={index} indexFailed={failed} tasks={tasks} />}
       {index === null && (
         <section className="card fam-section">
           <p className="note">The pipeline&apos;s results have not been exported to the site yet. On the training laptop, after a nightly run:

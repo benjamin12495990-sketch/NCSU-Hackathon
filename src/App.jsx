@@ -14,6 +14,7 @@ import CandidateCards from './components/CandidateCards.jsx'
 import RunSummary from './components/RunSummary.jsx'
 import { runAnnouncement } from './lib/runSummaryText.js'
 import { AGES, changedInputs, checkTarget, formToParams, inputsOf, paramsToForm, runLabel } from './lib/concreteForm.js'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import DomainMenu from './components/DomainMenu.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import ModeToggle from './components/ModeToggle.jsx'
@@ -83,6 +84,8 @@ export default function App() {
   })
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState('')
+  const [loadTry, setLoadTry] = useState(0) // Try again bumps it, which loads the model files again
+  const [loadBusy, setLoadBusy] = useState(false)
   const [target, setTarget] = useState(start.target)
   const [age, setAge] = useState(start.age)
   const [allowSlag, setAllowSlag] = useState(start.allowSlag)
@@ -110,8 +113,13 @@ export default function App() {
   const summaryRef = useRef(null)
 
   useEffect(() => {
-    loadModel().then(setData, (e) => setLoadError(e.message))
-  }, [])
+    let live = true
+    loadModel().then(
+      (d) => { if (live) { setData(d); setLoadError(''); setLoadBusy(false) } },
+      (e) => { if (live) { setLoadError(e.message); setLoadBusy(false) } },
+    )
+    return () => { live = false }
+  }, [loadTry])
 
   // ---- Routing: one address per tool ----
   const navigate = (id) => {
@@ -302,9 +310,11 @@ export default function App() {
       )}
       {domainId !== 'concrete' ? (
         FamilyView ? (
-          <Suspense fallback={<section className="card"><p className="note">Loading…</p></section>}>
-            <FamilyView key={domainId} family={domainId} domain={domain} domains={DOMAINS} onOpen={navigate} onBack={() => navigate('concrete')} />
-          </Suspense>
+          <ErrorBoundary resetKey={domainId}>
+            <Suspense fallback={<section className="card"><p className="note">Loading…</p></section>}>
+              <FamilyView key={domainId} family={domainId} domain={domain} domains={DOMAINS} onOpen={navigate} onBack={() => navigate('concrete')} />
+            </Suspense>
+          </ErrorBoundary>
         ) : <Planned key={domainId} domain={domain} onBack={() => navigate('concrete')} />
       ) : (
       <>
@@ -408,7 +418,12 @@ export default function App() {
         </p>
       </form>
 
-      {loadError && <p className="error" role="alert">The model files did not load: {loadError}</p>}
+      {loadError && (
+        <p className="error" role="alert">
+          The model files did not load: {loadError}{' '}
+          <button type="button" className="chip" aria-disabled={loadBusy} onClick={loadBusy ? undefined : () => { setLoadBusy(true); setLoadTry((n) => n + 1) }}>{loadBusy ? 'Trying again…' : 'Try again'}</button>
+        </p>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
 
       <RunSummary result={result} summaryRef={summaryRef} announce={announce} label={tag} changes={changes} />
@@ -425,15 +440,17 @@ export default function App() {
                   <Formula mix={stage.item.mix} oxides={data.oxides} />
                   <span className="flag hot">Cement pulses: it is {Math.round(cementShare * 100)}% of this mix's CO<sub>2</sub></span>
                 </div>
-                <Suspense fallback={<div className="stage"><div className="canvas" /></div>}>
-                  <MixStage
-                    key={stage.item.mix.join('|')}
-                    mix={stage.item.mix}
-                    factors={data.factors}
-                    ingredients={data.spec.ingredients}
-                    highlight="cement"
-                  />
-                </Suspense>
+                <ErrorBoundary what="The 3D view" resetKey={stage.item.mix.join('|')}>
+                  <Suspense fallback={<div className="stage"><div className="canvas" /></div>}>
+                    <MixStage
+                      key={stage.item.mix.join('|')}
+                      mix={stage.item.mix}
+                      factors={data.factors}
+                      ingredients={data.spec.ingredients}
+                      highlight="cement"
+                    />
+                  </Suspense>
+                </ErrorBoundary>
               </div>
             )}
             <div className="readout">

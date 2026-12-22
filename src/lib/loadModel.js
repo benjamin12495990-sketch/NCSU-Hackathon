@@ -1,4 +1,5 @@
 import { prepareKnown } from './nearest.js'
+import { loadJson } from './loadJson.js'
 
 // Downloads the JSON files in public/model/ once, when the page opens.
 // Everything after this runs in the browser with no network calls.
@@ -12,13 +13,17 @@ export async function loadModel() {
     const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
   }
-  const get = async (name) => {
-    const res = await fetch(base + name)
-    if (!res.ok) throw new Error(`Could not load ${name} (HTTP ${res.status}).`)
-    if (name !== 'model.json' && name !== 'model_low.json') return res.json()
+  // loadJson tries a failed request once more and gives up on a server that never answers. Its errors say what went wrong ("The
+  // connection failed."); a file that is not there, or not JSON, is named here.
+  const fingerprinted = (name) => async (res) => {
     const text = await res.text()
     fingerprints[name] = await sha256(text).catch(() => null)
     return JSON.parse(text)
+  }
+  const get = async (name) => {
+    const data = await loadJson(base + name, name === 'model.json' || name === 'model_low.json' ? { read: fingerprinted(name) } : {})
+    if (data === null) throw new Error(`${name} is not on the server.`)
+    return data
   }
   const names = ['features', 'model', 'model_low', 'metrics', 'known', 'space', 'factors', 'test_points', 'materials', 'frontier', 'exposure', 'oxides']
   const [spec, model, modelLow, metrics, knownRaw, space, factorFile, testPoints, materialFile, frontierFile, exposure, oxides] = await Promise.all(names.map((n) => get(n + '.json')))

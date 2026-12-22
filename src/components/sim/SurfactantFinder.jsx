@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { loadPipeline, fmt } from '../../lib/pipeline.js'
+import { useMemo, useRef, useState } from 'react'
+import { fmt } from '../../lib/pipeline.js'
+import { usePipeline } from '../../lib/usePipeline.js'
+import LoadFailed from '../LoadFailed.jsx'
 import { surfactantEvidence } from '../../lib/evidence/surfactants.js'
 import EvidenceNotes from './EvidenceNotes.jsx'
 import './SurfactantFinder.css'
@@ -274,7 +276,7 @@ function Pick({ title, hit, unit, hw, props, cautious }) {
 }
 
 export default function SurfactantFinder({ tasks = [], index }) {
-  const [data, setData] = useState(undefined)
+  const { data, failed, busy, retry } = usePipeline('surfactants.json') // undefined: loading; null: not exported; failed: no connection
   const [xText, setXText] = useState(null) // null until the visitor types: the "Both" example is shown
   const [yText, setYText] = useState(null)
   const [type, setType] = useState('any')
@@ -283,11 +285,6 @@ export default function SurfactantFinder({ tasks = [], index }) {
   const [more, setMore] = useState({ key: '', n: PAGE })
   const [sel, setSel] = useState(null) // row index (in the file) of the surfactant shown under "Selected"; null shows the top row
   const selRef = useRef(null)
-  useEffect(() => {
-    const ctl = new AbortController()
-    loadPipeline('surfactants.json', ctl.signal).then(setData, () => {})
-    return () => ctl.abort()
-  }, [])
   const prep = useMemo(() => {
     if (!data) return null
     try {
@@ -316,6 +313,7 @@ export default function SurfactantFinder({ tasks = [], index }) {
   const found = useMemo(() => (ask ? find(prep, ask) : null), [prep, ask])
   const test = useMemo(() => (ask ? testPredictions(prep, ask) : null), [prep, ask])
 
+  if (failed) return <LoadFailed what="The surfactant table" onRetry={retry} busy={busy} className="card fam-section surf" />
   if (data === undefined) return <section className="card fam-section"><p className="note">Loading the surfactant table…</p></section>
   if (!ready) {
     return (

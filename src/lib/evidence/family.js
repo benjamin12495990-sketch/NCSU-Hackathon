@@ -32,12 +32,10 @@ export const FAMILY_MISSING = {
   },
 }
 
-// Citation and licence of each family's data, as recorded in docs/DATA_SOURCES.md.
-const DATA = {
-  materials: 'Borg et al., Scientific Data 7, 430 (2020), the MPEA dataset; Apache License 2.0.',
-  polymers: 'Bhati, Afzal, Chew, Browning and Halls, Zenodo (2026), doi:10.5281/zenodo.19242815, file experimental_dataset.csv; CC BY 4.0.',
-  insulators: 'Petousis et al., doi:10.18126/racd-go9m (Foundry-ML dielectric_constant_v1-1); CC BY 4.0.',
-}
+// Who made a family's data and on what terms, read from the family card (`data.citation`, `data.licence`), so this sentence and the
+// Source and Licence lines of the family page cannot disagree. The card is written by scripts/build_family_files.mjs, and
+// src/lib/familyLabels.test.mjs pins its values.
+export const dataCredit = (d) => `${[d.citation, d.licence].filter(Boolean).join('; ')}.`
 
 // What each family's network predicts, in running text.
 const TARGET = { materials: 'Vickers hardness', polymers: 'the glass-transition temperature Tg', insulators: 'log10 of the dielectric constant' }
@@ -86,7 +84,7 @@ export function familyProvenance({ family, fam, nnData, live = null, band = null
   const provenance = [
     ['Model', model],
     ['Checked on', checked],
-    ['Data', `${DATA[family] ?? fam.data.citation} ${fam.data.rows.toLocaleString()} rows, ${fam.data.groups.toLocaleString()} ` +
+    ['Data', `${dataCredit(fam.data)} ${fam.data.rows.toLocaleString()} rows, ${fam.data.groups.toLocaleString()} ` +
       `${String(fam.data.groupWord).split(' (')[0]}; ${kind}.`],
   ]
   if (info) provenance.push(['Trained', `In this browser in ${info.seconds.toFixed(1)} s, ${info.weights.toLocaleString()} weights. Training again from scratch gives a slightly different network.`])

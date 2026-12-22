@@ -34,7 +34,7 @@ table.compact.pr-iv th { white-space: normal; }
 /* Plot on the left, the reading and the selected row on the right; stacked on a phone. */
 .pr-plotwrap { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 20px; align-items: start; }
 /* "Show" on a table row scrolls the plot itself under the sticky top bar (52px). */
-.pr-figure { margin: 0; min-width: 0; scroll-margin-top: 68px; }
+.pr-figure { margin: 0; min-width: 0; }
 .pr-figure figcaption { margin-top: 4px; line-height: 1.45; }
 .pr-plot { display: block; width: 100%; height: auto; cursor: pointer; touch-action: manipulation; }
 .pr-plot text { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }

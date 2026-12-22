@@ -1,5 +1,7 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { loadPipeline, fmt, signed, factor, MODELS } from '../../lib/pipeline.js'
+import { usePipeline } from '../../lib/usePipeline.js'
+import LoadFailed from '../LoadFailed.jsx'
 import EvidenceNotes from './EvidenceNotes.jsx'
 import { rowEvidence } from '../../lib/evidence/chemistry.js'
 import './PropertyFinder.css'
@@ -891,7 +893,6 @@ function Finder({ task, data, prep, rehearsal }) {
 // loadPipeline keeps one copy), then hands the prepared rows to the finder.
 function Loader({ task, rehearsal }) {
   const [want, setWant] = useState(typeof IntersectionObserver === 'undefined')
-  const [data, setData] = useState(undefined) // undefined: not fetched yet; null: missing or unreadable; object: the rows file
   const lazyRef = useRef(null)
   const file = task.rows_file
   useEffect(() => {
@@ -901,12 +902,9 @@ function Loader({ task, rehearsal }) {
     io.observe(el)
     return () => io.disconnect()
   }, [want])
-  useEffect(() => {
-    if (!want) return undefined
-    let live = true
-    loadPipeline(file).then((d) => { if (live) setData(d && Array.isArray(d.rows) ? d : null) }, () => { if (live) setData(null) })
-    return () => { live = false }
-  }, [want, file])
+  // undefined: not fetched yet; null: missing or unreadable; object: the rows file; failed: the request did not get through
+  const { data: rows, failed, busy, retry } = usePipeline(want ? file : null)
+  const data = rows === undefined ? undefined : rows && Array.isArray(rows.rows) ? rows : null
   const prep = useMemo(() => {
     if (!data) return null
     try {
@@ -918,6 +916,7 @@ function Loader({ task, rehearsal }) {
   }, [data])
   const title = task.title ?? task.name ?? task.id
   if (data && prep) return <Finder task={task} data={data} prep={prep} rehearsal={rehearsal || !!data.rehearsal} />
+  if (failed) return <LoadFailed what="The held-out rows" onRetry={retry} busy={busy} className="card fam-section pf" />
   return (
     <section className="card fam-section pf" ref={lazyRef}>
       <h2>{title}: find rows that meet a target</h2>
@@ -934,24 +933,20 @@ function Loader({ task, rehearsal }) {
   )
 }
 
-export default function PropertyFinder({ family, index: given, tasks: givenTasks = [] }) {
+// `indexFailed` is the page's own answer when it asked for index.json (true: the request failed, and the page shows the failure card).
+export default function PropertyFinder({ family, index: given, indexFailed, tasks: givenTasks = [] }) {
   const uid = safeId(useId())
-  // The page hands over index.json once it has it. Its own request can be cancelled before it finishes (React's development double
-  // mount, or leaving a page while the file is on its way), and then nothing would ever arrive. So the finder also asks for the
-  // file, without a signal and once more if that request was cancelled by another caller. loadPipeline keeps one copy.
-  const [own, setOwn] = useState(undefined)
-  useEffect(() => {
-    let live = true
-    const set = (ix) => { if (live) setOwn(ix ?? null) }
-    loadPipeline('index.json').then(set, () => loadPipeline('index.json').then(set, () => set(null)))
-    return () => { live = false }
-  }, [])
+  // The page hands over index.json once it has it; until then the finder asks for the file itself. The state of each file is kept
+  // once for the whole page (src/lib/usePipeline.js), so this is the same request, not a second download.
+  const { data: own, failed: ownFailed, busy: ownBusy, retry: ownRetry } = usePipeline(given !== undefined ? null : 'index.json')
   const index = given !== undefined ? given : own
   const tasks = given !== undefined || !family ? givenTasks : (own?.tasks ?? []).filter((t) => t?.site === family)
   const usable = tasks.filter((t) => t && t.status === 'ok' && t.kind !== 'crystal' && t.rows_file)
   const [taskId, setTaskId] = useState(null)
   const task = usable.find((t) => t.id === taskId) ?? usable[0] ?? null
   if (!task) {
+    // A page that asked for index.json itself (indexFailed is a boolean) shows the failure card; a finder on its own shows its own.
+    if (ownFailed || indexFailed) return indexFailed === undefined ? <LoadFailed what="The pipeline's results" onRetry={ownRetry} busy={ownBusy} className="card fam-section pf" /> : null
     // While index.json is loading there are no tasks yet.
     if (index === undefined && tasks.length === 0) return <section className="card fam-section pf"><p className="note">Loading the pipeline&apos;s results…</p></section>
     return (

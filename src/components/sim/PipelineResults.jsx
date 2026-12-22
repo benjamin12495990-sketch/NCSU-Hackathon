@@ -1,5 +1,7 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { loadPipeline, fmt, signed, interval, comparisonText, factor, MODELS, matchRows } from '../../lib/pipeline.js'
+import { fmt, signed, interval, comparisonText, factor, MODELS, matchRows } from '../../lib/pipeline.js'
+import { usePipeline } from '../../lib/usePipeline.js'
+import LoadFailed from '../LoadFailed.jsx'
 import EvidenceNotes from './EvidenceNotes.jsx'
 import { pickedEvidence } from '../../lib/evidence/results.js'
 import './PipelineResults.css'
@@ -452,20 +454,14 @@ function Rows({ data, task, labels, truthWord, isLog, rehearsal, run }) {
 }
 
 export default function PipelineResults({ task }) {
-  const [rehearsal, setRehearsal] = useState(undefined) // undefined: index.json not read yet
   const [want, setWant] = useState(false)
-  const [data, setData] = useState(undefined) // undefined: not fetched yet; null: missing; object: the rows file
   const lazyRef = useRef(null)
   const file = task?.status === 'ok' ? task.rows_file : null
 
-  // index.json is cached by loadPipeline (SimPage already asked for it), so this costs no second download. A request cancelled by
-  // another caller is asked for once more, so a verdict is never printed before the page knows whether this is a rehearsal.
-  useEffect(() => {
-    let live = true
-    const set = (ix) => { if (live) setRehearsal(!!ix?.rehearsal) }
-    loadPipeline('index.json').then(set, () => loadPipeline('index.json').then(set, () => set(null)))
-    return () => { live = false }
-  }, [])
+  // index.json is cached by loadPipeline (SimPage already asked for it), so this costs no second download. Until the page knows whether
+  // this is a rehearsal, `rehearsal` stays undefined and no verdict is printed; that includes a request that failed.
+  const { data: index } = usePipeline('index.json')
+  const rehearsal = index === undefined ? undefined : !!index?.rehearsal
   // Fetch the rows only once this part of the page is near the screen (or the visitor asks).
   useEffect(() => {
     const el = lazyRef.current
@@ -474,12 +470,9 @@ export default function PipelineResults({ task }) {
     io.observe(el)
     return () => io.disconnect()
   }, [want, file])
-  useEffect(() => {
-    if (!want || !file) return undefined
-    let live = true
-    loadPipeline(file).then((d) => { if (live) setData(d && Array.isArray(d.rows) ? d : null) }, () => { if (live) setData(null) })
-    return () => { live = false }
-  }, [want, file])
+  // undefined: not fetched yet; null: missing or unreadable; object: the rows file; failed: the request did not get through
+  const { data: rows, failed, busy, retry } = usePipeline(want && file ? file : null)
+  const data = rows === undefined ? undefined : rows && Array.isArray(rows.rows) ? rows : null
 
   if (!task) return null
   const title = task.title ?? task.name ?? task.id
@@ -625,6 +618,8 @@ export default function PipelineResults({ task }) {
       <div ref={lazyRef} className="pr-rows">
         {!file ? (
           <p className="note">This task&apos;s rows are not published on the site; only the numbers above are.</p>
+        ) : failed ? (
+          <LoadFailed inline what="The rows" onRetry={retry} busy={busy} />
         ) : data === undefined ? (
           <>
             <p className="note">

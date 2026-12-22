@@ -22,7 +22,6 @@
 .ed-said { user-select: none; -webkit-user-select: none; }
 
 /* The detail panel sits where the concrete page has its 3D stage. */
-.ed-result { scroll-margin-top: 68px; }
 .ed-result .stagewrap { min-width: 0; }
 .ed-detail { min-width: 0; }
 .ed-detail h2 { margin: 2px 0 6px; font-size: 1.15rem; }

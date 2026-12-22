@@ -1,5 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { loadPipeline, fmt, signed, interval, comparisonText, factor, MODELS } from '../../lib/pipeline.js'
+import { useId, useMemo, useRef, useState } from 'react'
+import { fmt, signed, interval, comparisonText, factor, MODELS } from '../../lib/pipeline.js'
+import { usePipeline } from '../../lib/usePipeline.js'
+import LoadFailed from '../LoadFailed.jsx'
 import '../family.css'
 import './sim.css'
 import './SimDashboard.css'
@@ -413,7 +415,8 @@ function Caveats({ prep, rehearsal }) {
 }
 
 export default function SimDashboard({ domain, domains, onOpen, onBack }) {
-  const [index, setIndex] = useState(undefined) // undefined: loading; null: no export; object: index.json
+  const { data: raw, failed, busy, retry } = usePipeline('index.json')
+  const index = raw === undefined ? undefined : raw && typeof raw === 'object' ? raw : null // undefined: loading; null: no export; object: index.json
   const [query, setQuery] = useState('')
   const [family, setFamily] = useState('all')
   const [verdict, setVerdict] = useState('any')
@@ -425,18 +428,6 @@ export default function SimDashboard({ domain, domains, onOpen, onBack }) {
   const uid = useId()
   const detailRef = useRef(null)
   const badRef = useRef(null)
-
-  // No abort signal: an aborted fetch would sit in loadPipeline's cache for the second mount of a development double render. If a
-  // request another page started and then aborted is still cached, the one retry asks again.
-  useEffect(() => {
-    let live = true
-    const get = (retry) => loadPipeline('index.json').then(
-      (ix) => { if (live) setIndex(ix && typeof ix === 'object' ? ix : null) },
-      () => { if (!live) return; if (retry) get(false); else setIndex(null) },
-    )
-    get(true)
-    return () => { live = false }
-  }, [])
 
   const prep = useMemo(() => (index ? prepare(index, domains) : null), [index, domains])
   const rehearsal = !!index?.rehearsal
@@ -509,7 +500,7 @@ export default function SimDashboard({ domain, domains, onOpen, onBack }) {
       <>
         {head}
         <section className="card fam-section">
-          {index === undefined ? <p className="note" role="status">Loading the nightly results…</p> : index === null ? (
+          {failed ? <LoadFailed inline what="The nightly results" onRetry={retry} busy={busy} /> : index === undefined ? <p className="note" role="status">Loading the nightly results…</p> : index === null ? (
             <p className="note">The pipeline&apos;s results have not been exported to the site yet. On the training laptop, after a nightly run:
               {' '}<code>python -m gpu.export_site</code>, then commit <code>public/pipeline/</code>.</p>
           ) : <p className="note">This export lists no tasks.</p>}
