@@ -1,0 +1,2836 @@
+{
+ "made": "2026-12-23",
+ "budget": 4,
+ "decided": 0.95,
+ "practical": 0.03,
+ "primary": {
+  "other": "gap",
+  "k": 3
+ },
+ "screenRule": {
+  "minSeparation": 3,
+  "endShare": 0.8,
+  "nearGap": 0.8
+ },
+ "scenarios": [
+  {
+   "id": "mixgt-B",
+   "pair": "mixgt",
+   "layout": "B",
+   "title": "Gordon-Taylor (true) against Fox and the linear rule; first measurements at both ends",
+   "runs": 400,
+   "screen": {
+    "at": 0.605,
+    "u": 0.605,
+    "zmax": 3.9735073622089487,
+    "gapRatio": 0.9529440052723106
+   },
+   "after": {
+    "0": {
+     "designed": {
+      "correct": 0.18,
+      "wrong": 0,
+      "meanTrueShare": 0.5858276236240385
+     },
+     "gap": {
+      "correct": 0.18,
+      "wrong": 0,
+      "meanTrueShare": 0.5858276236240385
+     },
+     "ends": {
+      "correct": 0.18,
+      "wrong": 0,
+      "meanTrueShare": 0.5858276236240385
+     },
+     "even": {
+      "correct": 0.18,
+      "wrong": 0,
+      "meanTrueShare": 0.5858276236240385
+     },
+     "random": {
+      "correct": 0.18,
+      "wrong": 0,
+      "meanTrueShare": 0.5858276236240385
+     }
+    },
+    "1": {
+     "designed": {
+      "correct": 0.775,
+      "wrong": 0,
+      "meanTrueShare": 0.9562184540176801
+     },
+     "gap": {
+      "correct": 0.7625,
+      "wrong": 0,
+      "meanTrueShare": 0.9511248374538133
+     },
+     "ends": {
+      "correct": 0.135,
+      "wrong": 0,
+      "meanTrueShare": 0.557868149824615
+     },
+     "even": {
+      "correct": 0.3875,
+      "wrong": 0,
+      "meanTrueShare": 0.745453550133298
+     },
+     "random": {
+      "correct": 0.48,
+      "wrong": 0,
+      "meanTrueShare": 0.8015837211840858
+     }
+    },
+    "2": {
+     "designed": {
+      "correct": 0.9375,
+      "wrong": 0,
+      "meanTrueShare": 0.987310037237088
+     },
+     "gap": {
+      "correct": 0.78,
+      "wrong": 0,
+      "meanTrueShare": 0.9632379377015705
+     },
+     "ends": {
+      "correct": 0.1625,
+      "wrong": 0,
+      "meanTrueShare": 0.5638539132042497
+     },
+     "even": {
+      "correct": 0.6025,
+      "wrong": 0,
+      "meanTrueShare": 0.8661117706856362
+     },
+     "random": {
+      "correct": 0.6325,
+      "wrong": 0,
+      "meanTrueShare": 0.896856827161775
+     }
+    },
+    "3": {
+     "designed": {
+      "correct": 0.9825,
+      "wrong": 0,
+      "meanTrueShare": 0.9949076721304506
+     },
+     "gap": {
+      "correct": 0.9275,
+      "wrong": 0,
+      "meanTrueShare": 0.9860137918990485
+     },
+     "ends": {
+      "correct": 0.55,
+      "wrong": 0,
+      "meanTrueShare": 0.8877696305606281
+     },
+     "even": {
+      "correct": 0.78,
+      "wrong": 0,
+      "meanTrueShare": 0.9528353430789308
+     },
+     "random": {
+      "correct": 0.775,
+      "wrong": 0,
+      "meanTrueShare": 0.94440128467718
+     }
+    },
+    "4": {
+     "designed": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9977833873501829
+     },
+     "gap": {
+      "correct": 0.9275,
+      "wrong": 0,
+      "meanTrueShare": 0.9868628455892576
+     },
+     "ends": {
+      "correct": 0.925,
+      "wrong": 0,
+      "meanTrueShare": 0.9825728155058217
+     },
+     "even": {
+      "correct": 0.9025,
+      "wrong": 0,
+      "meanTrueShare": 0.9833015719461322
+     },
+     "random": {
+      "correct": 0.8575,
+      "wrong": 0,
+      "meanTrueShare": 0.9645923915019019
+     }
+    }
+   },
+   "firstPoint": {
+    "designed": {
+     "q25": 0.525,
+     "median": 0.535,
+     "q75": 0.545
+    },
+    "gap": {
+     "q25": 0.5,
+     "median": 0.5,
+     "q75": 0.5
+    }
+   }
+  },
+  {
+   "id": "langmuir-B",
+   "pair": "langmuir",
+   "layout": "B",
+   "title": "Langmuir (true) against Freundlich; first measurements at both ends",
+   "runs": 400,
+   "screen": {
+    "at": 5,
+    "u": 0.1610738255033557,
+    "zmax": 16.408019788105484,
+    "gapRatio": 0.7250477315757126
+   },
+   "after": {
+    "0": {
+     "designed": {
+      "correct": 0.8975,
+      "wrong": 0,
+      "meanTrueShare": 0.9755146935790191
+     },
+     "gap": {
+      "correct": 0.8975,
+      "wrong": 0,
+      "meanTrueShare": 0.9755146935790191
+     },
+     "ends": {
+      "correct": 0.8975,
+      "wrong": 0,
+      "meanTrueShare": 0.9755146935790191
+     },
+     "even": {
+      "correct": 0.8975,
+      "wrong": 0,
+      "meanTrueShare": 0.9755146935790191
+     },
+     "random": {
+      "correct": 0.8975,
+      "wrong": 0,
+      "meanTrueShare": 0.9755146935790191
+     }
+    },
+    "1": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999937361393431
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.999960588698327
+     },
+     "ends": {
+      "correct": 0.9575,
+      "wrong": 0,
+      "meanTrueShare": 0.9884422076700221
+     },
+     "even": {
+      "correct": 0.9625,
+      "wrong": 0,
+      "meanTrueShare": 0.9928104858745267
+     },
+     "random": {
+      "correct": 0.965,
+      "wrong": 0,
+      "meanTrueShare": 0.9908048637614963
+     }
+    },
+    "2": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999996041203962
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.999998990308059
+     },
+     "ends": {
+      "correct": 0.97,
+      "wrong": 0,
+      "meanTrueShare": 0.9928576803074219
+     },
+     "even": {
+      "correct": 0.99,
+      "wrong": 0,
+      "meanTrueShare": 0.9967833348463667
+     },
+     "random": {
+      "correct": 0.99,
+      "wrong": 0,
+      "meanTrueShare": 0.9968328710887581
+     }
+    },
+    "3": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.999999962169719
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999997093135964
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.99999862643207
+     },
+     "even": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9998138598584112
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999005328757883
+     }
+    },
+    "4": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999941431031
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999998988098423
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999995068067787
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999995253109217
+     },
+     "random": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9998034522709964
+     }
+    }
+   },
+   "firstPoint": {
+    "designed": {
+     "q25": 0.16778523489932887,
+     "median": 0.18120805369127516,
+     "q75": 0.1879194630872483
+    },
+    "gap": {
+     "q25": 0.40268456375838924,
+     "median": 0.40268456375838924,
+     "q75": 0.40268456375838924
+    }
+   }
+  },
+  {
+   "id": "sips-B",
+   "pair": "sips",
+   "layout": "B",
+   "title": "Sips (true) against Langmuir and Freundlich; first measurements at both ends",
+   "runs": 400,
+   "screen": {
+    "at": 4.2,
+    "u": 0.1342281879194631,
+    "zmax": 16.612603604171486,
+    "gapRatio": 0.5141464271035197
+   },
+   "after": {
+    "0": {
+     "designed": {
+      "correct": 0.4275,
+      "wrong": 0,
+      "meanTrueShare": 0.8199495767684915
+     },
+     "gap": {
+      "correct": 0.4275,
+      "wrong": 0,
+      "meanTrueShare": 0.8199495767684915
+     },
+     "ends": {
+      "correct": 0.4275,
+      "wrong": 0,
+      "meanTrueShare": 0.8199495767684915
+     },
+     "even": {
+      "correct": 0.4275,
+      "wrong": 0,
+      "meanTrueShare": 0.8199495767684915
+     },
+     "random": {
+      "correct": 0.4275,
+      "wrong": 0,
+      "meanTrueShare": 0.8199495767684915
+     }
+    },
+    "1": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.999564089969522
+     },
+     "gap": {
+      "correct": 0.995,
+      "wrong": 0,
+      "meanTrueShare": 0.9979083902929484
+     },
+     "ends": {
+      "correct": 0.46,
+      "wrong": 0,
+      "meanTrueShare": 0.8399860600846034
+     },
+     "even": {
+      "correct": 0.63,
+      "wrong": 0,
+      "meanTrueShare": 0.8974185881268416
+     },
+     "random": {
+      "correct": 0.805,
+      "wrong": 0,
+      "meanTrueShare": 0.9426190177210642
+     }
+    },
+    "2": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999543631682757
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999290564305064
+     },
+     "ends": {
+      "correct": 0.455,
+      "wrong": 0,
+      "meanTrueShare": 0.8430791813461284
+     },
+     "even": {
+      "correct": 0.815,
+      "wrong": 0,
+      "meanTrueShare": 0.9544650011092571
+     },
+     "random": {
+      "correct": 0.915,
+      "wrong": 0,
+      "meanTrueShare": 0.9728011720760483
+     }
+    },
+    "3": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999901448525473
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999625282546599
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.999805609222255
+     },
+     "even": {
+      "correct": 0.95,
+      "wrong": 0,
+      "meanTrueShare": 0.9870698965966708
+     },
+     "random": {
+      "correct": 0.965,
+      "wrong": 0,
+      "meanTrueShare": 0.9897188337681624
+     }
+    },
+    "4": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999977915496474
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999769846515126
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.999865638977025
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998663059587245
+     },
+     "random": {
+      "correct": 0.9925,
+      "wrong": 0,
+      "meanTrueShare": 0.9959865819042787
+     }
+    }
+   },
+   "firstPoint": {
+    "designed": {
+     "q25": 0.26174496644295303,
+     "median": 0.3288590604026846,
+     "q75": 0.3825503355704698
+    },
+    "gap": {
+     "q25": 0.40268456375838924,
+     "median": 0.40268456375838924,
+     "q75": 0.40268456375838924
+    }
+   }
+  },
+  {
+   "id": "vft-B",
+   "pair": "vft",
+   "layout": "B",
+   "title": "VFT (true) against Arrhenius, log scale; first measurements at both ends",
+   "runs": 400,
+   "screen": {
+    "at": 315,
+    "u": 0.34375,
+    "zmax": 26.829137594939013,
+    "gapRatio": 0.8743867200798926
+   },
+   "after": {
+    "0": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998210663251913
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998210663251913
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998210663251913
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998210663251913
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998210663251913
+     }
+    },
+    "1": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999998175768942
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999996576376528
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999692548397047
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999648819752837
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999758747640398
+     }
+    },
+    "2": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999931377067
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999886669836
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999851911477
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999974330854924
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999978491896934
+     }
+    },
+    "3": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999995746814
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999979903821
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999950548955
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999679164884
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999997625158984
+     }
+    },
+    "4": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999999736876
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999998103846
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999996208199
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999995987349
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999165042291
+     }
+    }
+   },
+   "firstPoint": {
+    "designed": {
+     "q25": 0.34375,
+     "median": 0.34375,
+     "q75": 0.40625
+    },
+    "gap": {
+     "q25": 0.5,
+     "median": 0.5,
+     "q75": 0.5
+    }
+   }
+  },
+  {
+   "id": "arrh-B",
+   "pair": "arrh",
+   "layout": "B",
+   "title": "Arrhenius (true) against a power law in T, log scale; first measurements at both ends",
+   "runs": 400,
+   "screen": {
+    "at": 335,
+    "u": 0.4583333333333333,
+    "zmax": 6.022610014967977,
+    "gapRatio": 0.9879499478314283
+   },
+   "after": {
+    "0": {
+     "designed": {
+      "correct": 0.4825,
+      "wrong": 0.0175,
+      "meanTrueShare": 0.8366048588690985
+     },
+     "gap": {
+      "correct": 0.4825,
+      "wrong": 0.0175,
+      "meanTrueShare": 0.8366048588690985
+     },
+     "ends": {
+      "correct": 0.4825,
+      "wrong": 0.0175,
+      "meanTrueShare": 0.8366048588690985
+     },
+     "even": {
+      "correct": 0.4825,
+      "wrong": 0.0175,
+      "meanTrueShare": 0.8366048588690985
+     },
+     "random": {
+      "correct": 0.4825,
+      "wrong": 0.0175,
+      "meanTrueShare": 0.8366048588690985
+     }
+    },
+    "1": {
+     "designed": {
+      "correct": 0.98,
+      "wrong": 0,
+      "meanTrueShare": 0.9929843903823062
+     },
+     "gap": {
+      "correct": 0.9775,
+      "wrong": 0,
+      "meanTrueShare": 0.9923432445939788
+     },
+     "ends": {
+      "correct": 0.55,
+      "wrong": 0.0225,
+      "meanTrueShare": 0.8703257085688283
+     },
+     "even": {
+      "correct": 0.7475,
+      "wrong": 0.0075,
+      "meanTrueShare": 0.9260402376907204
+     },
+     "random": {
+      "correct": 0.835,
+      "wrong": 0.0025,
+      "meanTrueShare": 0.9461388717464232
+     }
+    },
+    "2": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9994880304218945
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9991247711337666
+     },
+     "ends": {
+      "correct": 0.58,
+      "wrong": 0.0225,
+      "meanTrueShare": 0.8758424896748958
+     },
+     "even": {
+      "correct": 0.8975,
+      "wrong": 0.0025,
+      "meanTrueShare": 0.9709029242678285
+     },
+     "random": {
+      "correct": 0.94,
+      "wrong": 0.0025,
+      "meanTrueShare": 0.9819919192278134
+     }
+    },
+    "3": {
+     "designed": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9997343666567008
+     },
+     "gap": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9992487821584274
+     },
+     "ends": {
+      "correct": 0.9875,
+      "wrong": 0,
+      "meanTrueShare": 0.9961120247680952
+     },
+     "even": {
+      "correct": 0.9825,
+      "wrong": 0,
+      "meanTrueShare": 0.9947564781617152
+     },
+     "random": {
+      "correct": 0.9675,
+      "wrong": 0,
+      "meanTrueShare": 0.9929484757001587
+     }
+    },
+    "4": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999393751209814
+     },
+     "gap": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.999483999643583
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9996700213359218
+     },
+     "even": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9994748716058746
+     },
+     "random": {
+      "correct": 0.995,
+      "wrong": 0,
+      "meanTrueShare": 0.9980419275241482
+     }
+    }
+   },
+   "firstPoint": {
+    "designed": {
+     "q25": 0.4583333333333333,
+     "median": 0.4583333333333333,
+     "q75": 0.4583333333333333
+    },
+    "gap": {
+     "q25": 0.5,
+     "median": 0.5,
+     "q75": 0.5
+    }
+   }
+  },
+  {
+   "id": "firstorder-B",
+   "pair": "firstorder",
+   "layout": "B",
+   "title": "First-order growth (true) against second-order; first measurements at both ends",
+   "runs": 400,
+   "screen": {
+    "at": 7.4,
+    "u": 0.24666666666666667,
+    "zmax": 8.194165663693116,
+    "gapRatio": 0.6806852101856498
+   },
+   "after": {
+    "0": {
+     "designed": {
+      "correct": 0.025,
+      "wrong": 0.0125,
+      "meanTrueShare": 0.5636937617594875
+     },
+     "gap": {
+      "correct": 0.025,
+      "wrong": 0.0125,
+      "meanTrueShare": 0.5636937617594875
+     },
+     "ends": {
+      "correct": 0.025,
+      "wrong": 0.0125,
+      "meanTrueShare": 0.5636937617594875
+     },
+     "even": {
+      "correct": 0.025,
+      "wrong": 0.0125,
+      "meanTrueShare": 0.5636937617594875
+     },
+     "random": {
+      "correct": 0.025,
+      "wrong": 0.0125,
+      "meanTrueShare": 0.5636937617594875
+     }
+    },
+    "1": {
+     "designed": {
+      "correct": 0.99,
+      "wrong": 0,
+      "meanTrueShare": 0.9957526028472528
+     },
+     "gap": {
+      "correct": 0.915,
+      "wrong": 0,
+      "meanTrueShare": 0.9788797036124778
+     },
+     "ends": {
+      "correct": 0.0075,
+      "wrong": 0,
+      "meanTrueShare": 0.5579971452551767
+     },
+     "even": {
+      "correct": 0.3775,
+      "wrong": 0.0025,
+      "meanTrueShare": 0.7559570405687213
+     },
+     "random": {
+      "correct": 0.5675,
+      "wrong": 0.015,
+      "meanTrueShare": 0.8337120748374127
+     }
+    },
+    "2": {
+     "designed": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9994966047443254
+     },
+     "gap": {
+      "correct": 0.995,
+      "wrong": 0,
+      "meanTrueShare": 0.9989758153591395
+     },
+     "ends": {
+      "correct": 0.0025,
+      "wrong": 0.0025,
+      "meanTrueShare": 0.5670687070670447
+     },
+     "even": {
+      "correct": 0.6875,
+      "wrong": 0.0025,
+      "meanTrueShare": 0.8887369776900128
+     },
+     "random": {
+      "correct": 0.7725,
+      "wrong": 0,
+      "meanTrueShare": 0.9219288602391527
+     }
+    },
+    "3": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998886116882215
+     },
+     "gap": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9993029456978042
+     },
+     "ends": {
+      "correct": 0.9825,
+      "wrong": 0,
+      "meanTrueShare": 0.9959231801742736
+     },
+     "even": {
+      "correct": 0.9025,
+      "wrong": 0.005,
+      "meanTrueShare": 0.9701138821509665
+     },
+     "random": {
+      "correct": 0.9,
+      "wrong": 0,
+      "meanTrueShare": 0.9670712025774775
+     }
+    },
+    "4": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999711894825158
+     },
+     "gap": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.999609099592094
+     },
+     "ends": {
+      "correct": 0.9875,
+      "wrong": 0,
+      "meanTrueShare": 0.9960016295152059
+     },
+     "even": {
+      "correct": 0.9925,
+      "wrong": 0,
+      "meanTrueShare": 0.9979620708387421
+     },
+     "random": {
+      "correct": 0.94,
+      "wrong": 0,
+      "meanTrueShare": 0.9824447741150223
+     }
+    }
+   },
+   "firstPoint": {
+    "designed": {
+     "q25": 0.2866666666666667,
+     "median": 0.29333333333333333,
+     "q75": 0.30666666666666664
+    },
+    "gap": {
+     "q25": 0.4666666666666667,
+     "median": 0.4666666666666667,
+     "q75": 0.4666666666666667
+    }
+   }
+  },
+  {
+   "id": "decay-B",
+   "pair": "decay",
+   "layout": "B",
+   "title": "Exponential decay (true) against second-order decay; first measurements at both ends",
+   "runs": 400,
+   "screen": {
+    "at": 2.6,
+    "u": 0.08666666666666667,
+    "zmax": 6.4761466169785145,
+    "gapRatio": 0.4077730954700942
+   },
+   "after": {
+    "0": {
+     "designed": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9991435181365298
+     },
+     "gap": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9991435181365298
+     },
+     "ends": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9991435181365298
+     },
+     "even": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9991435181365298
+     },
+     "random": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.9991435181365298
+     }
+    },
+    "1": {
+     "designed": {
+      "correct": 0.9975,
+      "wrong": 0,
+      "meanTrueShare": 0.999546106734429
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9995943565746372
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9995594926167644
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9996923479333
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9996362722355511
+     }
+    },
+    "2": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999307638799536
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9997365287500977
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998431442364388
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998372126559082
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998375388099636
+     }
+    },
+    "3": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999803757419531
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999010953491434
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998900228440732
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999197834342921
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999032570116486
+     }
+    },
+    "4": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999878592016471
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999909674483696
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999547500597912
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999654877259455
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999583535310137
+     }
+    }
+   },
+   "firstPoint": {
+    "designed": {
+     "q25": 0.07333333333333333,
+     "median": 0.08666666666666667,
+     "q75": 0.10666666666666667
+    },
+    "gap": {
+     "q25": 0.4666666666666667,
+     "median": 0.4666666666666667,
+     "q75": 0.4666666666666667
+    }
+   }
+  },
+  {
+   "id": "ostwald-B",
+   "pair": "ostwald",
+   "layout": "B",
+   "title": "Power-law flow (true) against Bingham; first measurements at both ends",
+   "runs": 400,
+   "screen": {
+    "at": 27.5,
+    "u": 0.27427427427427425,
+    "zmax": 12.278747802153207,
+    "gapRatio": 0.9378888165181183
+   },
+   "after": {
+    "0": {
+     "designed": {
+      "correct": 0.8975,
+      "wrong": 0,
+      "meanTrueShare": 0.9703249841309226
+     },
+     "gap": {
+      "correct": 0.8975,
+      "wrong": 0,
+      "meanTrueShare": 0.9703249841309226
+     },
+     "ends": {
+      "correct": 0.8975,
+      "wrong": 0,
+      "meanTrueShare": 0.9703249841309226
+     },
+     "even": {
+      "correct": 0.8975,
+      "wrong": 0,
+      "meanTrueShare": 0.9703249841309226
+     },
+     "random": {
+      "correct": 0.8975,
+      "wrong": 0,
+      "meanTrueShare": 0.9703249841309226
+     }
+    },
+    "1": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999620180506237
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999503547862197
+     },
+     "ends": {
+      "correct": 0.9125,
+      "wrong": 0,
+      "meanTrueShare": 0.9767092648069016
+     },
+     "even": {
+      "correct": 0.9575,
+      "wrong": 0,
+      "meanTrueShare": 0.9889470028743008
+     },
+     "random": {
+      "correct": 0.9775,
+      "wrong": 0,
+      "meanTrueShare": 0.9946139572612417
+     }
+    },
+    "2": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999977684183208
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999919046009914
+     },
+     "ends": {
+      "correct": 0.9525,
+      "wrong": 0,
+      "meanTrueShare": 0.9876675142988174
+     },
+     "even": {
+      "correct": 0.995,
+      "wrong": 0,
+      "meanTrueShare": 0.998886768861545
+     },
+     "random": {
+      "correct": 0.995,
+      "wrong": 0,
+      "meanTrueShare": 0.9981564021950731
+     }
+    },
+    "3": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999997793605127
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999994350289407
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999970506869944
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999692650140891
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9998579457495639
+     }
+    },
+    "4": {
+     "designed": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999660882356
+     },
+     "gap": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999999306471662
+     },
+     "ends": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999993866908069
+     },
+     "even": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999992296862249
+     },
+     "random": {
+      "correct": 1,
+      "wrong": 0,
+      "meanTrueShare": 0.9999589119297911
+     }
+    }
+   },
+   "firstPoint": {
+    "designed": {
+     "q25": 0.3343343343343343,
+     "median": 0.3443443443443443,
+     "q75": 0.3543543543543543
+    },
+    "gap": {
+     "q25": 0.39939939939939934,
+     "median": 0.39939939939939934,
+     "q75": 0.39939939939939934
+    }
+   }
+  }
+ ],
+ "pooled": {
+  "designed-minus-gap-after-1": {
+   "diff": 0.0115625,
+   "lo": 0,
+   "hi": 0.03125,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.008125,
+    "hi": 0.015
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 2,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.0125,
+     "lo": 0.0025,
+     "hi": 0.025,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.005,
+     "lo": 0,
+     "hi": 0.0125,
+     "label": "no clear difference"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.075,
+     "lo": 0.05,
+     "hi": 0.1,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": -0.0025,
+     "lo": -0.0075,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-gap-after-1-gap-near-best": {
+   "diff": 0.0037500000000000003,
+   "lo": 0,
+   "hi": 0.010625,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.00125,
+    "hi": 0.006875
+   },
+   "scenarios": 4,
+   "pairs": 4,
+   "better": 1,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.0125,
+     "lo": 0.0025,
+     "hi": 0.0225,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ]
+  },
+  "designed-minus-gap-after-1-gap-misses": {
+   "diff": 0.019375,
+   "lo": -0.001875,
+   "hi": 0.057499999999999996,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.0125,
+    "hi": 0.02625
+   },
+   "scenarios": 4,
+   "pairs": 4,
+   "better": 1,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.005,
+     "lo": 0,
+     "hi": 0.0125,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.075,
+     "lo": 0.05,
+     "hi": 0.1,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": -0.0025,
+     "lo": -0.0075,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ]
+  },
+  "designed-minus-gap-after-2": {
+   "diff": 0.02,
+   "lo": 0,
+   "hi": 0.059687500000000004,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.015625,
+    "hi": 0.0246875
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 1,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.1575,
+     "lo": 0.125,
+     "hi": 0.1925,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-gap-after-2-gap-near-best": {
+   "diff": 0.039375,
+   "lo": 0,
+   "hi": 0.1175,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.030625,
+    "hi": 0.048125
+   },
+   "scenarios": 4,
+   "pairs": 4,
+   "better": 1,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.1575,
+     "lo": 0.1225,
+     "hi": 0.195,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ]
+  },
+  "designed-minus-gap-after-2-gap-misses": {
+   "diff": 0.000625,
+   "lo": 0,
+   "hi": 0.0025,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0,
+    "hi": 0.001875
+   },
+   "scenarios": 4,
+   "pairs": 4,
+   "better": 0,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ]
+  },
+  "designed-minus-gap-after-3": {
+   "diff": 0.0071875,
+   "lo": 0,
+   "hi": 0.0225,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.0046875,
+    "hi": 0.01
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 1,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.055,
+     "lo": 0.0325,
+     "hi": 0.0775,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": true
+  },
+  "designed-minus-gap-after-3-gap-near-best": {
+   "diff": 0.01375,
+   "lo": 0,
+   "hi": 0.043125,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.008125,
+    "hi": 0.019375
+   },
+   "scenarios": 4,
+   "pairs": 4,
+   "better": 1,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.055,
+     "lo": 0.035,
+     "hi": 0.0775,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ]
+  },
+  "designed-minus-gap-after-3-gap-misses": {
+   "diff": 0.000625,
+   "lo": 0,
+   "hi": 0.0025,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0,
+    "hi": 0.001875
+   },
+   "scenarios": 4,
+   "pairs": 4,
+   "better": 0,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ]
+  },
+  "designed-minus-gap-after-4": {
+   "diff": 0.009375000000000001,
+   "lo": 0,
+   "hi": 0.0284375,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.00625,
+    "hi": 0.012812500000000001
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 1,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.07,
+     "lo": 0.0475,
+     "hi": 0.095,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-gap-after-4-gap-near-best": {
+   "diff": 0.018125000000000002,
+   "lo": 0,
+   "hi": 0.05500000000000001,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.011875,
+    "hi": 0.025
+   },
+   "scenarios": 4,
+   "pairs": 4,
+   "better": 1,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.07,
+     "lo": 0.0475,
+     "hi": 0.095,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.01,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ]
+  },
+  "designed-minus-gap-after-4-gap-misses": {
+   "diff": 0.000625,
+   "lo": 0,
+   "hi": 0.0025,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0,
+    "hi": 0.001875
+   },
+   "scenarios": 4,
+   "pairs": 4,
+   "better": 0,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ]
+  },
+  "designed-minus-ends-after-1": {
+   "diff": 0.34,
+   "lo": 0.1275,
+   "hi": 0.58875,
+   "label": "clearly better",
+   "runsOnly": {
+    "lo": 0.328125,
+    "hi": 0.3509375
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 6,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.64,
+     "lo": 0.59,
+     "hi": 0.685,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0.0425,
+     "lo": 0.0225,
+     "hi": 0.065,
+     "label": "clearly better"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.54,
+     "lo": 0.4925,
+     "hi": 0.5875,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.43,
+     "lo": 0.38,
+     "hi": 0.4775,
+     "label": "clearly better"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.9825,
+     "lo": 0.9675,
+     "hi": 0.995,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": -0.0025,
+     "lo": -0.0075,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0.0875,
+     "lo": 0.0625,
+     "hi": 0.1175,
+     "label": "clearly better"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-ends-after-2": {
+   "diff": 0.3515625,
+   "lo": 0.11750000000000001,
+   "hi": 0.6237500000000001,
+   "label": "clearly better",
+   "runsOnly": {
+    "lo": 0.34093749999999995,
+    "hi": 0.361875
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 6,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.775,
+     "lo": 0.7325,
+     "hi": 0.815,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0.03,
+     "lo": 0.015,
+     "hi": 0.0475,
+     "label": "clearly better"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.545,
+     "lo": 0.495,
+     "hi": 0.5925,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.42,
+     "lo": 0.3725,
+     "hi": 0.47,
+     "label": "clearly better"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.995,
+     "lo": 0.9875,
+     "hi": 1,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0.0475,
+     "lo": 0.0275,
+     "hi": 0.0675,
+     "label": "clearly better"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-ends-after-3": {
+   "diff": 0.0575,
+   "lo": 0.000625,
+   "hi": 0.169375,
+   "label": "clearly better",
+   "runsOnly": {
+    "lo": 0.051250000000000004,
+    "hi": 0.0640625
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 3,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.4325,
+     "lo": 0.385,
+     "hi": 0.48,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.01,
+     "lo": 0.0025,
+     "hi": 0.02,
+     "label": "clearly better"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.0175,
+     "lo": 0.005,
+     "hi": 0.03,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-ends-after-4": {
+   "diff": 0.010624999999999999,
+   "lo": 0,
+   "hi": 0.0296875,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.0071875,
+    "hi": 0.014375
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 2,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.0725,
+     "lo": 0.05,
+     "hi": 0.0975,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.0125,
+     "lo": 0.0025,
+     "hi": 0.025,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-even-after-1": {
+   "diff": 0.21,
+   "lo": 0.074375,
+   "hi": 0.37093750000000003,
+   "label": "clearly better",
+   "runsOnly": {
+    "lo": 0.1978125,
+    "hi": 0.2221875
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 6,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.3875,
+     "lo": 0.3375,
+     "hi": 0.4375,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0.0375,
+     "lo": 0.02,
+     "hi": 0.055,
+     "label": "clearly better"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.37,
+     "lo": 0.3225,
+     "hi": 0.415,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.2325,
+     "lo": 0.19,
+     "hi": 0.275,
+     "label": "clearly better"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.6125,
+     "lo": 0.565,
+     "hi": 0.6575,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": -0.0025,
+     "lo": -0.0075,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0.0425,
+     "lo": 0.025,
+     "hi": 0.0625,
+     "label": "clearly better"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-even-after-2": {
+   "diff": 0.11843750000000001,
+   "lo": 0.033125,
+   "hi": 0.21125000000000002,
+   "label": "clearly better",
+   "runsOnly": {
+    "lo": 0.1084375,
+    "hi": 0.12812500000000002
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 5,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.335,
+     "lo": 0.2875,
+     "hi": 0.3825,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0.01,
+     "lo": 0.0025,
+     "hi": 0.02,
+     "label": "clearly better"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.185,
+     "lo": 0.1475,
+     "hi": 0.2225,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.1025,
+     "lo": 0.0725,
+     "hi": 0.1325,
+     "label": "clearly better"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.31,
+     "lo": 0.265,
+     "hi": 0.3525,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0.005,
+     "lo": 0,
+     "hi": 0.0125,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-even-after-3": {
+   "diff": 0.045937500000000006,
+   "lo": 0.0075,
+   "hi": 0.09937499999999999,
+   "label": "clearly better",
+   "runsOnly": {
+    "lo": 0.03937500000000001,
+    "hi": 0.0528125
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 4,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.2025,
+     "lo": 0.1625,
+     "hi": 0.245,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.01,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.05,
+     "lo": 0.03,
+     "hi": 0.0725,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.015,
+     "lo": 0.0025,
+     "hi": 0.03,
+     "label": "clearly better"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.0975,
+     "lo": 0.07,
+     "hi": 0.1275,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-even-after-4": {
+   "diff": 0.013125000000000001,
+   "lo": 0,
+   "hi": 0.03875,
+   "label": "no clear difference",
+   "runsOnly": {
+    "lo": 0.009375,
+    "hi": 0.0171875
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 1,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.095,
+     "lo": 0.0675,
+     "hi": 0.125,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.0075,
+     "lo": 0,
+     "hi": 0.0175,
+     "label": "no clear difference"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-random-after-1": {
+   "diff": 0.13906249999999998,
+   "lo": 0.0446875,
+   "hi": 0.2490625,
+   "label": "clearly better",
+   "runsOnly": {
+    "lo": 0.12843749999999998,
+    "hi": 0.1496875
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 6,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.295,
+     "lo": 0.2475,
+     "hi": 0.3425,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0.035,
+     "lo": 0.0175,
+     "hi": 0.055,
+     "label": "clearly better"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.195,
+     "lo": 0.1575,
+     "hi": 0.2325,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.145,
+     "lo": 0.1125,
+     "hi": 0.18,
+     "label": "clearly better"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.4225,
+     "lo": 0.3725,
+     "hi": 0.47,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": -0.0025,
+     "lo": -0.0075,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0.0225,
+     "lo": 0.01,
+     "hi": 0.0375,
+     "label": "clearly better"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-random-after-2": {
+   "diff": 0.08625000000000001,
+   "lo": 0.018437500000000002,
+   "hi": 0.1696875,
+   "label": "clearly better",
+   "runsOnly": {
+    "lo": 0.07781249999999999,
+    "hi": 0.09499999999999999
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 5,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.305,
+     "lo": 0.26,
+     "hi": 0.3475,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0.01,
+     "lo": 0.0025,
+     "hi": 0.02,
+     "label": "clearly better"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.085,
+     "lo": 0.06,
+     "hi": 0.1125,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.06,
+     "lo": 0.0375,
+     "hi": 0.0825,
+     "label": "clearly better"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.225,
+     "lo": 0.185,
+     "hi": 0.2675,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0.005,
+     "lo": 0,
+     "hi": 0.0125,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-random-after-3": {
+   "diff": 0.04656249999999999,
+   "lo": 0.00625,
+   "hi": 0.09843750000000001,
+   "label": "clearly better",
+   "runsOnly": {
+    "lo": 0.04,
+    "hi": 0.05375
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 4,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.2075,
+     "lo": 0.17,
+     "hi": 0.2475,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.035,
+     "lo": 0.02,
+     "hi": 0.055,
+     "label": "clearly better"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.03,
+     "lo": 0.015,
+     "hi": 0.0475,
+     "label": "clearly better"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.1,
+     "lo": 0.0725,
+     "hi": 0.13,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  },
+  "designed-minus-random-after-4": {
+   "diff": 0.026875000000000003,
+   "lo": 0.0015625,
+   "hi": 0.06625,
+   "label": "clearly better",
+   "runsOnly": {
+    "lo": 0.021562500000000002,
+    "hi": 0.0325
+   },
+   "scenarios": 8,
+   "pairs": 8,
+   "better": 2,
+   "worse": 0,
+   "perScenario": [
+    {
+     "id": "mixgt-B",
+     "diff": 0.14,
+     "lo": 0.1075,
+     "hi": 0.175,
+     "label": "clearly better"
+    },
+    {
+     "id": "langmuir-B",
+     "diff": 0.0025,
+     "lo": 0,
+     "hi": 0.0075,
+     "label": "no clear difference"
+    },
+    {
+     "id": "sips-B",
+     "diff": 0.0075,
+     "lo": 0,
+     "hi": 0.0175,
+     "label": "no clear difference"
+    },
+    {
+     "id": "vft-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "arrh-B",
+     "diff": 0.005,
+     "lo": 0,
+     "hi": 0.0125,
+     "label": "no clear difference"
+    },
+    {
+     "id": "firstorder-B",
+     "diff": 0.06,
+     "lo": 0.0375,
+     "hi": 0.085,
+     "label": "clearly better"
+    },
+    {
+     "id": "decay-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    },
+    {
+     "id": "ostwald-B",
+     "diff": 0,
+     "lo": 0,
+     "hi": 0,
+     "label": "no clear difference"
+    }
+   ],
+   "primary": false
+  }
+ },
+ "note": "Simulated measurements with the true law known. Not laboratory results."
+}
