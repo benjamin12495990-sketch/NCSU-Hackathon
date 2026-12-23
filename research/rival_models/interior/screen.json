@@ -1,0 +1,684 @@
+{
+ "made": "2026-12-23",
+ "rule": {
+  "minSeparation": 3,
+  "endShare": 0.8,
+  "nearGap": 0.8
+ },
+ "candidates": [
+  {
+   "id": "mixgt-L",
+   "pair": "mixgt",
+   "layout": "L",
+   "gapFirst": 1,
+   "rivals": [
+    {
+     "id": "mix-linear",
+     "zmax": 18.964290144850622,
+     "at": 1,
+     "u": 1,
+     "zLow": 0.014263648436212861,
+     "zHigh": 18.964290144850622,
+     "zGap1": 18.964290144850622,
+     "gapRatio": 1
+    },
+    {
+     "id": "fox",
+     "zmax": 15.914601073343164,
+     "at": 1,
+     "u": 1,
+     "zLow": 0.010454837221374191,
+     "zHigh": 15.914601073343164,
+     "zGap1": 15.914601073343164,
+     "gapRatio": 1
+    }
+   ],
+   "closest": "fox",
+   "zmax": 15.914601073343164,
+   "at": 1,
+   "u": 1,
+   "gapRatio": 1,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "mixgt-B",
+   "pair": "mixgt",
+   "layout": "B",
+   "gapFirst": 0.5,
+   "rivals": [
+    {
+     "id": "mix-linear",
+     "zmax": 5.986016613664077,
+     "at": 0.575,
+     "u": 0.575,
+     "zLow": 0.5801952666174088,
+     "zHigh": 1.090520905792232,
+     "zGap1": 5.831308580461837,
+     "gapRatio": 0.9741550945834173
+    },
+    {
+     "id": "fox",
+     "zmax": 3.9735073622089487,
+     "at": 0.605,
+     "u": 0.605,
+     "zLow": 0.3551169006163093,
+     "zHigh": 0.7842112543150677,
+     "zGap1": 3.7865300207224095,
+     "gapRatio": 0.9529440052723106
+    }
+   ],
+   "closest": "fox",
+   "zmax": 3.9735073622089487,
+   "at": 0.605,
+   "u": 0.605,
+   "gapRatio": 0.9529440052723106,
+   "decidable": true,
+   "interior": true,
+   "pass": true,
+   "reason": "passes"
+  },
+  {
+   "id": "langmuir-L",
+   "pair": "langmuir",
+   "layout": "L",
+   "gapFirst": 30,
+   "rivals": [
+    {
+     "id": "freundlich",
+     "zmax": 224.93735707371994,
+     "at": 30,
+     "u": 1,
+     "zLow": 0.6725703090876827,
+     "zHigh": 224.93735707371994,
+     "zGap1": 224.93735707371994,
+     "gapRatio": 1
+    }
+   ],
+   "closest": "freundlich",
+   "zmax": 224.93735707371994,
+   "at": 30,
+   "u": 1,
+   "gapRatio": 1,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "langmuir-B",
+   "pair": "langmuir",
+   "layout": "B",
+   "gapFirst": 12.2,
+   "rivals": [
+    {
+     "id": "freundlich",
+     "zmax": 16.408019788105484,
+     "at": 5,
+     "u": 0.1610738255033557,
+     "zLow": 3.042836657914941,
+     "zHigh": 2.1118944442722194,
+     "zGap1": 11.896597527015285,
+     "gapRatio": 0.7250477315757126
+    }
+   ],
+   "closest": "freundlich",
+   "zmax": 16.408019788105484,
+   "at": 5,
+   "u": 0.1610738255033557,
+   "gapRatio": 0.7250477315757126,
+   "decidable": true,
+   "interior": true,
+   "pass": true,
+   "reason": "passes"
+  },
+  {
+   "id": "sips-L",
+   "pair": "sips",
+   "layout": "L",
+   "gapFirst": 30,
+   "rivals": [
+    {
+     "id": "langmuir",
+     "zmax": 414.9974865199831,
+     "at": 30,
+     "u": 1,
+     "zLow": 1.5721563431133396,
+     "zHigh": 414.9974865199831,
+     "zGap1": 414.9974865199831,
+     "gapRatio": 1
+    },
+    {
+     "id": "freundlich",
+     "zmax": 1307.2541681480218,
+     "at": 30,
+     "u": 1,
+     "zLow": 0.37139695218374735,
+     "zHigh": 1307.2541681480218,
+     "zGap1": 1307.2541681480218,
+     "gapRatio": 1
+    }
+   ],
+   "closest": "langmuir",
+   "zmax": 414.9974865199831,
+   "at": 30,
+   "u": 1,
+   "gapRatio": 1,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "sips-B",
+   "pair": "sips",
+   "layout": "B",
+   "gapFirst": 12.2,
+   "rivals": [
+    {
+     "id": "langmuir",
+     "zmax": 16.612603604171486,
+     "at": 4.2,
+     "u": 0.1342281879194631,
+     "zLow": 1.1791602295879584,
+     "zHigh": 0.9909088545310378,
+     "zGap1": 8.541310787971822,
+     "gapRatio": 0.5141464271035197
+    },
+    {
+     "id": "freundlich",
+     "zmax": 29.028209224352562,
+     "at": 5.4,
+     "u": 0.174496644295302,
+     "zLow": 2.447317170435363,
+     "zHigh": 3.691545237641331,
+     "zGap1": 21.3976659183932,
+     "gapRatio": 0.7371335156438831
+    }
+   ],
+   "closest": "langmuir",
+   "zmax": 16.612603604171486,
+   "at": 4.2,
+   "u": 0.1342281879194631,
+   "gapRatio": 0.5141464271035197,
+   "decidable": true,
+   "interior": true,
+   "pass": true,
+   "reason": "passes"
+  },
+  {
+   "id": "vft-L",
+   "pair": "vft",
+   "layout": "L",
+   "gapFirst": 420,
+   "rivals": [
+    {
+     "id": "arrhenius",
+     "zmax": 116.08567359614405,
+     "at": 420,
+     "u": 1,
+     "zLow": 1.8444839961487602,
+     "zHigh": 116.08567359614405,
+     "zGap1": 116.08567359614405,
+     "gapRatio": 1
+    }
+   ],
+   "closest": "arrhenius",
+   "zmax": 116.08567359614405,
+   "at": 420,
+   "u": 1,
+   "gapRatio": 1,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "vft-B",
+   "pair": "vft",
+   "layout": "B",
+   "gapFirst": 340,
+   "rivals": [
+    {
+     "id": "arrhenius",
+     "zmax": 26.829137594939013,
+     "at": 315,
+     "u": 0.34375,
+     "zLow": 7.545868355940533,
+     "zHigh": 1.990299816647867,
+     "zGap1": 23.45904162421086,
+     "gapRatio": 0.8743867200798926
+    }
+   ],
+   "closest": "arrhenius",
+   "zmax": 26.829137594939013,
+   "at": 315,
+   "u": 0.34375,
+   "gapRatio": 0.8743867200798926,
+   "decidable": true,
+   "interior": true,
+   "pass": true,
+   "reason": "passes"
+  },
+  {
+   "id": "arrh-L",
+   "pair": "arrh",
+   "layout": "L",
+   "gapFirst": 400,
+   "rivals": [
+    {
+     "id": "power-t",
+     "zmax": 22.70812486636604,
+     "at": 400,
+     "u": 1,
+     "zLow": 0.25254553589446616,
+     "zHigh": 22.70812486636604,
+     "zGap1": 22.70812486636604,
+     "gapRatio": 1
+    }
+   ],
+   "closest": "power-t",
+   "zmax": 22.70812486636604,
+   "at": 400,
+   "u": 1,
+   "gapRatio": 1,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "arrh-B",
+   "pair": "arrh",
+   "layout": "B",
+   "gapFirst": 340,
+   "rivals": [
+    {
+     "id": "power-t",
+     "zmax": 6.022610014967977,
+     "at": 335,
+     "u": 0.4583333333333333,
+     "zLow": 1.360680743732892,
+     "zHigh": 0.9166271667106152,
+     "zGap1": 5.950037250096651,
+     "gapRatio": 0.9879499478314283
+    }
+   ],
+   "closest": "power-t",
+   "zmax": 6.022610014967977,
+   "at": 335,
+   "u": 0.4583333333333333,
+   "gapRatio": 0.9879499478314283,
+   "decidable": true,
+   "interior": true,
+   "pass": true,
+   "reason": "passes"
+  },
+  {
+   "id": "firstorder-L",
+   "pair": "firstorder",
+   "layout": "L",
+   "gapFirst": 30,
+   "rivals": [
+    {
+     "id": "second-order",
+     "zmax": 31.679589864035965,
+     "at": 30,
+     "u": 1,
+     "zLow": 0,
+     "zHigh": 31.679589864035965,
+     "zGap1": 31.679589864035965,
+     "gapRatio": 1
+    }
+   ],
+   "closest": "second-order",
+   "zmax": 31.679589864035965,
+   "at": 30,
+   "u": 1,
+   "gapRatio": 1,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "firstorder-B",
+   "pair": "firstorder",
+   "layout": "B",
+   "gapFirst": 14,
+   "rivals": [
+    {
+     "id": "second-order",
+     "zmax": 8.194165663693116,
+     "at": 7.4,
+     "u": 0.24666666666666667,
+     "zLow": 0,
+     "zHigh": 0.3594530987352466,
+     "zGap1": 5.577647377086983,
+     "gapRatio": 0.6806852101856498
+    }
+   ],
+   "closest": "second-order",
+   "zmax": 8.194165663693116,
+   "at": 7.4,
+   "u": 0.24666666666666667,
+   "gapRatio": 0.6806852101856498,
+   "decidable": true,
+   "interior": true,
+   "pass": true,
+   "reason": "passes"
+  },
+  {
+   "id": "decay-L",
+   "pair": "decay",
+   "layout": "L",
+   "gapFirst": 30,
+   "rivals": [
+    {
+     "id": "decay-second",
+     "zmax": 8.575479606459592,
+     "at": 18,
+     "u": 0.6,
+     "zLow": 0.32741381441330475,
+     "zHigh": 7.356576430120324,
+     "zGap1": 7.356576430120324,
+     "gapRatio": 0.8578618068870325
+    }
+   ],
+   "closest": "decay-second",
+   "zmax": 8.575479606459592,
+   "at": 18,
+   "u": 0.6,
+   "gapRatio": 0.8578618068870325,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "decay-B",
+   "pair": "decay",
+   "layout": "B",
+   "gapFirst": 14,
+   "rivals": [
+    {
+     "id": "decay-second",
+     "zmax": 6.4761466169785145,
+     "at": 2.6,
+     "u": 0.08666666666666667,
+     "zLow": 3.0966620395924735,
+     "zHigh": 3.9289904317693427,
+     "zGap1": 2.6407983527235075,
+     "gapRatio": 0.4077730954700942
+    }
+   ],
+   "closest": "decay-second",
+   "zmax": 6.4761466169785145,
+   "at": 2.6,
+   "u": 0.08666666666666667,
+   "gapRatio": 0.4077730954700942,
+   "decidable": true,
+   "interior": true,
+   "pass": true,
+   "reason": "passes"
+  },
+  {
+   "id": "ostwald-L",
+   "pair": "ostwald",
+   "layout": "L",
+   "gapFirst": 100,
+   "rivals": [
+    {
+     "id": "bingham",
+     "zmax": 317.9765976115408,
+     "at": 100,
+     "u": 1,
+     "zLow": 0.2648017356974511,
+     "zHigh": 317.9765976115408,
+     "zGap1": 317.9765976115408,
+     "gapRatio": 1
+    }
+   ],
+   "closest": "bingham",
+   "zmax": 317.9765976115408,
+   "at": 100,
+   "u": 1,
+   "gapRatio": 1,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "ostwald-B",
+   "pair": "ostwald",
+   "layout": "B",
+   "gapFirst": 40,
+   "rivals": [
+    {
+     "id": "bingham",
+     "zmax": 12.278747802153207,
+     "at": 27.5,
+     "u": 0.27427427427427425,
+     "zLow": 1.1345870794768091,
+     "zHigh": 2.8251959312287944,
+     "zGap1": 11.516100244485918,
+     "gapRatio": 0.9378888165181183
+    }
+   ],
+   "closest": "bingham",
+   "zmax": 12.278747802153207,
+   "at": 27.5,
+   "u": 0.27427427427427425,
+   "gapRatio": 0.9378888165181183,
+   "decidable": true,
+   "interior": true,
+   "pass": true,
+   "reason": "passes"
+  },
+  {
+   "id": "porosity-L",
+   "pair": "porosity",
+   "layout": "L",
+   "gapFirst": 0.5,
+   "rivals": [
+    {
+     "id": "balshin",
+     "zmax": 2.5677140346516762,
+     "at": 0.5,
+     "u": 1,
+     "zLow": 0.08676520857113132,
+     "zHigh": 2.5677140346516762,
+     "zGap1": 2.5677140346516762,
+     "gapRatio": 1
+    },
+    {
+     "id": "hasselman",
+     "zmax": 31.624436411490127,
+     "at": 0.5,
+     "u": 1,
+     "zLow": 0.3590929203028509,
+     "zHigh": 31.624436411490127,
+     "zGap1": 31.624436411490127,
+     "gapRatio": 1
+    }
+   ],
+   "closest": "balshin",
+   "zmax": 2.5677140346516762,
+   "at": 0.5,
+   "u": 1,
+   "gapRatio": 1,
+   "decidable": false,
+   "interior": false,
+   "pass": false,
+   "reason": "rival and truth never differ by 3 scatter units"
+  },
+  {
+   "id": "porosity-B",
+   "pair": "porosity",
+   "layout": "B",
+   "gapFirst": 0.23,
+   "rivals": [
+    {
+     "id": "balshin",
+     "zmax": 2.249761528173218,
+     "at": 0.17,
+     "u": 0.34,
+     "zLow": 0.6812367229320386,
+     "zHigh": 0.4720970245681528,
+     "zGap1": 2.045942193482051,
+     "gapRatio": 0.9094040269873999
+    },
+    {
+     "id": "hasselman",
+     "zmax": 6.514976834328533,
+     "at": 0.21,
+     "u": 0.42,
+     "zLow": 1.6695361289022004,
+     "zHigh": 1.7188191240954638,
+     "zGap1": 6.457201261482001,
+     "gapRatio": 0.9911318836097616
+    }
+   ],
+   "closest": "balshin",
+   "zmax": 2.249761528173218,
+   "at": 0.17,
+   "u": 0.34,
+   "gapRatio": 0.9094040269873999,
+   "decidable": false,
+   "interior": true,
+   "pass": false,
+   "reason": "rival and truth never differ by 3 scatter units"
+  },
+  {
+   "id": "grain-L",
+   "pair": "grain",
+   "layout": "L",
+   "gapFirst": 200,
+   "rivals": [
+    {
+     "id": "hall-petch",
+     "zmax": 22.996013175094344,
+     "at": 200,
+     "u": 1,
+     "zLow": 4.908137320255169,
+     "zHigh": 22.996013175094344,
+     "zGap1": 22.996013175094344,
+     "gapRatio": 1
+    }
+   ],
+   "closest": "hall-petch",
+   "zmax": 22.996013175094344,
+   "at": 200,
+   "u": 1,
+   "gapRatio": 1,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "grain-B",
+   "pair": "grain",
+   "layout": "B",
+   "gapFirst": 78,
+   "rivals": [
+    {
+     "id": "hall-petch",
+     "zmax": 13.421009041519445,
+     "at": 4,
+     "u": 0.01507537688442211,
+     "zLow": 11.487988107922376,
+     "zHigh": 5.086056250625847,
+     "zGap1": 1.608666662098301,
+     "gapRatio": 0.11986182686575238
+    }
+   ],
+   "closest": "hall-petch",
+   "zmax": 13.421009041519445,
+   "at": 4,
+   "u": 0.01507537688442211,
+   "gapRatio": 0.11986182686575238,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "watercement-L",
+   "pair": "watercement",
+   "layout": "L",
+   "gapFirst": 0.8,
+   "rivals": [
+    {
+     "id": "feret",
+     "zmax": 3.8273589727470068,
+     "at": 0.8,
+     "u": 1,
+     "zLow": 0.21120152372615308,
+     "zHigh": 3.8273589727470068,
+     "zGap1": 3.8273589727470068,
+     "gapRatio": 1
+    },
+    {
+     "id": "bolomey",
+     "zmax": 6.657763260882817,
+     "at": 0.8,
+     "u": 1,
+     "zLow": 0.46931245709053826,
+     "zHigh": 6.657763260882817,
+     "zGap1": 6.657763260882817,
+     "gapRatio": 1
+    }
+   ],
+   "closest": "feret",
+   "zmax": 3.8273589727470068,
+   "at": 0.8,
+   "u": 1,
+   "gapRatio": 1,
+   "decidable": true,
+   "interior": false,
+   "pass": false,
+   "reason": "an end of the range is within 80% of the best point"
+  },
+  {
+   "id": "watercement-B",
+   "pair": "watercement",
+   "layout": "B",
+   "gapFirst": 0.55,
+   "rivals": [
+    {
+     "id": "feret",
+     "zmax": 2.4550616505597134,
+     "at": 0.4575,
+     "u": 0.31500000000000006,
+     "zLow": 1.164215733521992,
+     "zHigh": 0.627540539804917,
+     "zGap1": 1.9706972448362627,
+     "gapRatio": 0.8027078441744941
+    },
+    {
+     "id": "bolomey",
+     "zmax": 2.4538645262316763,
+     "at": 0.45,
+     "u": 0.30000000000000004,
+     "zLow": 1.3712470225777835,
+     "zHigh": 0.36990957722440143,
+     "zGap1": 1.8932011799768595,
+     "gapRatio": 0.7715182153450786
+    }
+   ],
+   "closest": "bolomey",
+   "zmax": 2.4538645262316763,
+   "at": 0.45,
+   "u": 0.30000000000000004,
+   "gapRatio": 0.7715182153450786,
+   "decidable": false,
+   "interior": true,
+   "pass": false,
+   "reason": "rival and truth never differ by 3 scatter units"
+  }
+ ]
+}

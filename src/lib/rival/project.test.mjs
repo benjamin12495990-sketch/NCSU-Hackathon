@@ -287,6 +287,20 @@ test('the sentence about the simulation study follows the wording table of docs/
   // the closing sentence about the two ends appears only when the ends-first gain is under half the gain over the random order
   assert.match(text, /most of the gain over evenly spaced points in a random order is the value of measuring the two ends/)
   assert.doesNotMatch(withEnds(0.1, 0.2, [[0.1, 0.2], [0.1, 0.2]]), /most of the gain over evenly spaced points/)
+  // the second study, fixed in advance (interior/): its primary comparison is printed as it is, with the wording of its own interval
+  const fair = JSON.parse(readFileSync(join(here, '..', '..', '..', 'research', 'rival_models', 'interior', 'simulation_summary.json'), 'utf8'))
+  const withFair = (lo, hi, per) => studyText(real, real, { ...fair, pooled: { ...fair.pooled, 'designed-minus-gap-after-3': { diff: (lo + hi) / 2, lo, hi, perScenario: per.map(([a, b], i) => ({ id: `s${i}`, diff: (a + b) / 2, lo: a, hi: b })) } } })
+  const f = fair.pooled['designed-minus-gap-after-3'], fb = f.perScenario.filter((q) => q.lo > 0).length
+  const ftext = studyText(real, real, fair)
+  assert.ok(ftext.includes(`${pt1(f.diff)} percentage points [${pt1(f.lo)}, ${pt1(f.hi)}]`), ftext)
+  assert.match(ftext, new RegExp(`A second test, fixed in advance, used ${f.perScenario.length} set-ups`))
+  assert.match(ftext, new RegExp(`${f.lo > 0 ? 'clearly better' : f.hi < 0 ? 'clearly worse' : 'not clearly different'} pooled after three added measurements`))
+  assert.match(ftext, new RegExp(`one scenario at a time clearly better in ${fb} of ${f.perScenario.length}`))
+  assert.doesNotMatch(studyText(real, real), /A second test/)
+  assert.match(withFair(-0.01, 0.02, [[-0.1, 0.1], [-0.1, 0.1]]), /not clearly different pooled after three/)
+  assert.match(withFair(0.05, 0.1, [[0.05, 0.3], [-0.1, 0.1]]), /clearly better pooled after three.*by at least the 3 points set in advance as worth following; one scenario at a time clearly better in 1 of 2/)
+  assert.match(withFair(0.005, 0.02, [[0.05, 0.3], [-0.1, 0.1]]), /clearly better pooled after three.*but by less than the 3 points set in advance/)
+  assert.match(withFair(-0.3, -0.1, [[-0.3, -0.1], [-0.3, -0.1]]), /clearly worse pooled after three.*clearly worse in 2 of 2/)
 })
 
 test('a result recorded when each row has its own error gets an error too, so the fit does not leave it out', () => {

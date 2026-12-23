@@ -688,18 +688,27 @@ could plausibly take, given the number of simulated runs. "Pooled" means the fiv
 - After four added measurements the proposed points were still clearly better pooled, by 1.1 percentage points [0.7, 1.6],
   and one scenario at a time in 2 of 5 (0.8 [0.4, 1.2] against the two ends first). Four evenly spaced points, both ends
   included, nearly catch up. The gain is in how few measurements are needed, not in where one ends up.
+- A second test, written down and committed before any run (`research/rival_models/interior/PREREGISTRATION.md`), asked what the
+  first could not: what happens where the two ends of the range are not the obvious choice. It used 8 set-ups in which both ends
+  were already measured: the only ones, of 22 candidates, that passed a screen made for that (none whose first measurements were
+  all at one end did). Against a rule that measures the point farthest from every measurement so far, the proposed measurements
+  were **not clearly different** after three added measurements, pooled: 0.7 percentage points [0.0, 2.3]. One scenario at a time
+  they were clearly better in 1 of 8 (the mixture of two components: 5.5 [3.3, 7.8]) and clearly worse in 0 of 8. In 5 of the 8 both
+  rules had decided every run by the third added measurement (in 2 more, all but one run of 400), and 2 of the 8 were already
+  decided in at least 399 of 400 runs before any measurement was added, so they say nothing about the two rules. The proposal therefore adds little to what a careful person would do here. Where it does help
+  (the mixture, after two added measurements: 15.8 [12.5, 19.3]) the gain appears at the second added measurement, not the first.
 - The chance of "leaving one explanation with at least 95%" that step 4 of the page states for the first proposed measurement
   was below what happened wherever the two differed: 87% stated against 92% happened, 32% against 48%, 67% against 100%, and 97%
   against 100% in the case with the true law left off the list, where the law that reached 95% was a wrong one. The true law was
   fixed in each scenario, while that figure averages over which law is true, so this is not a proper test of it.
 - The scenarios were chosen by the tool's author and all start from measurements in a narrow range, which is where a planned
   measurement helps most. The comparisons are with evenly spaced points in a random order and with the two ends first; a person who
-  knows the system might choose better than either, and where the two ends are not the obvious choice the page's advantage has not
-  been tested.
+  knows the system might choose better than either. The second test above covers the case where both ends are already measured,
+  with 8 set-ups chosen by the tool's author and one fixed level and shape of scatter each; it does not cover laboratory scatter.
 - A second warning was added after the first results were seen (post-hoc): a result outside the 99% range of every listed
   explanation. In the case with the true law left off the list it fired in 1% of runs over four proposed measurements; with the
   true law listed it fired in up to 6%. In that case it did not help.
-- These figures are from the study's fourth run, on the code the page ships. Its first three strategies are identical, run by
+- The figures for the first study are from its fourth run, on the code the page ships; the second test was run once. Its first three strategies are identical, run by
   run, to the third run's, and the second run (after the faults found in review were corrected) gave the same figures. The first run gave 17.0 [15.5, 18.5] and 1.1 [0.7,
   1.6]. Only the first run was made before any result was seen.
 

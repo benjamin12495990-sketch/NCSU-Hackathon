@@ -9,7 +9,8 @@ const iv = (p) => `${pt1(p.diff)} percentage points [${pt1(p.lo)}, ${pt1(p.hi)}]
 // summary: a summary file of the study. The page passes research/rival_models/after_endsfirst/simulation_summary.json, the study's
 // fourth run, on the code the page ships (the first run is in the folder above it, the second and third in after_review/ and
 // after_units/; research/rival_models/README.md compares them). posthoc: a summary that carries the check added after the first results were seen (the same file), or null.
-export function studyText(summary, posthoc = null) {
+// fair: the summary of the second study, fixed in advance (research/rival_models/interior/, PREREGISTRATION.md), or null.
+export function studyText(summary, posthoc = null, fair = null) {
   const p = summary.pooled['designed-minus-even-after-2']
   const N = p.perScenario.length, K = p.perScenario.filter((q) => q.lo > 0).length
   const setting = `In simulation (${N} sets of rival laws with the true one listed, ${summary.scenarios[0]?.runs ?? '?'} runs each), `
@@ -37,6 +38,15 @@ export function studyText(summary, posthoc = null) {
   }
   if (p4) more += ` After four added measurements the difference was ${iv(p4)}${Math.abs(p4.diff) < 0.05 ? ': four evenly spaced points, ends included, nearly catch up' : ''}.`
   if (pr) more += ` Against points drawn at random the difference after two was ${iv(pr)}.`
+  const fq = fair?.pooled['designed-minus-gap-after-3']
+  if (fq) {
+    // The second study, fixed in advance: set-ups where both ends of the range were already measured (the only ones that passed the
+    // screen for "the ends are not the obvious choice"; none that began at one end did), against the largest-gap rule.
+    const NF = fq.perScenario.length, bf = fq.perScenario.filter((q) => q.lo > 0).length, wf = fq.perScenario.filter((q) => q.hi < 0).length
+    const verdict = fq.lo > 0 ? 'clearly better' : fq.hi < 0 ? 'clearly worse' : 'not clearly different'
+    const size = fq.lo > 0 ? (fq.lo >= fair.practical ? `, by at least the ${pts(fair.practical)} points set in advance as worth following` : `, but by less than the ${pts(fair.practical)} points set in advance as worth following`) : ''
+    more += ` A second test, fixed in advance, used ${NF} set-ups where both ends of the range were already measured, so the ends were not the obvious next choice (the only kind that passed a screen made for that; none that began at one end did). Against a rule that measures the point farthest from every measurement so far, the proposed measurements were ${verdict} pooled after three added measurements: the difference was ${iv(fq)}${size}; one scenario at a time clearly better in ${bf} of ${NF}${wf ? ` and clearly worse in ${wf} of ${NF}` : ''}.`
+  }
   const cal = summary.scenarios.filter((q) => !q.misspecified && q.calibration).map((q) => q.calibration.happened - q.calibration.stated)
   if (cal.length) more += ` The stated chance that one measurement decides differed from what happened by ${pts(Math.min(...cal))} to ${pts(Math.max(...cal))} points (positive: it understated); the true law was fixed in each scenario, so this is not a proper test of that number.`
 

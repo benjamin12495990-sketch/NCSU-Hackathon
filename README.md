@@ -173,7 +173,12 @@ What has been checked, and how far it goes:
   in 1 of 5 and clearly worse in 1 of 5. Most of the 17-point gain is therefore the value of measuring both ends of the range,
   which a person can do without the page.** After four added measurements the difference from evenly spaced points was 1.1 points
   [0.7, 1.6] and from the ends-first baseline 0.8 [0.4, 1.2]. All five scenarios start from a narrow cluster and give the page a
-  range, where the ends are the obvious choice; the page's advantage where they are not has not been tested. These are the figures
+  range, where the ends are the obvious choice. **A second test, fixed in advance (`research/rival_models/interior/`, DEC-051),
+  covered the case where they are not: 8 simulated set-ups with both ends already measured (the only 8 of 22 candidates that passed a
+  screen made for that; none that began at one end did). Against a rule that measures the point farthest from every measurement so
+  far, the proposed measurements were not clearly different after three added measurements, pooled: 0.7 points [0.0, 2.3]; clearly
+  better in 1 of 8 (a two-component mixture, 5.5 [3.3, 7.8]) and clearly worse in 0 of 8.** Two of the 8 were already decided in at
+  least 399 of 400 runs before any measurement was added (LES-032). The figures above are those of the first study. These are the figures
   of the study's fourth run (the first three arms are identical to the third run's, and the third and second runs gave the same
   figures as each other); the first run gave 17.0 [15.5, 18.5] and 1.1 [0.7, 1.6].
 - When the true law was **not** listed, the page declared a wrong law decided in 100% of simulated runs after one proposed

@@ -205,3 +205,23 @@ test('guide, section 7: the study numbers are those of the summary file', () => 
   assert.equal(un.after[1].designed.leaderFlagged, un.after[2].designed.leaderFlagged)
   says(`warned in ${whole(un.after[1].designed.leaderFlagged)} of those runs after one and after two added measurements, and in ${whole(un.after[4].designed.leaderFlagged)} after four`)
 })
+
+test('guide, section 7: the second test, fixed in advance, is quoted from its summary file', () => {
+  const f = JSON.parse(readFileSync(join(root, 'research', 'rival_models', 'interior', 'simulation_summary.json'), 'utf8'))
+  const pt = (v) => (100 * v).toFixed(1)
+  const q = f.pooled['designed-minus-gap-after-3']
+  assert.ok(q.primary && q.lo <= 0 && q.hi >= 0, 'the guide says "not clearly different": the interval includes zero')
+  says(`**not clearly different** after three added measurements, pooled: ${pt(q.diff)} percentage points [${pt(q.lo)}, ${pt(q.hi)}]`)
+  const n = q.perScenario.length, better = q.perScenario.filter((r) => r.lo > 0), worse = q.perScenario.filter((r) => r.hi < 0)
+  assert.equal(n, 8)
+  says(`clearly better in ${better.length} of ${n} (the mixture of two components: ${pt(better[0].diff)} [${pt(better[0].lo)}, ${pt(better[0].hi)}]) and clearly worse in ${worse.length} of ${n}`)
+  assert.equal(better[0].id, 'mixgt-B')
+  const near = (v, k = 1) => v >= k - 0.0025 - 1e-9 // 399 of 400 runs
+  const all = f.scenarios.filter((r) => r.after[3].designed.correct === 1 && r.after[3].gap.correct === 1).length
+  const most = f.scenarios.filter((r) => near(r.after[3].designed.correct) && near(r.after[3].gap.correct)).length - all
+  const atStart = f.scenarios.filter((r) => near(r.after[0].designed.correct)).length
+  says(`In ${all} of the ${n} both rules had decided every run by the third added measurement (in ${most} more, all but one run of 400), and ${atStart} of the ${n} were already decided in at least 399 of 400 runs before any measurement was added`)
+  const m2 = f.pooled['designed-minus-gap-after-2'].perScenario.find((r) => r.id === 'mixgt-B')
+  says(`(the mixture, after two added measurements: ${pt(m2.diff)} [${pt(m2.lo)}, ${pt(m2.hi)}])`)
+  says('It used 8 set-ups in which both ends were already measured')
+})
