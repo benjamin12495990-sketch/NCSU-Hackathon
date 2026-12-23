@@ -10,6 +10,7 @@ import { EXAMPLES, exampleById, simulate } from '../../lib/rival/examples.js'
 import { CHECKED, FITTER_NOTE, REFERENCES } from '../../lib/rival/references.js'
 import { studyText } from '../../lib/rival/study.js'
 import studySummary from '../../../research/rival_models/after_endsfirst/simulation_summary.json'
+import fairSummary from '../../../research/rival_models/interior/simulation_summary.json'
 import { LETTERS, MAX_MODELS, MAX_ROWS, STORE_KEY, aPct, blankProject, equationOf, fmt, fromExample, labSheet, newId, notNumber, num, numbers, odds, parseTable, pct, percent, pointsText, rangeDigits, readProject, resultRow, scatterText, toEngine, typicalError } from '../../lib/rival/project.js'
 import RivalPlot, { HistoryChart } from './RivalPlot.jsx'
 import { DASHES } from './dashes.js'
@@ -713,7 +714,7 @@ function RivalPageInner({ onBack }) {
         <p className="note"><strong>Shares.</strong> exp(−BIC/2), normalised over the listed explanations ({REFERENCES.schwarz1978.short}); wording thresholds 3, 20 and 150 to 1 after {REFERENCES.kass1995.short}. The 95% “decided” mark is this page’s own choice and has no citation. Two listed explanations that give the same curve at every measurement and across the range are counted once.</p>
         <p className="note"><strong>Fit check.</strong> With a known scatter, a chi-square test; with repeated points, a lack-of-fit F test; otherwise an exact runs test on the signs of the misses ({REFERENCES.wald1940.short}).</p>
         <p className="note"><strong>Proposed measurement.</strong> The point with the largest expected information about which explanation is right: the mutual information between the explanation and the outcome ({REFERENCES.lindley1956.short}), the criterion {REFERENCES.box1967.short} introduced for choosing between mechanistic models. Several points are chosen one after another, each given the ones before; the figures for two or more points together come from random draws. A point where an explanation has no value, or where the measurements leave its curve undetermined, is not proposed.</p>
-        <p className="note"><strong>Does the proposal help?</strong> {studyText(studySummary, studySummary)}</p>
+        <p className="note"><strong>Does the proposal help?</strong> {studyText(studySummary, studySummary, fairSummary)}</p>
         <p className="note"><strong>Sources.</strong> {Object.values(REFERENCES).filter((r) => r && r.cite).map((r) => r.cite).join(' · ')}</p>
       </section>
     </div>

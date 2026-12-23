@@ -262,6 +262,56 @@ and after four added measurements, and clearly worse in one scenario. Most of it
 random order is the value of measuring both ends of the range first. The five scenarios are the author's own and all start from a
 narrow cluster, so this does not show that the planner is no better than the ends where the ends are not the obvious choice.
 
+## Second test: where the two ends are not the obvious choice (fixed in advance)
+
+The first study (above) could not say what happens where measuring the two ends is *not* the obvious move, and it ended with a
+baseline that nearly matched the page (DEC-050, post-hoc). On 2026-12-23 the person asked for the fair test (DEC-051). Its design is in
+`interior/PREREGISTRATION.md`, committed before the screen and before any strategy was run (`git log` shows the order: the
+pre-registration, then `screen.json`, then the results); the script is `scripts/rival_interior.mjs`. Everything is simulated.
+
+**What was fixed.** 22 candidates typed by hand: 11 pairs of laws (nine families), each with the first six measurements all at the low
+end (`L`) or three at each end (`B`). A noise-free screen (no strategy run) kept a candidate only if the fitted rival and the truth
+get at least 3 scatter units apart somewhere, and neither end of the range is within 80% of the best point. **8 of 22 passed, all `B`.
+None of the 11 `L` candidates passed:** with the first measurements all at one end, the far end was always the best place or within 80% of it
+(or the laws could not be told apart), which is why the first study's ends-first baseline was so hard to beat. The comparator is the
+*largest-gap rule*: the point farthest from every measurement so far, ties to the lower x. Primary comparison: proposed minus largest-gap
+rule, share of runs correctly decided after three added measurements, equal weight to each law pair, 95% interval from resampling the
+pairs and then the runs (2,000 resamples). 400 runs per scenario.
+
+**Result.** After three added measurements, pooled over the 8 scenarios: **0.7 [0.0, 2.3] percentage points: no clear
+difference.** The lower end is zero because in about a third of the resamples (7/8 to the 8th power) the mixture, the only scenario clearly ahead, is not drawn, and
+nothing left differs from zero by more than a fraction of a point. One scenario at a time, clearly better in 1 of 8 (the mixture), clearly worse in 0 of 8. The gain does not
+reach the 3 points set in advance as worth following. After one added measurement 1.2 [0.0, 3.1] (clearly better in 2 of 8);
+after two 2.0 [0.0, 6.0] (1 of 8); after four 0.9 [0.0, 2.8] (1 of 8); none of these pooled intervals is above zero.
+After one or more added measurements, neither the proposed measurements nor the largest-gap rule left a wrong law at 95% in any run (`wrong` is 0 in the summary for both, at 1, 2, 3 and 4). Before any measurement was added, which is the same for every rule, a wrong law had reached 95% in Arrhenius 1.75% and first-order growth 1.25% of the runs.
+
+| Scenario (both ends already measured; simulated, 400 runs each) | Best point, share of range | Proposed first point, median | Largest-gap rule's first point | Decided before any added | After 2: proposed / gap | After 3: proposed / gap | Proposed minus gap after 3 [95% interval] |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Gordon-Taylor (true) against Fox and the linear rule | 61% | 54% | 50% | 18.0% | 93.8% / 78.0% | 98.3% / 92.8% | 5.5 [3.3, 7.8] |
+| Langmuir (true) against Freundlich | 16% | 18% | 40% | 89.8% | 100.0% / 100.0% | 100.0% / 100.0% | 0.0 [0.0, 0.0] |
+| Sips (true) against Langmuir and Freundlich | 13% | 33% | 40% | 42.8% | 100.0% / 100.0% | 100.0% / 100.0% | 0.0 [0.0, 0.0] |
+| VFT (true) against Arrhenius | 34% | 34% | 50% | 100.0% | 100.0% / 100.0% | 100.0% / 100.0% | 0.0 [0.0, 0.0] |
+| Arrhenius (true) against a power law in T | 46% | 46% | 50% | 48.3% | 100.0% / 100.0% | 99.8% / 99.8% | 0.0 [0.0, 0.0] |
+| First-order growth (true) against second-order | 25% | 29% | 47% | 2.5% | 99.8% / 99.5% | 100.0% / 99.8% | 0.3 [0.0, 0.8] |
+| Exponential decay (true) against second-order decay | 9% | 9% | 47% | 99.8% | 100.0% / 100.0% | 100.0% / 100.0% | 0.0 [0.0, 0.0] |
+| Power-law flow (true) against Bingham | 27% | 34% | 40% | 89.8% | 100.0% / 100.0% | 100.0% / 100.0% | 0.0 [0.0, 0.0] |
+
+Where the proposal's first point falls matters less than it looks: its median is within 0.07 of the best point's position in 7 of the 8 scenarios
+(Sips is the exception, 0.20 away), while the largest-gap rule's first point is the middle or near it. Yet in 5 of the 8 both rules decide every run by
+the third added measurement (in 2 more all but one run of 400), so a better first point has little to win. Where it does win:
+the mixture after two added measurements (15.8 [12.5, 19.3] points) and, after one added measurement, first-order growth (7.5 [5.0, 10.0]).
+Split as fixed in advance: where the largest-gap rule's first point is already within 80% of the best (4 scenarios) the pooled difference after three is 1.4 [0.0, 4.3];
+where it misses (4 scenarios) 0.1 [0.0, 0.3]; neither interval is above zero.
+
+**Not to be quoted.** The differences against `ends`, `even` and `random` in this folder (for example 5.8 [0.1, 16.9] against `ends` after three) are
+by construction: in a `B` layout `ends` measures the ends again. The largest-gap rule is the comparison that counts.
+
+**What it does not show.**
+- A ceiling: 2 of the 8 (VFT, decay) were already decided in at least 399 of 400 runs before any measurement was added, and 5 reach 100% for both rules by the third measurement. The screen checked that the laws could be told apart, not that the first measurements had not already told them apart. The pooled figure is diluted by these; I did not drop them afterwards (LES-032).
+- One scenario carries the result. The mixture's lead after two measurements may owe something to the rule's tie-break (two equal gaps go to the lower x, which is farther from the best point, at 61% of the range, than the upper one); I did not rerun with the other choice. [Speculative] that it would shrink the lead; it cannot make the proposal look better.
+- The screen picks scenarios by the same kind of separation the planner looks for, so it leans toward scenarios where the planner has something to find. 8 hand-picked set-ups, one noise level and shape each, bell-shaped scatter, a budget of four. The interval covers run-to-run chance and the choice among these law pairs, not the choice of the candidate list.
+- No laboratory data. A person who knows more about a system than "the range" would do better than the largest-gap rule.
+
 ## Files
 
 - `simulation_summary.json`: the summary of the first run.
@@ -271,6 +321,8 @@ narrow cluster, so this does not show that the planner is no better than the end
 - `after_units/simulation_summary.json`: the summary of the third run, and `after_units/sim_<scenario>.json.gz`: every run of it.
 - `after_endsfirst/simulation_summary.json`: the summary of the fourth run (what the page and `docs/RIVALS_GUIDE.md` quote), and
   `after_endsfirst/sim_<scenario>.json.gz`: every run of it.
+- `interior/`: the second test (fixed in advance). `PREREGISTRATION.md`, `screen.json` (the noise-free screen of all 22 candidates),
+  `simulation_summary.json` (what the page and the guide quote for it), `sim_<scenario>.json.gz` for the 8 that passed.
 - `posthoc_surprise/sim_<scenario>.json.gz`: every run of the rerun (which contains everything the first run did). The
   uncompressed per-run files are not in git.
 
@@ -283,6 +335,9 @@ for s in langmuir vft firstorder hallpetch gordontaylor unlisted; do node script
 ```bash
 node scripts/rival_simulation.mjs --combine --out /tmp/rival_check
 ```
+
+The second test (`interior/`; about six minutes on four cores): `node scripts/rival_interior.mjs --screen`, then
+`node scripts/rival_interior.mjs --scenario <id> --runs 400` for each of the eight ids in `screen.json` that passed, then `--combine` (all with `--out <folder>` to keep the committed files).
 
 The seeds are fixed, so the same Node version and the same code give the same numbers (checked once: the rerun into
 `posthoc_surprise/`). With the code as it is now, the commands reproduce `after_endsfirst/`, not the earlier runs. A different Node version
